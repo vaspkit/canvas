@@ -94,7 +94,9 @@ class ForceConstantExchangeTests(unittest.TestCase):
 
 
     def setUp(self):
-        self.root = Path(self.enterContext(TemporaryDirectory()))
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
         primitive = Structure(
             [[3., 0., 0.], [.6, 3.6, 0.], [.4, .2, 4.]], ["Si", "Ge"],
             [[.72, .11, .2], [.23, .31, .45]], backend="native",

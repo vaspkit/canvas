@@ -1,6 +1,9 @@
 # Keep this local repository limited to maintained source and installation files.
 /*
 !/.gitignore
+!/.github/
+!/.github/workflows/
+!/.github/workflows/*.yml
 !/README.md
 !/LICENSE
 !/logo/

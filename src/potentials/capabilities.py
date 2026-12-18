@@ -81,6 +81,8 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
     from .mace import MACEPotential
     from .ml import MLCalculatorPotential
 
+    mace_type = MACEPotential if isinstance(MACEPotential, type) else None
+
     from .ensemble import EnsemblePotential
     from .zbl import ZBLPotential
 
@@ -145,7 +147,7 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
         device = potential.device
         head = potential.dataset_type
         properties.intersection_update(potential.implemented_properties)
-    elif isinstance(potential, MACEPotential):
+    elif mace_type is not None and isinstance(potential, mace_type):
         identity = potential._checkpoint_model_file()
         if potential._model_file_digest(Path(identity["path"])) != identity["sha256"]:
             raise ValueError("MACE checkpoint changed after loading. Reload the model.")
@@ -178,7 +180,9 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
                     raise ValueError(f"{type(potential).__name__} cannot provide {name}")
         return None
 
-    if isinstance(potential, (ManyBodyPotential, MEAMPotential, MACEPotential)):
+    if isinstance(potential, (ManyBodyPotential, MEAMPotential)) or (
+        mace_type is not None and isinstance(potential, mace_type)
+    ):
         artifacts["model"] = identity
     if isinstance(potential, MEAMPotential):
         artifacts["library"] = {
@@ -222,7 +226,7 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
         heat_current="eV Å/ps",
     )
     cutoff = getattr(potential, "cutoff", None)
-    if isinstance(potential, MACEPotential):
+    if mace_type is not None and isinstance(potential, mace_type):
         cutoff = getattr(calc, "r_max", None)
     settings = {}
     if isinstance(potential, MLCalculatorPotential):

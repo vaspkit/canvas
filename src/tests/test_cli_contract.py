@@ -16,7 +16,9 @@ class OperationContractTests(unittest.TestCase):
     """Check public template parity and rejection at the shared boundary."""
 
     def setUp(self):
-        self.directory = Path(self.enterContext(TemporaryDirectory())).resolve()
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name).resolve()
         self.server = _Server(self.directory, allow_execute=False, allowed=None,
                               vasp_executable=None)
 

@@ -23,12 +23,16 @@ matplotlib.use('Agg')
 
 class SavedPlotTests(unittest.TestCase):
     def setUp(self):
-        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
         self.preset = self.root / 'plot.in'
         self.preset.write_text('marker_scale = 1.0\n', encoding='utf-8')
         self.config = load_plot_config({'plot_config_file': self.preset},
                                        launch_dir=self.root, home=self.root)
-        self.enterContext(redirect_stdout(StringIO()))
+        stdout = redirect_stdout(StringIO())
+        stdout.__enter__()
+        self.addCleanup(stdout.__exit__, None, None, None)
 
     def test_md_analysis_refuses_hard_linked_input(self):
         from canvas.md.__main__ import _run_cli
