@@ -60,6 +60,7 @@
 /src/**
 !/src/**/
 !/src/**/*.py
+!/src/potentials/_lj_kernel.c
 !/src/crystor/data/*.json
 !/src/io/PLOT.in.example
 !/src/cli/README.md
@@ -84,6 +85,7 @@
 !/src/tests/test_md_restart.py
 !/src/tests/test_coexistence.py
 !/src/tests/test_eam.py
+!/src/tests/test_lennard_jones.py
 !/src/tests/test_core_neighborlist.py
 !/src/tests/test_scattering_batch.py
 

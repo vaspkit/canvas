@@ -93,7 +93,9 @@ potential_file = Si.sw
 
 All five evaluators run on the CPU with the base installation. CANVAS reads
 the supported LAMMPS parameter formats directly. You do not need a LAMMPS
-executable or input script.
+executable or input script. Non-periodic Lennard-Jones evaluations optionally
+build and cache a small C kernel at runtime when a compiler is available, and
+fall back to NumPy otherwise (set `CANVAS_LJ_KERNEL=0` to disable it).
 
 | Potential | `potential_type` | Parameters and files | Example application |
 | --- | --- | --- | --- |

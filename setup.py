@@ -86,6 +86,7 @@ setup(
     package_dir=package_dir,
     package_data={
         "canvas.crystor": ["data/*.json"],
+        "canvas.potentials": ["_lj_kernel.c"],
         "canvas.potentials.mace_core": ["LICENSE.md", "README.md"],
         "canvas.geometry": ["README.md"],
         **{

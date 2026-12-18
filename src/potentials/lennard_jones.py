@@ -17,7 +17,28 @@ from scipy.spatial import cKDTree
 
 from canvas.core.structure import Structure
 from canvas.core.geometry import image_translations, minimum_image
+from canvas.potentials import _lj_kernel
 from canvas.potentials.base import BasePotential
+
+
+def _accumulate_pair_forces(forces, i, j, pair_force, weight):
+    """Accumulate half-pair forces into per-atom forces.
+
+    ``np.bincount`` is substantially faster than ``np.add.at`` for the common
+    float64 path. Non-float64 dtypes keep the original scatter semantics.
+    """
+    if forces.dtype == np.float64 and len(i):
+        weighted = weight * pair_force
+        n = forces.shape[0]
+        for axis in range(3):
+            values = weighted[:, axis]
+            forces[:, axis] += (
+                np.bincount(i, weights=values, minlength=n)
+                - np.bincount(j, weights=values, minlength=n)
+            )
+        return
+    np.add.at(forces, i, weight * pair_force)
+    np.add.at(forces, j, -weight * pair_force)
 
 
 class LennardJonesPotential(BasePotential):
@@ -96,6 +117,30 @@ class LennardJonesPotential(BasePotential):
         flags = np.asarray(struct.pbc, dtype=bool)
         cell = np.asarray(struct.lattice, dtype=float)
         coordinates = struct.cartesian_coords
+        if not flags.any():
+            vectors = np.asarray(coordinates)
+            if (
+                cell.shape != (3, 3)
+                or flags.shape != (3,)
+                or vectors.shape[-1:] != (3,)
+                or not np.isfinite(cell).all()
+                or not np.isfinite(vectors).all()
+            ):
+                raise ValueError(
+                    "Expected finite Cartesian vectors, cell and three PBC flags"
+                )
+        if (
+            compute_forces
+            and not atomic
+            and not flags.any()
+            and np.dtype(self.dtype) == np.dtype(np.float64)
+        ):
+            result = _lj_kernel.energy_forces(
+                coordinates, self.epsilon, self.sigma, self.cutoff, self.v_shift
+            )
+            if result is not None:
+                energy, forces = result
+                return energy, forces, None
         forces = np.zeros((count, 3), dtype=self.dtype) if compute_forces else None
         virial = np.zeros((3, 3), dtype=self.dtype)
         energy = 0.0
@@ -124,9 +169,11 @@ class LennardJonesPotential(BasePotential):
                 ii, jj = pairs[np.lexsort((pairs[:, 1], pairs[:, 0]))].T
             else:
                 ii, jj = np.triu_indices(count, 1)
-            displacements = minimum_image(
-                coordinates[ii] - coordinates[jj], cell, flags
-            )
+            raw_displacements = coordinates[ii] - coordinates[jj]
+            if flags.any():
+                displacements = minimum_image(raw_displacements, cell, flags)
+            else:
+                displacements = raw_displacements
             batches = [(ii, jj, displacements, 1.0)]
         else:
             frac = struct.frac_coords.copy()
@@ -176,8 +223,7 @@ class LennardJonesPotential(BasePotential):
                     site += pe
                     tensors += vir
                 if compute_forces:
-                    np.add.at(forces, ii, weight * pair_force)
-                    np.add.at(forces, jj, -weight * pair_force)
+                    _accumulate_pair_forces(forces, ii, jj, pair_force, weight)
                 if compute_stress:
                     virial += weight * dr.T @ pair_force
         if atomic:
