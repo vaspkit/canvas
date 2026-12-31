@@ -124,6 +124,7 @@ def precision_pair(model, cell):
             "TersoffPotential": "tersoff",
             "MEAMPotential": "meam",
             "MACEPotential": "mace",
+            "HyFFPotential": "hyff",
         }
         kind = names.get(type(item).__name__)
         if kind is None:

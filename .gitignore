@@ -88,6 +88,7 @@
 !/src/tests/test_lennard_jones.py
 !/src/tests/test_core_neighborlist.py
 !/src/tests/test_scattering_batch.py
+!/src/tests/test_hyff.py
 
 # Exclude other test helpers, backups, caches, and development directories.
 /src/**/test.py

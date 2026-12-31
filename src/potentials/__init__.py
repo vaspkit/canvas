@@ -75,6 +75,12 @@ def _load_mace() -> Type[BasePotential]:
         ) from exc
 
 
+def _load_hyff() -> Type[BasePotential]:
+    """Dynamically imports and returns the HyFFPotential class."""
+    from canvas.potentials.hyff import HyFFPotential
+    return HyFFPotential
+
+
 # Registry mapping canonical keys to deferred loader callables
 _POTENTIAL_REGISTRY: Dict[str, Callable[[], Type[BasePotential]]] = {
     **dict.fromkeys(ML_TYPES, lambda: MLCalculatorPotential),
@@ -87,6 +93,7 @@ _POTENTIAL_REGISTRY: Dict[str, Callable[[], Type[BasePotential]]] = {
     "lennardjones": _load_lennard_jones,
     "mace": _load_mace,
     "mace_mp": _load_mace,
+    "hyff": _load_hyff,
 }
 _BUILTIN_LOADERS = _POTENTIAL_REGISTRY.copy()
 
@@ -181,6 +188,12 @@ def get_potential(
             dtype = alias
         if key in ("mace", "mace_mp"):
             return target_cls(dtype=resolve_dtype(dtype, "float64"), **kwargs)
+        if key == "hyff":
+            if dtype != "auto" or alias != "auto":
+                raise ValueError(
+                    "HyFF fixes its own inference precision; tensor_dtype must be auto"
+                )
+            return target_cls(**kwargs)
         if target_cls is MLCalculatorPotential:
             return configure_precision(target_cls(key, **kwargs), dtype)
     else:
@@ -213,6 +226,8 @@ def __getattr__(name: str) -> Any:
         return _load_lennard_jones()
     if name == "MACEPotential":
         return _load_mace()
+    if name == "HyFFPotential":
+        return _load_hyff()
 
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
@@ -229,4 +244,5 @@ __all__ = [
     "list_available_potentials",
     "LennardJonesPotential",
     "MACEPotential",
+    "HyFFPotential",
 ]

@@ -123,8 +123,9 @@ def execution_context(params=None):
 def _potential_recipe(potential):
     """Transfer lightweight model configuration rather than initialized torch state."""
     from canvas.potentials.mace import MACEPotential
+    from canvas.potentials.hyff import HyFFPotential
 
-    if isinstance(potential, MACEPotential):
+    if isinstance(potential, (MACEPotential, HyFFPotential)):
         if potential.device != "cpu":
             raise ValueError("A GPU calculator cannot be sent to CPU workers")
         loaded = potential._checkpoint_model_file()
@@ -132,6 +133,12 @@ def _potential_recipe(potential):
             raise ValueError(
                 "Potential file differs from loaded weights; reload the model "
                 "before creating CPU workers"
+            )
+        if isinstance(potential, HyFFPotential):
+            return (
+                "hyff",
+                dict(model_path=str(potential.model_path), device="cpu"),
+                loaded,
             )
         return (
             "mace",
@@ -161,6 +168,13 @@ def _initialize_force_worker(recipe, threads):
         from canvas.potentials.mace import MACEPotential
 
         candidate = MACEPotential(**recipe[1])
+        if candidate._checkpoint_model_file() != recipe[2]:
+            raise ValueError("Worker loaded a different potential artifact")
+        _WORKER_POTENTIAL = candidate
+    elif recipe[0] == "hyff":
+        from canvas.potentials.hyff import HyFFPotential
+
+        candidate = HyFFPotential(**recipe[1])
         if candidate._checkpoint_model_file() != recipe[2]:
             raise ValueError("Worker loaded a different potential artifact")
         _WORKER_POTENTIAL = candidate

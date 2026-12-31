@@ -23,6 +23,7 @@ from canvas.io.plot_config import _uncomment
 from canvas.potentials.lennard_jones import LennardJonesPotential
 from canvas.potentials.ml import ML_TYPES, from_parameters
 from canvas.potentials.mace import MACEPotential
+from canvas.potentials.hyff import HyFFPotential
 
 
 def parse_task_types(raw_val: Any) -> List[str]:
@@ -392,6 +393,19 @@ def preflight_calculation(params, manifest, *, receipt=None):
         if path.stat().st_size == 0:
             raise ValueError(f"Empty MACE model: {path}")
 
+    if use_potential and params.get("potential_type", "lj") == "hyff":
+        model = params.get("potential_file")
+        if not model:
+            raise ValueError(
+                "HyFF requires potential_file (a local .safetensors checkpoint)"
+            )
+        path = Path(model).expanduser()
+        if not path.is_absolute():
+            path = Path(manifest).parent / path
+        input_file(path)
+        if path.stat().st_size == 0:
+            raise ValueError(f"Empty HyFF model: {path}")
+
     if use_potential and params.get("potential_type") in ("lj", "eam"):
         if params.get("compute_device", "cpu") != "cpu":
             raise ValueError("Native LJ and EAM require compute_device=cpu")
@@ -549,6 +563,16 @@ def from_config(
             device=str(params.get("compute_device", "cpu")),
             dtype=str(params.get("tensor_dtype", "float64")),
             dataset_type=params.get("dataset_type", None),
+        )
+    elif pot_type == "hyff":
+        model_file = params.get("potential_file", params.get("potential_path"))
+        if Path(filepath).suffix.lower() == ".json" and model_file:
+            candidate = Path(str(model_file)).expanduser()
+            if not candidate.is_absolute():
+                model_file = str(Path(filepath).resolve().parent / candidate)
+        pot = HyFFPotential(
+            model_path=model_file,
+            device=str(params.get("compute_device", "cpu")),
         )
     else:
         if not is_train_task and not (is_crystor_first and len(task_list) == 1):

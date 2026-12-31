@@ -134,6 +134,11 @@ weights or substitute another potential when a file is missing.
 | MatterSim | `mattersim` | Default | Compatible MatterSim checkpoint, e.g. MatterSim-v1.0.0-1M. | CPU |
 | ORB | `orb` | Default | ORB-D3-XS-v2 direct-force weights. | CPU |
 | DeePMD | `deepmd` | `.[deepmd]` (optional) | A model readable by `deepmd.infer.DeepPot`. Use `dataset_type` to select a head if needed. | CPU |
+| HyFF | `hyff` | `hyff` package (optional, external) | Local `.safetensors` checkpoint loaded with `hyff.load`. Supports isolated (all open) or fully periodic cells. | CPU, CUDA |
+
+HyFF is optional and is not installed by the default dependencies. Install the
+`hyff` package in the interpreter that runs CANVAS and pass an explicit local
+checkpoint in `potential_file`; CANVAS does not download weights.
 
 #### Pretrained model downloads
 

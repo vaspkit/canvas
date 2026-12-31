@@ -57,7 +57,7 @@ def relaxed_candidate(result, structure, params):
         "dataset_type": native.get("dataset_type"),
         "tensor_dtype": native.get("tensor_dtype", "auto"),
     }
-    if potential_type in ("mace", "sw", "tersoff", "meam", *ML_TYPES):
+    if potential_type in ("mace", "hyff", "sw", "tersoff", "meam", *ML_TYPES):
         model["model_sha256"] = digest_file(native["potential_file"])
         if potential_type == "meam":
             model["library_sha256"] = digest_file(native["library_file"])

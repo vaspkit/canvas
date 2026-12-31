@@ -347,7 +347,7 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
             ) or _requires_no_potential(task, params)
             if task != "train" and not external_fc:
                 if params.get("potential_type", "mace") in {
-                    "mace", "eam", "sw", "tersoff", "meam", *ML_TYPES
+                    "mace", "hyff", "eam", "sw", "tersoff", "meam", *ML_TYPES
                 }:
                     model = params.get("potential_file")
                     if not model or not Path(model).is_file():

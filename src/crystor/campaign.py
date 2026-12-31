@@ -153,6 +153,7 @@ def model_input(engine):
         ), {}
     types = {
         "EAMPotential": "eam",
+        "HyFFPotential": "hyff",
         "MACEPotential": "mace",
         "SWPotential": "sw",
         "TersoffPotential": "tersoff",
@@ -178,6 +179,8 @@ def model_input(engine):
         options.update(compute_device=model.device, tensor_dtype=model.dtype)
         if model.dataset_type:
             options["dataset_type"] = model.dataset_type
+    if kind == "hyff":
+        options["compute_device"] = model.device
     if kind == "meam":
         library = model.library_file
         library_sha = digest_file(library)

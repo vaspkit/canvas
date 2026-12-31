@@ -79,6 +79,7 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
     from .manybody import ManyBodyPotential
     from .lennard_jones import LennardJonesPotential
     from .mace import MACEPotential
+    from .hyff import HyFFPotential
     from .ml import MLCalculatorPotential
 
     mace_type = MACEPotential if isinstance(MACEPotential, type) else None
@@ -147,6 +148,15 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
         device = potential.device
         head = potential.dataset_type
         properties.intersection_update(potential.implemented_properties)
+    elif isinstance(potential, HyFFPotential):
+        identity = potential._checkpoint_model_file()
+        if potential._model_file_digest(Path(identity["path"])) != identity["sha256"]:
+            raise ValueError("HyFF checkpoint changed after loading. Reload the model.")
+        artifacts["model"] = identity
+        device = potential.device
+        declared = getattr(potential, "implemented_properties", None)
+        if declared is not None:
+            properties.intersection_update(declared)
     elif mace_type is not None and isinstance(potential, mace_type):
         identity = potential._checkpoint_model_file()
         if potential._model_file_digest(Path(identity["path"])) != identity["sha256"]:
@@ -234,6 +244,11 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
             potential_type=potential.kind,
             package_version=potential.package_version,
             force_source=potential.force_source,
+        )
+    if isinstance(potential, HyFFPotential):
+        settings.update(
+            potential_type="hyff",
+            package_version=potential.package_version,
         )
     if isinstance(potential, MEAMPotential):
         settings["meam_elements"] = list(potential.config["meam_elements"])

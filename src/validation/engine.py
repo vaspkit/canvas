@@ -228,7 +228,7 @@ def run_validation(structure, potential, params=None):
                 head = p["compare_heads"][names.index(name) - 1]
                 if head.lower() not in ("none", "auto"):
                     options["dataset_type"] = head
-            if kind.lower() in ("mace", "mace_mp", "nep") and advanced:
+            if kind.lower() in ("mace", "mace_mp", "nep", "hyff") and advanced:
                 options["device"] = raw.get("compute_device", "cpu")
             other = get_potential(
                 kind,

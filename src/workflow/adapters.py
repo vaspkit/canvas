@@ -223,6 +223,13 @@ def calculate(node, inputs, base, work_directory, resume=False):
                     dtype=params.get("tensor_dtype", "float64"),
                     dataset_type=params.get("dataset_type"),
                 )
+            elif potential_type == "hyff":
+                from canvas.potentials.hyff import HyFFPotential
+
+                potential = HyFFPotential(
+                    params.get("potential_file"),
+                    device=str(params.get("compute_device", "cpu")),
+                )
             else:
                 raise ValueError(f"Unsupported workflow potential: {potential_type}")
             if potential is not None and potential_type in (

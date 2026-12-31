@@ -55,6 +55,7 @@ from canvas.potentials.base import BasePotential
 from canvas.potentials.lennard_jones import LennardJonesPotential
 from canvas.potentials.ml import ML_TYPES, from_parameters
 from canvas.potentials.mace import MACEPotential
+from canvas.potentials.hyff import HyFFPotential
 
 
 def _initialize_quench_worker(params, potential_type, config):
@@ -267,6 +268,20 @@ class CrystorEngine:
             self.potential = MACEPotential(
                 model_path=str(resolved_model), device=device_str, dtype=dtype_str,
                 dataset_type=pot_cfg.get("dataset_type", pot_cfg.get("head")),
+            )
+        elif pot_type == "hyff":
+            raw_h_path = str(
+                pot_cfg.get(
+                    "potential_file",
+                    pot_cfg.get("potential_path", pot_cfg.get("model_path")),
+                ) or ""
+            ).strip()
+            resolved_model = BasePotential.require_potential_file(
+                raw_h_path, owner="CrystorEngine"
+            )
+            self.potential = HyFFPotential(
+                model_path=str(resolved_model),
+                device=str(pot_cfg.get("compute_device", pot_cfg.get("device", "cpu"))),
             )
         elif pot_type in ("sw", "tersoff", "meam"):
             from canvas.potentials import get_potential
