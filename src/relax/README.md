@@ -156,8 +156,7 @@ do not change the saved structure or determine bond orders.
 Shared controls are listed by `canvas --task relax --help`. Check the
 resolved settings for conditional defaults. For supported plots use
 [plot configuration](../io/PLOT_CONFIG.md) and inspect each exported artifact.
-See the [method chapter](../../manual/tutorials/01_relax.md) and
-regression references (local archive `benchmark/validation/README.md`) for validation scope.
+See the regression references (local archive `benchmark/validation/README.md`) for validation scope.
 
 ### Checking termination
 

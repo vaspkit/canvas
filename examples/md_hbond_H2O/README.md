@@ -15,5 +15,4 @@ canvas --run task.json
 Compare the 101 correlation values and origin counts in result.json with
 reference.dat. At 20 fs the correlation is 0.82389937.
 
-See the [tutorial](../../manual/tutorials/md_archive_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_hbond_H2O/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_hbond_H2O/receipt.json`).

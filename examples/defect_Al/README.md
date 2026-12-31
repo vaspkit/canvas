@@ -14,8 +14,7 @@ canvas task.in
 Read result_defects.json. Formation and binding energies are 1.46611428 and
 0.01036503 eV. The same-cell LAMMPS comparison matches both to within 1 μeV.
 
-See the [tutorial](../../manual/tutorials/materials_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/defect_Al/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/defect_Al/receipt.json`).
 
 ## Checking the vacancy path
 

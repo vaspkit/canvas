@@ -13,5 +13,4 @@ canvas --run task.json
 Compare result.json with reference.dat. The first dataset contains 256 distances
 and RDF values. The peak is at 2.3046875 Å.
 
-See the [tutorial](../../manual/tutorials/md_archive_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_pcdat_Si/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_pcdat_Si/receipt.json`).

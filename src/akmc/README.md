@@ -15,7 +15,7 @@ Check `results/akmc_report.json` for `status`, `steps` and `time_s`. With the
 distributed Ar input the three jumps take about 2.30825 ps in total. The
 two basins have the same energy. In `results/akmc_events.dat`, the forward
 and reverse activation energies are both about 0.120178 eV. See the
-[worked tutorial](../../manual/tutorials/akmc.md), [FCC example](../../examples/akmc_FCC_vacancy/)
+[four-well example](../../examples/akmc_Ar_four_well/), [FCC example](../../examples/akmc_FCC_vacancy/)
 and [Al example](../../examples/akmc_Al_vacancy/).
 
 ## Choosing a calculation

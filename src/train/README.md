@@ -590,8 +590,7 @@ Keep related structures in one split. Verify force labels, elemental references,
 Shared controls are listed by `canvas --task train --help`. Check the
 resolved settings for conditional defaults. For supported plots use
 [plot configuration](../io/PLOT_CONFIG.md) and inspect each exported artifact.
-See the [method chapter](../../manual/tutorials/16_train.md) and
-regression references (local archive `benchmark/validation/README.md`) for validation scope.
+See the regression references (local archive `benchmark/validation/README.md`) for validation scope.
 
 ## NEP4 training and continuation
 

@@ -18,5 +18,4 @@ Separate Python environments can run the CANVAS deck and the LAMMPS reference.
 | unfolding_C | python run.py → output/comparison.json. Requires phono3py with its Rust phonon solver. |
 | toec_diamond, sscha_Al | python check.py → comparison.json. Independent postprocessing of archived states. |
 
-[Worked manual chapter](../../manual/tutorials/mode_independent.md) ·
 Unrounded results and reference provenance (local archive `benchmark/documentation/tutorials/mode-runs/followup/README.md`)

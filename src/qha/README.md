@@ -100,8 +100,7 @@ Check imaginary modes, volume boundaries, q mesh, supercell and temperature step
 Shared controls are listed by `canvas --task qha --help`. Check the
 resolved settings for conditional defaults. For supported plots use
 [plot configuration](../io/PLOT_CONFIG.md) and inspect each exported artifact.
-See the [method chapter](../../manual/tutorials/10_qha.md) and
-regression references (local archive `benchmark/validation/README.md`) for validation scope.
+See the regression references (local archive `benchmark/validation/README.md`) for validation scope.
 
 ### CPU workers in a volume sweep
 

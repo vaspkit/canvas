@@ -16,6 +16,5 @@ The small training fixture remains in `calculation_modes/models/`.
 
 The comparison manifest (local archive `benchmark/documentation/tutorials/mode-runs/mode-comparisons.json`)
 pairs the JSON and INI results on the same settings and records which
-observables were checked. The [manual chapter](../../manual/tutorials/mode_replays.md)
-explains the settings and outputs. The short Monte Carlo, molecular dynamics
+observables were checked. The short Monte Carlo, molecular dynamics
 and coexistence jobs demonstrate the workflows and their diagnostics.

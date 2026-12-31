@@ -15,5 +15,4 @@ Read result.json for the apparent activation energy of 0.00869 eV and R²=0.816.
 The four raw trajectories are available compressed in the evidence archive. The
 short-run fit is sensitive to the MSD window.
 
-See the [tutorial](../../manual/tutorials/md_archive_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_arrhenius_Ar/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_arrhenius_Ar/receipt.json`).

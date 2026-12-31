@@ -13,5 +13,4 @@ canvas --run task.json
 Compare result.json with reference.json. Mean temperature is 2027.93 K and the
 total-energy slope is 0.10010810 eV/ps.
 
-See the [tutorial](../../manual/tutorials/md_archive_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_quality_Si/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_quality_Si/receipt.json`).

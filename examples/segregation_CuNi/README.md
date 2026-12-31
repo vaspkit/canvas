@@ -15,5 +15,4 @@ Read result_segregation.json for differences from the bulk reference site. Site
 1 gives +0.18719554 eV. All 18 energies match the fixed-geometry LAMMPS values
 within 1e-8 eV.
 
-See the [tutorial](../../manual/tutorials/materials_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/segregation_CuNi/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/segregation_CuNi/receipt.json`).

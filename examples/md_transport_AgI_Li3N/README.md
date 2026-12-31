@@ -8,4 +8,4 @@ R3 production archive (local archive `benchmark/reaction-dynamics/r3/review/REPO
 AgI seeds 39541–39543 target 650 K. Li3N indices 0, 1 and 2 target 550, 750
 and 650 K respectively. Only the Li ions contribute in the N framework
 frame. The CSV reports apparent slopes even when the joint conductivity
-diagnostic fails. See the [tutorial](../../manual/tutorials/ionic_transport.md).
+diagnostic fails.

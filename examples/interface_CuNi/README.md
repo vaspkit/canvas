@@ -14,5 +14,4 @@ canvas task.in
 Read result_interface.json. The unshifted adhesion work is 5.00755773 J/m²,
 within 5e-7 J/m² of the matching LAMMPS value.
 
-See the [tutorial](../../manual/tutorials/materials_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/interface_CuNi/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/interface_CuNi/receipt.json`).

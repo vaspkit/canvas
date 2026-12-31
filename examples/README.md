@@ -217,9 +217,7 @@ canvas --workflow-summary workflow_candidates_Ar/workflow.json --json
 ```
 
 For the executable structure-edit tutorial, use
-[workflow_Ar/edits.json](workflow_Ar/edits.json). The
-[workflow tutorial](../manual/tutorials/workflow_practice.md) pairs each
-operation with a running example and an observed result.
+[workflow_Ar/edits.json](workflow_Ar/edits.json).
 
 ## Active learning with archived labels
 

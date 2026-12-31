@@ -14,5 +14,4 @@ Read result_surface.json. The {111}, {110} and {100} energies are 0.830677,
 0.953784 and 0.864781 J/m². Each agrees with a LAMMPS calculation using the same
 potential and slabs.
 
-See the [tutorial](../../manual/tutorials/materials_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/surface_Al/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/surface_Al/receipt.json`).

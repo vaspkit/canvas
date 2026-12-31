@@ -14,5 +14,4 @@ Read result_atomistic.json. The trapezoid integral is −0.19861613 eV per cell.
 Including the pinned reference and the anchor correction gives −0.18967932 eV
 per cell.
 
-See the [tutorial](../../manual/tutorials/materials_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/atomistic_Ar/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/atomistic_Ar/receipt.json`).

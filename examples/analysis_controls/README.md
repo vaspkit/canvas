@@ -21,7 +21,7 @@ For the vibrational emission control, the reference uses the installed SciPy
 atomic mass constant. The archived number uses 1.6605390666e-27 kg per u.
 The mass, displacement and frequency are fixed.
 
-For definitions see [the manual](../../manual/tutorials/roadmap_checks.md).
+See the [analysis tools](../../src/analysis_tools/README.md).
 The route verifier (local archive `benchmark/roadmap-20261229/r2/routes.py`) also
 exercises restricted MCP execution and workflow results.
 

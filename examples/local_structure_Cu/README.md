@@ -14,5 +14,4 @@ canvas task.in
 Read result_local_structure.json. The strain component Ezz is 0.01005 at each
 site. CNA identifies 120 FCC sites and 40 other sites.
 
-See the [tutorial](../../manual/tutorials/materials_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/local_structure_Cu/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/local_structure_Cu/receipt.json`).

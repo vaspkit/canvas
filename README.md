@@ -65,9 +65,9 @@ the published wheels. For the default backends and validation tools, use
 
 - [HyFF](src/potentials/README.md#hyff) supports local checkpoints for energy,
   forces and periodic stress through an optional external runtime.
-- [Reaction paths and kinetics](manual/tutorials/reaction_paths.md) cover
+- [Reaction paths and kinetics](src/neb/README.md) cover
   solid-state NEB, saddle searches, vibrational rates and jump networks.
-- [Ionic transport](manual/tutorials/ionic_transport.md) uses saved MACE
+- [Ionic transport](examples/md_transport_AgI_Li3N/README.md) uses saved MACE
   trajectories to compare directional diffusion, conductivity and Haven ratios.
 - Extended free-energy sampling, quantum dynamics and grand canonical Monte Carlo.
   See the [changelog](CHANGELOG.md) for the full list.

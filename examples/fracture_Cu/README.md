@@ -14,5 +14,4 @@ Read result_fracture.json for the peak traction of 20.41532 GPa and work of
 4.00754523 J/m². Both were compared with the same cleavage calculation in
 LAMMPS.
 
-See the [tutorial](../../manual/tutorials/materials_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/fracture_Cu/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/fracture_Cu/receipt.json`).

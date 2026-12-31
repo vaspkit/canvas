@@ -203,7 +203,7 @@
 - Added [offline trajectory checks](examples/md_analysis/controls/README.md)
   and a [seven-node Ar workflow](examples/workflow_profile_Ar/README.md)
   with restart and an independent energy reference.
-- Added [worked examples](manual/tutorials/roadmap_checks.md) for powder
+- Added [worked examples](examples/README.md) for powder
   diffraction, frozen-mode coupling, acoustic waves, displaced harmonic
   emission, binary pair cluster expansion, Markov kinetics, microkinetics,
   hydrogen occupancy and dislocation energy profiles. Their input assumptions
@@ -228,7 +228,7 @@
   without counting the same saddle twice. In the [four-well example](examples/akmc_Ar_four_well/README.md),
   independent EON searches matched all 16 observed directed channels.
   The largest relative difference in total escape rate across the four
-  basins was 0.01684%. See the [Chinese tutorial](manual/tutorials/akmc.md).
+  basins was 0.01684%. See the [four-well example](examples/akmc_Ar_four_well/README.md).
 
 - [Neutral ferroelectric walls](src/ferroelectricity/README.md) now support
   matched 180° and 90° cells, signed excess energies, layer profiles and
@@ -411,7 +411,7 @@
 
 #### Diffusion and ionic transport
 
-- Added an [offline transport tutorial](manual/tutorials/ionic_transport.md)
+- Added an [offline transport example](examples/md_transport_AgI_Li3N/README.md)
   with six archived trajectories for α-AgI and lithium-deficient Li₃N.
 
 - Added the [diffusion task](examples/diffusion_Li/README.md) for site and

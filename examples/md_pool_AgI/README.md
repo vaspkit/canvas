@@ -16,5 +16,4 @@ Read result.json. The pooled Einstein and Green–Kubo estimates are 350.78 and
 334.05 S/m. Independent direct lag sums agree, with substantial variation
 between the two replicas.
 
-See the [tutorial](../../manual/tutorials/md_archive_practice.md) and the
-run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_pool_AgI/receipt.json`).
+See the run receipt (local archive `benchmark/documentation/tutorials/extended-real-runs/md_pool_AgI/receipt.json`).

@@ -69,5 +69,4 @@ This task uses only the shared system, potential and execution options.
 Shared controls are listed by `canvas --task single_point --help`. Check the
 resolved settings for conditional defaults. For supported plots use
 [plot configuration](../io/PLOT_CONFIG.md) and inspect each exported artifact.
-See the [method chapter](../../manual/tutorials/17_single_point.md) and
-regression references (local archive `benchmark/validation/README.md`) for validation scope.
+See the regression references (local archive `benchmark/validation/README.md`) for validation scope.

@@ -367,8 +367,7 @@ Neither a line crossing nor the first flag determines the critical strain.
 Shared controls are listed by `canvas --task tensile --help`. Check the
 resolved settings for conditional defaults. For supported plots use
 [plot configuration](../io/PLOT_CONFIG.md) and inspect each exported artifact.
-See the [method chapter](../../manual/tutorials/05_tensile.md) and
-regression references (local archive `benchmark/validation/README.md`) for validation scope.
+See the regression references (local archive `benchmark/validation/README.md`) for validation scope.
 
 ## Bracket sampled loading events
 
