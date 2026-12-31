@@ -37,24 +37,34 @@ CORE_REQUIREMENTS = [
     "PyYAML>=6",
 ]
 
+# All bundled ML backends share one Torch runtime. Allow HyFF 1.5 on
+# Linux x86-64 with Python 3.11+ while preserving the other platform pins.
+# Evaluate markers at install time so a wheel built on macOS works on Linux.
+TORCH_REQUIREMENTS = [
+    "torch>=2.2,<2.8; platform_system == 'Linux' and "
+    "platform_machine == 'x86_64' and python_version >= '3.11'",
+    "torch>=2.2,<2.6; platform_system != 'Linux' or "
+    "platform_machine != 'x86_64' or python_version < '3.11'",
+]
+
 BACKEND_REQUIREMENTS = {
     "mace": [
-        "torch>=2.2,<2.6",
+        *TORCH_REQUIREMENTS,
         "e3nn>=0.5,<0.6",
         "opt_einsum_fx",
         "opt_einsum",
     ],
-    "nep": ["torch>=2.2,<2.6"],
-    "chgnet": ["torch>=2.2,<2.6", "pymatgen>=2024.9,<2026", "tqdm"],
+    "nep": [*TORCH_REQUIREMENTS],
+    "chgnet": [*TORCH_REQUIREMENTS, "pymatgen>=2024.9,<2026", "tqdm"],
     "sevennet": [
-        "torch>=2.2,<2.6", "e3nn>=0.5,<0.6", "torch-geometric",
+        *TORCH_REQUIREMENTS, "e3nn>=0.5,<0.6", "torch-geometric",
         "pandas", "tqdm",
     ],
     "mattersim": [
-        "torch>=2.2,<2.6", "e3nn>=0.5,<0.6", "pymatgen>=2024.9,<2026",
+        *TORCH_REQUIREMENTS, "e3nn>=0.5,<0.6", "pymatgen>=2024.9,<2026",
         "torch-runstats", "scikit-learn", "loguru", "opt_einsum_fx", "tqdm",
     ],
-    "orb": ["torch>=2.2,<2.6", "dm-tree"],
+    "orb": [*TORCH_REQUIREMENTS, "dm-tree"],
 }
 
 ML_REQUIREMENTS = list(dict.fromkeys(
