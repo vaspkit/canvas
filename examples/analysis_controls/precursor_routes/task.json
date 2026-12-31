@@ -1,0 +1,33 @@
+{
+  "analysis_version": 1,
+  "tool": "precursor_routes",
+  "payload": {
+    "target": {
+      "name": "BaTiO3",
+      "composition": {
+        "Ba": 1,
+        "Ti": 1,
+        "O": 3
+      },
+      "gibbs_ev": -10
+    },
+    "precursors": [
+      {
+        "name": "BaO",
+        "composition": {
+          "Ba": 1,
+          "O": 1
+        },
+        "gibbs_ev": -3
+      },
+      {
+        "name": "TiO2",
+        "composition": {
+          "Ti": 1,
+          "O": 2
+        },
+        "gibbs_ev": -6
+      }
+    ]
+  }
+}

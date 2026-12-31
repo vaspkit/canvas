@@ -275,7 +275,7 @@ class TemplateEmitter:
                         cloned_s = copy.copy(s)
                         cloned_s.default = self.task
                     system_crystor_specs.append(cloned_s)
-                elif s.name in ("output_prefix", "output_logfile"):
+                elif s.name in ("output_prefix", "output_logfile", "lattice_dim"):
                     system_crystor_specs.append(s)
 
             return {
@@ -298,12 +298,36 @@ class TemplateEmitter:
             elif s.name != "output_prefix" or not local_prefix:
                 system_specs.append(s)
 
+        potential_specs = list(POTENTIAL_SPECS)
+        if self.task in ("polarization", "ferroelectricity", "piezoelectricity"):
+            defaults = dict(
+                potential_type="mace_field", potential_file="MACEField-MH-1.model",
+                dataset_type="pt_head", tensor_dtype="float64",
+            )
+            potential_specs = [
+                replace(s, default=defaults[s.name]) if s.name in defaults else s
+                for s in potential_specs
+            ]
         return {
             "SYSTEM": system_specs,
             "EXECUTION": list(EXECUTION_SPECS),
-            "POTENTIAL": list(POTENTIAL_SPECS),
+            "POTENTIAL": potential_specs,
             self.task.upper(): self.specs,
         }
+
+    def _template_sections(self):
+        """Show the common dimension once while accepting legacy local keys."""
+        from canvas.io.json_config import task_specs
+
+        sections = self._assemble_sections()
+        if (self.task in discover_available_tasks()
+                and self.specs == self._discover_specs(self.task)):
+            sections[self.task.upper()] = task_specs(self.task)
+        if any(s.name == "lattice_dim" for s in sections["SYSTEM"]):
+            sections[self.task.upper()] = [
+                s for s in sections[self.task.upper()] if s.name != "lattice_dim"
+            ]
+        return sections
 
     def render_ini(self, width: int = 80) -> str:
         """
@@ -316,12 +340,7 @@ class TemplateEmitter:
         Returns:
             str: Pristine, fully formatted INI text deck ready to be saved to disk.
         """
-        sections = self._assemble_sections()
-        from canvas.io.json_config import task_specs
-
-        if (self.task in discover_available_tasks()
-                and self.specs == self._discover_specs(self.task)):
-            sections[self.task.upper()] = task_specs(self.task)
+        sections = self._template_sections()
         lines: List[str] = [
             "#" * width,
             f"# CANVAS SIMULATION CONFIGURATION DECK: {self.task.upper()}",
@@ -343,7 +362,7 @@ class TemplateEmitter:
             elif s.default is None:
                 return "none"
             elif isinstance(s.default, str) and (
-                "#" in s.default
+                s.name == "lattice_dim" or "#" in s.default
                 or s.default.lower() in {"none", "null", "true", "false"}
             ):
                 # Preserve string defaults through the comment-aware INI
@@ -405,7 +424,7 @@ class TemplateEmitter:
         Returns:
             str: Pristine YAML manifest string.
         """
-        sections = self._assemble_sections()
+        sections = self._template_sections()
         lines: List[str] = [
             f"# ==============================================================================",
             f"# CANVAS SIMULATION MANIFEST: {self.task.upper()}",
@@ -451,12 +470,7 @@ class TemplateEmitter:
         INI/YAML templates. Canonical names are the only emitted parameter keys.
         Non-finite numbers and unsupported default types are rejected.
         """
-        from canvas.io.json_config import task_specs
-
-        sections = self._assemble_sections()
-        if self.task in discover_available_tasks():
-            if self.specs == self._discover_specs(self.task):
-                sections[self.task.upper()] = task_specs(self.task)
+        sections = self._template_sections()
         local_names = {spec.name for spec in sections[self.task.upper()]}
         # A task owns its repeated fields (e.g. output_prefix, NEB endpoint).
         sections = {

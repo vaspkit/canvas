@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "chain_ensemble"
+payload = {"increments_ev": [{"prefix": [], "energies_ev": [0.0]}], "kt_ev": 0.025, "activity_volume": 2.0, "steps": 200, "burn_in": 10, "seed": 32}

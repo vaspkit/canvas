@@ -5,6 +5,8 @@ from itertools import product
 import numpy as np
 from scipy.spatial import cKDTree
 
+from canvas.core import _native
+
 
 def _zero_pairs(tree, radius, self_interaction):
     i, j = tree.query_pairs(radius, output_type="ndarray").T
@@ -149,6 +151,15 @@ def buffered_neighbors(struct, cutoff, cache):
             and origin.shape == xyz.shape
             and np.all(np.sum((xyz - origin) ** 2, axis=1) <= (skin / 2) ** 2)
         ):
+            native = _native.select("images", len(i) >= 16384)
+            if (native and xyz.shape == (len(xyz), 3) and i.ndim == 1
+                    and i.shape == j.shape and shifts.shape == (len(i), 3)
+                    and cell.shape == (3, 3) and i.dtype == j.dtype == np.int64):
+                dr = np.empty((len(i), 3))
+                native(len(i), len(xyz), np.ascontiguousarray(xyz),
+                       np.ascontiguousarray(i), np.ascontiguousarray(j),
+                       shifts @ cell, dr)
+                return cache, i, j, dr
             return cache, i, j, xyz[j] - xyz[i] + shifts @ cell
     i, j, shifts, dr, _ = half_neighbors(xyz, cell, flags, cutoff + skin)
     cache = (cutoff, xyz.copy(), cell.copy(), flags, i, j, shifts)

@@ -7,7 +7,7 @@ Read `cu_local_structure.json` and the separate PDF profiles. Expect
 two grains of 60 atoms, 40 unassigned atoms, one connected 160-atom
 cluster at 3.2 Å and zero empty or excess sites after affine mapping.
 This is a negative control for stacking faults. See the
-[positive controls](../../benchmark/phase6b_20261213/README.md).
+positive controls (local archive `benchmark/phase6b_20261213/README.md`).
 
 For JSON run `canvas --run task.json`. For Python use
 
@@ -22,7 +22,7 @@ result = analyze_structure(Structure.from_poscar(), params)
 print(result["grain_sizes"], result["wigner_seitz"]["vacancies"])
 ```
 
-See the recorded [CLI flags](../../benchmark/phase6b_20261213/routes/cli/command.json)
-and [MCP request](../../benchmark/phase6b_20261213/routes/mcp/command.json).
+See the recorded CLI flags (local archive `benchmark/phase6b_20261213/routes/cli/command.json`)
+and MCP request (local archive `benchmark/phase6b_20261213/routes/mcp/command.json`).
 Use your own executable and working directory. An ambiguous WS boundary
 requires checking the reference origin and alignment before interpreting defects.

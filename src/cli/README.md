@@ -1,5 +1,8 @@
 # CANVAS command line and Python requests
 
+For in-memory data analysis use [the registered tools](../analysis_tools/README.md)
+and their [portable input files](../../examples/analysis_controls/README.md).
+
 Start in a clean directory containing a periodic Ar structure named POSCAR.
 Use a cell wider than twice the cutoff. This short example exercises the
 interface. Choose and validate a potential for the actual material separately.
@@ -139,10 +142,13 @@ for the native resolver and choice checks. The native INI adapter preserves
 legacy flat-deck coercion, implicit defaults and task-sequence semantics;
 registered numeric and boolean values also receive type checks before
 execution. JSON and Python request values retain strict native types.
+The [execution section](../core/README.md#single-node-execution) also accepts
+qualified CLI flags such as `--execution.num-workers 2`. Offline MD
+analysis exposes separate resource settings from live integration.
 For cross-route equivalence, explicitly supply physical parameters and
 output settings.
 
-Use the unified [CANVAS skill](../../skills/canvas/SKILL.md) and its
+Use the unified [CANVAS skill](../../.agents/skills/canvas-for-user/SKILL.md) and its
 route-specific references. They discover the current schema at runtime. Run the registry and interface
 regressions in `src/tests/test_cli_contract.py` and
 `src/tests/test_schema_routes.py`. The development checkout also retains an analytic five-route verifier in
@@ -156,3 +162,22 @@ retains the interpreter launcher path so Python finds the same virtual
 environment. The sandbox checks the resolved executable and keeps the
 workspace and operation restrictions in effect. Check the selected package
 with `python -I -c 'import canvas; print(canvas.__file__)'` before a run.
+
+### Offline scientific diagnostics
+
+After running `md.rdf`, `md.msd_fit` or `md.diffusion_diagnostics`, inspect
+`data.scientific_diagnostic` in the receipt. Finite increasing bins do not
+establish RDF normalization. Negative fitted diffusivities retain their signed
+values and zero-based indices. A fit alone cannot identify a diffusive regime.
+Campaign diagnostics check that committed, reserved and available labels
+sum to the budget. Model acceptance remains a separate decision.
+
+## Model actions
+
+Use `canvas --model --help` to list actions. Place `--model ACTION` first,
+then supply [validation options](../validation/README.md#mace-deployment-and-verification).
+The earlier `canvas model ACTION` spelling remains available. Standalone task
+commands that accept `--model FILE` still use it for the potential file.
+For example, `canvas --model inspect` expands to
+`canvas --task validation --model-action inspect`. Use qualified task
+options where a name occurs in several sections.

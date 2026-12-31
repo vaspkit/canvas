@@ -165,6 +165,8 @@ class TOECResult:
         dim_str = self.dimension.upper()
         lines.append(f"{f'CANVAS {dim_str} THIRD-ORDER ELASTIC ACCURACY REPORT':^{w}}")
         lines.append(sep)
+        if getattr(self, "derivative_method", "") == "autodiff":
+            lines.append("Derivatives            : automatic differentiation")
         lines.append(f"Methodology            : {self.method.upper()}-STRAIN NONLINEAR SOLVER")
         lines.append(f"Internal Relaxations   : {'ENABLED (Relaxed-ion)' if self.relaxed else 'DISABLED (Clamped-ion)'}")
         lines.append(f"Point Group Symmetry   : {self.point_group} (Space Group: {self.space_group})")

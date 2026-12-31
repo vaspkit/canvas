@@ -1,0 +1,24 @@
+[system]
+task_type = ferroelectricity
+input_structure = POSCAR
+lattice_dim = 3D
+output_prefix = pbtio3
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+compute_device = cpu
+
+[ferroelectricity]
+fe_mode = hysteresis
+field_direction = [0,0,1]
+field_max = 0.03
+half_steps = 4
+field_cycles = 1
+warmup_cycles = 0
+field_refinements = 2
+field_relax = positions
+switch_force_tol = 0.0001
+switch_steps = 250

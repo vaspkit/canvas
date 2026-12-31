@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "verify_campaign"
+payload = {"tolerances": {"debye_cluster": {"atol": 1e-12, "rtol": 1e-10}, "bending_rigidity": {"atol": 1e-10, "rtol": 0}, "basin_escape": {"atol": 1e-12, "rtol": 1e-11}}, "requests": [{"tool": "debye_cluster", "payload": {"cartesian_a": [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]], "q_inv_a": [0.0, 1.5707963267948966], "scattering_lengths_fm": [2.0, 1.0], "occupancies": [0.5, 0.5]}, "structure_id": "synthetic-1", "evidence": "debye_cluster/task.json"}, {"tool": "bending_rigidity", "payload": {"curvatures": [-0.1, 0, 0.1], "energies_ev": [0.2, 0.01, 0.22], "area_a2": 20, "membrane_ev": [0.01, 0.01, 0.01]}, "structure_id": "synthetic-2", "evidence": "bending_rigidity/task.json"}, {"tool": "basin_escape", "payload": {"internal_s": [[0, 4], [6, 0]], "exits_s": [[1, 0], [0, 2]], "entry": 0, "exit_jumps_a": [[1, 0, 0], [-1, 0, 0]]}, "structure_id": "synthetic-3", "evidence": "basin_escape/task.json"}]}

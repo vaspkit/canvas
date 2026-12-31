@@ -81,11 +81,14 @@ def symmetry_operations(structure, symprec, references=None, unique_rotations=Fa
 class DisplacementSymmetry:
     """Select central pairs with complete, well-conditioned symmetry orbits."""
 
+    _signed_axes_only = False
+
     def __init__(self, supercell, reference_indices, symprec):
         self.references = np.asarray(reference_indices, dtype=int)
         self.operations = [
             (p, q)
             for p, q, _, _ in symmetry_operations(supercell, symprec, self.references)
+            if not self._signed_axes_only or np.max(abs(q - np.rint(q))) < 1e-12
         ]
         candidates = list(np.eye(3))
         for integer in product((-1, 0, 1), repeat=3):
@@ -171,6 +174,17 @@ class DisplacementSymmetry:
         return result
 
 
+class _HessianSymmetry(DisplacementSymmetry):
+    """Restrict AD to Cartesian signed permutations of the actual cell.
+
+    Mixing axes through general rotations can amplify small equivariance
+    errors of learned models, even in float64. A subgroup still reconstructs
+    every axis because the parent planner checks rank and conditioning.
+    """
+
+    _signed_axes_only = True
+
+
 def _supercell_maps(supercell, homes, tolerance, operations):
     """Yield axis rotations and site maps that preserve the sampling cell.
 
@@ -219,9 +233,9 @@ def _supercell_maps(supercell, homes, tolerance, operations):
 
 def _supports_symmetry(potential, check=False):
     """Known force backends are covariant unless the caller opts out."""
-    from canvas.potentials.eam import EAMPotential
-    from canvas.potentials.lennard_jones import LennardJonesPotential
-    from canvas.potentials.mace import MACEPotential
+    from canvas.potentials.empirical.eam import EAMPotential
+    from canvas.potentials.empirical.lennard_jones import LennardJonesPotential
+    from canvas.potentials.mlip.mace import MACEPotential
 
     if hasattr(potential, "ifc3_space_group"):
         return bool(potential.ifc3_space_group)

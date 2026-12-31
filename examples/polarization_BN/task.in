@@ -1,0 +1,15 @@
+[system]
+task_type = polarization
+lattice_dim = 2D
+input_structure = polar.vasp
+output_prefix = bn
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+
+[polarization]
+polar_reference = reference.vasp
+response_mode = verify

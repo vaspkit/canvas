@@ -1,0 +1,5 @@
+{
+  "workflow_inspection_version": 1,
+  "operation": "summary",
+  "run": "../../benchmark/workflow_examples/workflow_Ar/json"
+}

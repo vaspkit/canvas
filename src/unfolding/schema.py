@@ -397,7 +397,8 @@ UNFOLDING_SPECS.extend(
     if spec.name == "displacement_symmetry" else replace(spec, section="UNFOLDING")
     for spec in PHONON_SPECS
     if spec.name in {
-        "displacement_symmetry", "mesh_symmetry", "qpoint_shift", "sort_bands",
+        "derivative_method", "displacement_symmetry", "mesh_symmetry",
+        "qpoint_shift", "sort_bands",
         "calculate_velocity", "calculate_adp", "adp_temperatures", "animate_band",
         "animate_qpoint", "animate_format", "animate_scale",
     }
@@ -447,6 +448,7 @@ def phonon_extraction_params(params):
             if alias in local and alias not in canonical:
                 result.pop(alias, None)
     result["displacement_symmetry"] = unfolding["displacement_symmetry"]
+    result["derivative_method"] = unfolding["derivative_method"]
     result['supercell_matrix'] = params.get('ifc_supercell', [2, 2, 2])
     for alias in _SPEC_MAP["asr_type"].aliases:
         result.pop(alias, None)
@@ -653,6 +655,9 @@ def resolve_unfolding_params(user_params: Optional[Dict[str, Any]] = None) -> Di
             raise ValueError("animate_scale must be finite and nonnegative.")
         resolved["animate_scale"] = scale
 
+    from canvas.potentials.derivatives import requested_method
+
+    resolved["derivative_method"] = requested_method(resolved)
     return resolved
 
 

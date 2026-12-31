@@ -1687,18 +1687,27 @@ class VolumetricVisualizer:
         cmap: str = "viridis",
     ) -> None:
         """Renders an orthogonal 2D slice with optional in-plane atomic projections."""
-        from tools.atomkit.volumetric_plotter import plot_slice
+        import matplotlib.pyplot as plt
 
-        return plot_slice(
-            self,
-            axis=axis,
-            index=index,
-            target=target,
-            save_path=save_path,
-            show_atoms=show_atoms,
-            atom_tolerance=atom_tolerance,
-            cmap=cmap,
+        data = self.vol.slice(axis, index, target)
+        # ZYX storage leaves (vertical, horizontal) image axes after slicing.
+        # For instance, a Z cut has shape (Ny, Nx) and imshow expects (Y, X).
+        u, v = "xyz".replace(axis.lower(), "")
+        lengths = np.linalg.norm(self.vol.lattice, axis=1)
+        extent = [0., lengths["xyz".index(u)], 0., lengths["xyz".index(v)]]
+        fig, ax = plt.subplots(figsize=(5.5, 5), dpi=150)
+        image = ax.imshow(
+            data, origin="lower", cmap=cmap, aspect="auto", extent=extent
         )
+        fig.colorbar(image, ax=ax, label=target)
+        if show_atoms:
+            self._plot_atoms_on_slice(ax, axis, index, atom_tolerance)
+        ax.set_xlabel(f"{u.upper()} (Angstrom)")
+        ax.set_ylabel(f"{v.upper()} (Angstrom)")
+        ax.set_title(f"Slice {axis.upper()} = {index}")
+        if save_path:
+            fig.savefig(save_path, bbox_inches="tight")
+        plt.show()
 
     def _plot_atoms_on_slice(self, ax, axis: str, index: int, tol: float) -> None:
         """Helper to overlay atomic species within tolerance onto a 2D slice."""
@@ -1819,16 +1828,24 @@ class VolumetricVisualizer:
         supercell: Optional[Tuple[int, int, int]] = None,
     ) -> None:
         """Generates an interactive 3D HTML plot of the field isosurface."""
-        from tools.atomkit.volumetric_plotter import plot_3d
+        import plotly.graph_objects as go
 
-        return plot_3d(
-            self,
-            isovalue=isovalue,
-            target=target,
-            save_path=save_path,
-            show_plot=show_plot,
-            supercell=supercell,
+        field = self.vol.expand_grid(supercell) if supercell else self.vol
+        data = field._get_target_data(target)
+        # The voxel index (x, y, z) labels data[z, y, x]. Keep the same
+        # flattening order for all four arrays, including non-cubic grids.
+        z, y, x = np.indices(data.shape)
+        surface = go.Isosurface(
+            x=x.ravel(), y=y.ravel(), z=z.ravel(), value=data.ravel(),
+            isomin=isovalue, isomax=isovalue, surface_count=1, opacity=0.6,
+            caps=dict(x_show=False, y_show=False),
         )
+        fig = go.Figure(data=surface)
+        fig.update_layout(title=f"3D Isosurface ({target} @ {isovalue})")
+        if save_path:
+            fig.write_html(save_path)
+        if show_plot:
+            fig.show()
 
     # =========================================================================
     # Interactive 3D Plotly Isosurface Engine with Dual-Phase Sliders

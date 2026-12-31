@@ -1,0 +1,15 @@
+SYSTEM = CANVAS nonorthogonal Si
+GGA = PE
+PREC = Accurate
+ENCUT = 400
+ISMEAR = 0
+SIGMA = 0.05
+ISYM = 2
+EDIFF = 1E-8
+NELM = 90
+NSW = 0
+IBRION = -1
+ISIF = 2
+LREAL = .FALSE.
+LWAVE = .FALSE.
+LCHARG = .FALSE.

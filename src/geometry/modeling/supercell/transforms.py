@@ -33,7 +33,8 @@ class SupercellTransforms(ModelGeometry):
             target_mode: One of factors, length or isotropic.
             use_conventional: Whether to construct a decorated conventional cell first.
         Returns:
-            Independent structure preserving the indexed physical metadata.
+            Legacy builders clear fixed_atoms and the selection mask. Use
+            apply_transformation for an integer matrix retaining these fields.
         Usage:
             result = Supercell.create_supercell(structure, [2, 1, 1])
         """
@@ -99,7 +100,8 @@ class SupercellTransforms(ModelGeometry):
                 integer-valued floats are accepted.
             use_conventional: Whether to construct a decorated conventional cell first.
         Returns:
-            Independent structure preserving the indexed physical metadata.
+            Legacy builders clear fixed_atoms and the selection mask. Use
+            apply_transformation for an integer matrix retaining these fields.
         Usage:
             result = Supercell.redefine_cell(structure, np.diag([2, 1, 1]))
         """

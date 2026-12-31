@@ -1,16 +1,16 @@
-"""Fixed-volume single-component heat transport in the center-of-mass frame."""
+"""Fixed-cell heat transport in the center-of-mass frame."""
 
 import json
 from pathlib import Path
 
 import numpy as np
 from scipy.constants import Boltzmann, elementary_charge
-from scipy.fft import irfft, next_fast_len, rfft
 from scipy.integrate import cumulative_trapezoid
 
 from canvas.constants import AMU_TO_EV_FS2_PER_ANG2, BOLTZMANN_CONSTANT_EV_K
 from canvas.md.base import copy_md_structure
 from canvas.md.green_kubo import _current_integral, _cutoff_indices
+from canvas.md.heat_response import constrained_response, correlations
 from canvas.potentials import check_potential
 
 
@@ -92,14 +92,7 @@ def heat_correlations(current, interval_fs, volume_a3, temperature_k, max_lag=0)
     ):
         raise ValueError("heat_max_lag must be an integer in [0, frames)")
     lag = max_lag or n // 2
-    fft_size = next_fast_len(2 * n - 1)
-    spectrum = rfft(current, n=fft_size, axis=0)
-    origins = n - np.arange(lag + 1)
-    # C_ab(t) = <J_a(0) J_b(t)>. Keep both off-diagonal directions.
-    acf = np.empty((lag + 1, 3, 3))
-    for a in range(3):
-        cross = spectrum[:, a, None].conj() * spectrum
-        acf[:, a] = irfft(cross, n=fft_size, axis=0)[: lag + 1] / origins[:, None]
+    origins, acf = correlations(current, lag)
     # 1 eV Å/ps = 100 e J m/s. Integrate in seconds and normalize once.
     scale = (100 * elementary_charge) ** 2 / (
         Boltzmann * temperature_k**2 * volume_a3 * 1e-30
@@ -122,16 +115,19 @@ def heat_correlations(current, interval_fs, volume_a3, temperature_k, max_lag=0)
     )
 
 
-def compute_thermal_conductivity(result, potential, max_lag=0):
+def compute_thermal_conductivity(result, potential, max_lag=0, *,
+                                 thickness_a=0., heat_response="bulk"):
     """Recompute site terms from MDResult frames with the original potential.
 
     Return the extensive heat current, flux density and running conductivity.
-    Only single-component, fixed-cell 3D NVE production is supported.
+    For mixtures keep energy and independent mass currents separately.
+    For 2D report sheet conductance and optionally a thickness-based value.
     """
     if result.ensemble != "nve" or result.final_structure is None:
         raise ValueError("Heat transport requires an NVE result with a structure")
     cell = copy_md_structure(result.final_structure, result.pbc)
-    check_potential(potential, cell, heat=True)
+    check_potential(potential, cell, heat=True, heat_response=heat_response)
+    site_terms = getattr(potential, "atomic_heat_terms", potential.atomic_energy_virial)
     times = np.asarray(
         result.time_points_fs
         if result.trajectory_times_fs is None
@@ -169,18 +165,36 @@ def compute_thermal_conductivity(result, potential, max_lag=0):
         raise ValueError("Heat transport requires finite coordinates and velocities")
     masses = np.asarray(cell.masses) * AMU_TO_EV_FS2_PER_ANG2
     current = np.empty((len(times), 3))
+    if not np.isfinite(thickness_a) or thickness_a < 0 or (
+        thickness_a and sum(cell.pbc) != 2
+    ):
+        raise ValueError("Use a positive physical thickness only for 2D sheets")
+    if not np.all(cell.selective_mask):
+        raise ValueError("Heat-current temperature requires unconstrained atoms")
+    # The last species is dependent because the total mass flux vanishes.
+    species = np.asarray(cell.elements)
+    masks = {s: species == s for s in sorted(set(cell.elements))[:-1]}
+    flows = {s: np.empty_like(current) for s in masks}
     kinetic = np.empty(len(times))
     for k, xyz in enumerate(result.trajectory_coords):
         cell.cartesian_coords = xyz
-        energy, virial = potential.atomic_energy_virial(cell)
+        energy, virial = site_terms(cell)
         velocity = velocities[k] * 1e-5
         velocity -= np.average(velocity, axis=0, weights=masses)
         ke = 0.5 * masses * np.sum(velocity**2, axis=1)
+        for name, mask in masks.items():
+            flows[name][k] = 1000 * (np.asarray(cell.masses)[mask] @ velocity[mask])
         kinetic[k] = ke.sum()
         current[k] = 1000 * (
             (energy + ke) @ velocity + np.einsum("nij,nj->i", virial, velocity)
         )
     temperature = 2 * kinetic.mean() / ((3 * n - 3) * BOLTZMANN_CONSTANT_EV_K)
+    if flows or sum(cell.pbc) == 2:
+        data = constrained_response(
+            current, flows, cell, dt[0], temperature, max_lag, thickness_a
+        )
+        data["time_ps"] = (times - times[0]) * 1e-3
+        return data
     data = heat_correlations(current, dt[0], cell.volume, temperature, max_lag)
     data.update(
         time_ps=(times - times[0]) * 1e-3,
@@ -194,7 +208,11 @@ def export_thermal(result, potential, info, params, plotter):
     """Save the full tensor and optional per-property plots for an MD run."""
     from canvas.md.analysis import _to_json
 
-    data = compute_thermal_conductivity(result, potential, params["heat_max_lag"])
+    data = compute_thermal_conductivity(
+        result, potential, params["heat_max_lag"],
+        thickness_a=params.get("heat_thickness_a", 0.),
+        heat_response=params.get("heat_response", "bulk"),
+    )
     data["potential"] = info
     data["target_temperature_k"] = params["temperature_k"]
     data["random_seed"] = params.get("random_seed")
@@ -214,6 +232,8 @@ def pool_heat(replicas):
     """Bootstrap whole independent trajectories at the same thermodynamic state."""
     if len(replicas) < 3:
         raise ValueError("Supply at least three independent heat-current replicas.")
+    if any("isotropic_w_m_k" not in item for item in replicas):
+        raise ValueError("Pooling requires single-species bulk heat-current runs")
     first = replicas[0]
     seeds = [item.get("random_seed") for item in replicas]
     if None in seeds or len(set(seeds)) != len(seeds):

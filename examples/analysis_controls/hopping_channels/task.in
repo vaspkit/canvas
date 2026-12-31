@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "hopping_channels"
+payload = {"assignments": [[0, 1], [1, 0], [0, 1], [0, 1], [0, 1], [0, 1]], "site_fractional": [[0.1, 0, 0], [0.3, 0, 0]], "cell_a": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]], "pbc": [true, true, true], "dt_fs": 10.0, "lags_fs": [2, 4, 6]}

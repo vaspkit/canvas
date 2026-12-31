@@ -111,13 +111,15 @@ class MDResult:
         factor = 1.0 if self.velocity_unit == "m/s" else 1e5
         return np.asarray(self.trajectory_velocities, dtype=float) * factor
 
+    _source_metadata: dict = field(init=False, default_factory=dict, repr=False)
     _analyzer_instance: Optional[TrajectoryAnalyzer] = field(init=False, default=None, repr=False)
 
     # -------------------------------------------------------------------------
     # Offline Factory Constructors
     # -------------------------------------------------------------------------
-    def _record_trajectory_sources(self, paths):
+    def _record_trajectory_sources(self, paths, **metadata):
         """Remember file identities across path aliases for replica pooling."""
+        self._source_metadata = metadata
         stats = (Path(path).stat() for path in paths)
         self._trajectory_sources = frozenset(
             (stat.st_dev, stat.st_ino, stat.st_mtime_ns) for stat in stats
@@ -142,6 +144,8 @@ class MDResult:
         coords = unwrap_trajectory_coordinates(coords[skip_frames:stop],cells[skip_frames:stop])[::stride]
         cells = cells[retained]
         source = source[retained]
+        if np.any(np.diff(source) <= 0):
+            raise ValueError("Repeated or decreasing XDATCAR configuration numbers.")
         times = np.arange(len(cells))*timestep_fs*stride
         zeros = np.zeros(len(times))
         final = Structure._from_native(lattice=cells[-1],frac_coords=coords[-1]@np.linalg.inv(cells[-1]),
@@ -153,7 +157,9 @@ class MDResult:
                    final_structure=final,trajectory_velocities=(
                        None if velocities is None else velocities * 1e5),
                    velocity_unit="m/s",source_frames=source,
-                   thermodynamic_data_available=False)._record_trajectory_sources([filename])
+                   thermodynamic_data_available=False)._record_trajectory_sources(
+                       [filename], source_format="XDATCAR", time_source="frame_spacing",
+                       source_wrapping="wrapped", explicit_frame=True)
 
     @classmethod
     def from_extxyz(
@@ -169,6 +175,16 @@ class MDResult:
         end_frame: Optional[int] = None,
     ) -> MDResult:
         """Reconstructs an MDResult instance directly from an Extended XYZ (.extxyz / .xyz) file."""
+        return cls._load_extxyz([filename], timestep_fs, trajectory_interval, skip_steps,
+                                skip_frames, stride, ensemble, unwrap_pbc, end_frame, True)
+
+    @classmethod
+    def _load_extxyz(cls, files, timestep_fs, trajectory_interval, skip_steps,
+                     skip_frames, stride, ensemble, unwrap_pbc, end_frame, drop_overlap):
+        """Use one frame selection, unwrapping and identity path for all imports."""
+        filename = files[0]
+        if not np.isfinite(timestep_fs) or timestep_fs <= 0 or trajectory_interval <= 0:
+            raise ValueError("Trajectory interval and timestep must be positive.")
         if skip_frames is None:
             if trajectory_interval <= 0:
                 raise ValueError("Parameter 'trajectory_interval' must be a positive integer.")
@@ -182,6 +198,7 @@ class MDResult:
             skip_frames=effective_skip_frames,
             stride=1 if unwrap_pbc else stride,
             _metadata=metadata,end_frame=end_frame,
+            segments=files if len(files) > 1 else None, drop_overlap=drop_overlap,
         )
 
         if stride<1 or int(stride)!=stride:
@@ -193,7 +210,7 @@ class MDResult:
             coords_arr = unwrap_trajectory_coordinates(coords_arr, cells_arr, metadata["pbc"])
         if unwrap_pbc:
             coords_arr,cells_arr,raw_times = coords_arr[::stride],cells_arr[::stride],raw_times[::stride]
-            for key in ("velocities","forces","frame_ids"):
+            for key in ("velocities","forces","frame_ids","pressure_tensors_gpa"):
                 if metadata[key] is not None:
                     metadata[key] = metadata[key][::stride]
         thermo = metadata["thermo"]
@@ -223,8 +240,12 @@ class MDResult:
 
         if final_struct is not None:
             final_struct = copy_md_structure(final_struct, metadata["pbc"])
+            if metadata["ids"] is not None:
+                final_struct.add_site_property("id", np.asarray(metadata["ids"]))
+            if metadata["mobile"] is not None:
+                final_struct.selective_mask = metadata["mobile"]
         return cls(
-            ensemble=ensemble,
+            ensemble=metadata["source_ensemble"] or ensemble,
             time_points_fs=time_points_fs,
             potential_energies=thermo.get("potential_energies", dummy_zeros.copy()),
             kinetic_energies=thermo.get("kinetic_energies", dummy_zeros.copy()),
@@ -240,11 +261,18 @@ class MDResult:
                                    else metadata["velocities"] * 1e5),
             velocity_unit="m/s",
             trajectory_forces=metadata["forces"],
+            pressure_tensors_gpa=metadata["pressure_tensors_gpa"],
             pbc=metadata["pbc"],
             coordinates_unwrapped=bool(unwrap_pbc or metadata["unwrapped"]),
             source_frames=metadata["frame_ids"],
             thermodynamic_data_available=has_thermo,
-        )._record_trajectory_sources([filename])
+        )._record_trajectory_sources(
+            files, source_format="ExtXYZ", explicit_frame=metadata["explicit_frame"],
+            source_ensemble=metadata["source_ensemble"],
+            time_source="Time" if raw_times[0] is not None else "frame_spacing",
+            source_time_fs=raw_times if raw_times[0] is not None else None,
+            source_wrapping="unwrapped" if metadata["unwrapped"] else "wrapped",
+            assumed_units=metadata["assumed_units"])
 
     @classmethod
     def from_multiple_extxyz(
@@ -262,125 +290,9 @@ class MDResult:
         if not filenames:
             raise ValueError("filenames sequence cannot be empty.")
 
-        all_coords: List[np.ndarray] = []
-        all_cells: List[np.ndarray] = []
-        global_elements: Optional[List[str]] = None
-        all_velocities, all_forces, all_times = [], [], []
-        global_boundary = None
-        all_thermo = {}
-        if trajectory_interval < 1 or stride < 1 or timestep_fs <= 0:
-            raise ValueError("Trajectory intervals and timestep must be positive.")
-
-        for idx, fname in enumerate(filenames):
-            curr_skip = skip_steps_initial if idx == 0 else 0
-
-            metadata = {}
-            raw_c, raw_cells, elems, raw_times = _parse_extxyz_trajectory(
-                filepath=fname,
-                skip_frames=int(curr_skip // trajectory_interval),
-                stride=1,
-                _metadata=metadata,
-            )
-            if global_boundary is None:
-                global_boundary = metadata["pbc"]
-            elif global_boundary != metadata["pbc"]:
-                raise ValueError("Cannot concatenate trajectories with different PBC.")
-            if unwrap_pbc and not metadata["unwrapped"]:
-                raw_c = list(unwrap_trajectory_coordinates(np.array(raw_c), np.array(raw_cells), global_boundary))
-
-            if global_elements is None:
-                global_elements = elems
-            else:
-                if elems != global_elements:
-                    raise ValueError(
-                        f"Concatenation aborted: Element sequence in '{Path(fname).name}' "
-                        f"does not match primary trajectory."
-                    )
-
-            start_f = 0
-            if idx > 0 and drop_overlap and np.allclose(all_cells[-1], raw_cells[0]):
-                displacement = raw_c[0] - all_coords[-1]
-                frac = displacement @ np.linalg.inv(raw_cells[0])
-                flags = np.array(global_boundary)
-                if unwrap_pbc:
-                    frac[:, flags] -= np.round(frac[:, flags])
-                if np.allclose(frac @ raw_cells[0], 0., atol=1e-8):
-                    start_f = 1
-            # Align independently unwrapped segment images at the boundary.
-            if idx > 0 and unwrap_pbc and not metadata["unwrapped"]:
-                shift = (raw_c[0] - all_coords[-1]) @ np.linalg.inv(raw_cells[0])
-                shift[:, ~np.array(global_boundary)] = 0.
-                shift = np.round(shift)
-                raw_c = [c - shift @ cell for c, cell in zip(raw_c, raw_cells)]
-            for key, target in (("velocities", all_velocities), ("forces", all_forces)):
-                values = metadata[key]
-                target.extend([None] * (len(raw_c) - start_f) if values is None else list(values[start_f:]))
-            if all(t is not None for t in raw_times):
-                local_times = np.asarray(raw_times, dtype=float)
-                spacing = float(local_times[1] - local_times[0]) if len(local_times) > 1 else timestep_fs * trajectory_interval
-                if not np.all(np.isfinite(local_times)) or spacing <= 0 or not np.allclose(np.diff(local_times), spacing):
-                    raise ValueError("Segment timestamps must be finite, increasing and uniformly spaced.")
-            else:
-                spacing = timestep_fs * trajectory_interval
-                local_times = np.arange(len(raw_c)) * spacing
-            if all_times and local_times[0] <= all_times[-1]:
-                local_times = local_times - local_times[0] + all_times[-1] + (0 if start_f else spacing)
-            if idx == 0:
-                all_thermo = {name:list(values[start_f:]) for name,values in metadata["thermo"].items()}
-            else:
-                for name in list(all_thermo):
-                    if name in metadata["thermo"]:
-                        all_thermo[name].extend(metadata["thermo"][name][start_f:])
-                    else:
-                        all_thermo.pop(name)
-            all_times.extend(local_times[start_f:])
-            all_coords.extend(raw_c[start_f:])
-            all_cells.extend(raw_cells[start_f:])
-
-        # Keep actual continuation boundaries and recover each image before global sampling.
-        coords_arr = np.array(all_coords[::stride],dtype=np.float64)
-        cells_arr = np.array(all_cells[::stride],dtype=np.float64)
-        all_velocities = all_velocities[::stride]
-        all_forces = all_forces[::stride]
-        thermo = {name:np.asarray(values[::stride]) for name,values in all_thermo.items()}
-        has_thermo = {"potential_energies","kinetic_energies","temperatures","conserved_quantities"} <= thermo.keys()
-        n_frames = len(coords_arr)
-
-        time_points_fs = np.asarray(all_times[::stride],dtype=float)
-        time_points_fs -= time_points_fs[0]
-        volumes = np.array([abs(float(np.linalg.det(c))) for c in cells_arr], dtype=np.float64)
-        dummy_zeros = np.zeros(n_frames, dtype=np.float64)
-
-        final_struct = Structure._from_native(
-            lattice=cells_arr[-1].copy(),
-            frac_coords=coords_arr[-1] @ np.linalg.inv(cells_arr[-1]),
-            elements=global_elements,
-            comment="Merged trajectory final frame",
-            pbc_dimension=sum(global_boundary),
-        ) if global_elements and len(global_elements) > 0 else None
-
-        if final_struct is not None:
-            final_struct = copy_md_structure(final_struct, global_boundary)
-        return cls(
-            ensemble=ensemble,
-            time_points_fs=time_points_fs,
-            potential_energies=thermo.get("potential_energies", dummy_zeros.copy()),
-            kinetic_energies=thermo.get("kinetic_energies", dummy_zeros.copy()),
-            temperatures=thermo.get("temperatures", dummy_zeros.copy()),
-            pressures=thermo.get("pressures", np.full(n_frames,np.nan)),
-            volumes=volumes,
-            conserved_quantities=thermo.get("conserved_quantities", dummy_zeros.copy()),
-            trajectory_coords=coords_arr,
-            trajectory_cells=cells_arr,
-            elements=global_elements or [],
-            final_structure=final_struct,
-            trajectory_velocities=np.array(all_velocities) if all(v is not None for v in all_velocities) else None,
-            velocity_unit="m/s",
-            trajectory_forces=np.array(all_forces) if all(v is not None for v in all_forces) else None,
-            pbc=global_boundary,
-            coordinates_unwrapped=bool(unwrap_pbc),
-            thermodynamic_data_available=has_thermo,
-        )._record_trajectory_sources(filenames)
+        return cls._load_extxyz(filenames, timestep_fs, trajectory_interval,
+                                skip_steps_initial, None, stride, ensemble,
+                                unwrap_pbc, None, drop_overlap)
 
     # -------------------------------------------------------------------------
     # Properties & Aliases
@@ -432,6 +344,12 @@ class MDResult:
             )
             if self.source_frames is not None:
                 self._analyzer_instance.source_frames = self.source_frames
+            self._analyzer_instance.source_metadata = self._trajectory_audit(times)
+            if self.final_structure is not None:
+                self._analyzer_instance.mobile = self.final_structure.selective_mask.copy()
+            if self.pressure_tensors_gpa is not None:
+                _, selected = self._trajectory_history_indices()
+                self._analyzer_instance.pressure_gpa = self.pressure_tensors_gpa[selected]
         return self._analyzer_instance
 
     # -------------------------------------------------------------------------
@@ -441,14 +359,14 @@ class MDResult:
         self,
         selection: Union[str, Sequence[int], np.ndarray],
         return_components: bool = False,
-        method: str = "fft",
+        method: str = "fft", *, reference="laboratory",
     ) -> Union[Tuple[np.ndarray, np.ndarray], Tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """Calculates isotropic and optional anisotropic component MSD."""
-        return self.analyzer.calculate_msd(selection,return_components=return_components,method=method)
+        return self.analyzer.calculate_msd(selection,return_components=return_components,method=method, reference=reference)
 
-    def calculate_atomic_msd(self, selection="all", method="fft"):
+    def calculate_atomic_msd(self, selection="all", method="fft", *, reference="laboratory"):
         """Return one multi-origin MSD curve for each selected atom."""
-        return self.analyzer.calculate_atomic_msd(selection, method=method)
+        return self.analyzer.calculate_atomic_msd(selection, method=method, reference=reference)
 
     def calculate_pair_distances(self, pairs, cutoff=None):
         """Return distances and optional contact flags for zero-based atom pairs."""
@@ -459,17 +377,18 @@ class MDResult:
         selection: Union[str, Sequence[int], np.ndarray],
         fit_range: Tuple[float, float] = (0.2, 0.8),
         dim: int = 3,
-        axes: Optional[Sequence[int]] = None,
+        axes: Optional[Sequence[int]] = None, *, reference="laboratory",
     ) -> Tuple[float, float]:
         """Extracts self-diffusion coefficient D (cm^2/s) and linear R^2 fit score."""
-        return self.analyzer.calculate_diffusion_coefficient(selection, fit_range=fit_range, dim=dim, axes=axes)
+        return self.analyzer.calculate_diffusion_coefficient(selection, fit_range=fit_range, dim=dim, axes=axes, reference=reference)
 
     def calculate_diffusion_diagnostics(
         self, selection="all", fit_range=None, dim=3, axes=None, *, block_frames=None,
+        reference="laboratory",
     ):
         """Analyze the fitted window, block uncertainty and sensitivity of D."""
         return self.analyzer.calculate_diffusion_diagnostics(
-            selection, fit_range, dim, axes, block_frames=block_frames,
+            selection, fit_range, dim, axes, block_frames=block_frames, reference=reference,
         )
 
     def calculate_rdf(
@@ -568,6 +487,26 @@ class MDResult:
         """Forward additional analysis to the canonical TrajectoryAnalyzer."""
         return self.analyzer.calculate_dsf(*args, **kwargs)
 
+    def calculate_current_spectrum(self, *args, **kwargs):
+        """Longitudinal and transverse spectra with optional resolved peaks."""
+        return self.analyzer.calculate_current_spectrum(*args, **kwargs)
+
+    def calculate_shear_viscosity(self, *args, **kwargs):
+        """Assess viscosity using the complete sampled microscopic pressure."""
+        return self.analyzer.calculate_shear_viscosity(*args, **kwargs)
+
+    def calculate_reactive_analysis(self, *args, **kwargs):
+        """Distance-based events with persistent pair thresholds and atom IDs."""
+        return self.analyzer.calculate_reactive_analysis(*args, **kwargs)
+
+    def calculate_four_point_structure(self, *args, **kwargs):
+        """Connected spatial and reciprocal overlap statistics at specified lags."""
+        return self.analyzer.calculate_four_point_structure(*args, **kwargs)
+
+    def calculate_cascade_damage(self, *args, **kwargs):
+        """Time-dependent Wigner-Seitz defect counts on fixed reference sites."""
+        return self.analyzer.calculate_cascade_damage(*args, **kwargs)
+
     def calculate_four_point_susceptibility(self, *args, **kwargs):
         """Forward additional analysis to the canonical TrajectoryAnalyzer."""
         return self.analyzer.calculate_four_point_susceptibility(*args, **kwargs)
@@ -664,6 +603,43 @@ class MDResult:
             raise ValueError("Trajectory frames have no matching thermodynamic samples.")
         return np.asarray(times),indices
 
+    def _trajectory_audit(self, times):
+        """Report clock and ID provenance without inferring missing identities."""
+        audit = dict(self._source_metadata)
+        ids = (None if self.final_structure is None else
+               self.final_structure.site_properties.get("id"))
+        losses = []
+        if ids is None:
+            losses.append("atom_ids")
+        if not audit.get("explicit_frame", False):
+            losses.append("source_frame_numbers")
+        if audit.get("time_source") == "frame_spacing":
+            losses.append("source_time")
+        intervals = np.diff(times)
+        missing = []
+        frame_spacing = None
+        if self.source_frames is not None and len(self.source_frames) > 1:
+            gaps = np.diff(self.source_frames)
+            frame_spacing = int(gaps.min())
+            for k in np.flatnonzero(gaps > frame_spacing):
+                missing.append([int(self.source_frames[k] + frame_spacing),
+                                int(self.source_frames[k+1] - 1)])
+        audit.update(
+            source_format=audit.get("source_format", "native"),
+            source_ensemble=audit.get("source_ensemble") if audit else self.ensemble,
+            time_source=audit.get("time_source", "native"),
+            atom_ids=None if ids is None else list(map(int, ids)),
+            identity="row_order" if ids is None else "id", losses=losses,
+            coordinate_system="Cartesian", length_unit="angstrom", time_unit="fs",
+            pbc=list(self.pbc), coordinates_unwrapped=self.coordinates_unwrapped,
+            uniform_time=bool(len(intervals) < 2 or np.allclose(intervals, intervals[0])),
+            intervals_fs=intervals.tolist(), minimum_frame_stride=frame_spacing,
+            missing_frame_ranges=missing,
+            variable_cell=not np.allclose(self.trajectory_cells, self.trajectory_cells[0],
+                                          rtol=1e-10, atol=1e-10),
+        )
+        return audit
+
     def calculate_trajectory_quality(self, filename=None, block_frames=None, frame_ids=None):
         """Analyze native saved-frame histories and omit unavailable observables."""
         if filename is not None:
@@ -689,7 +665,8 @@ class MDResult:
         volumes = np.abs(np.linalg.det(self.trajectory_cells))
         if not np.allclose(volumes,volumes[0],rtol=1e-10,atol=1e-10):
             samples["volume_a3"] = volumes
-        return dict(frame_ids=frames,thermodynamic_data_available=self.thermodynamic_data_available,
+        return dict(frame_ids=frames, audit=self._trajectory_audit(times),
+                    thermodynamic_data_available=self.thermodynamic_data_available,
                     **quality_statistics(times-times[0],samples,block_frames))
 
     def extract_thermodynamic_properties(self) -> Dict[str, float]:
@@ -710,6 +687,34 @@ class MDResult:
     # -------------------------------------------------------------------------
     # Diagnostics & Disk Serialization
     # -------------------------------------------------------------------------
+    def periodic_load(self):
+        """Return (history, target, unit) for a uniformly dilated slab or wire.
+
+        The pressure history includes the kinetic term. The periodic plane
+        or axis is fixed by the integrator, so the same projector and V/S
+        apply to all thermodynamic samples, even for strided trajectories.
+        """
+        from canvas.md.barostat import periodic_load_geometry
+
+        if self.target_pressure_gpa is None or self.pressure_tensors_gpa is None:
+            raise ValueError("Periodic load requires the target and tensor history.")
+        tensors = np.asarray(self.pressure_tensors_gpa, dtype=float)
+        if tensors.shape != (len(self.time_points_fs), 3, 3):
+            raise ValueError("Pressure tensors must match thermodynamic samples.")
+        q, scale = periodic_load_geometry(
+            self.final_structure.lattice, self.pbc, self.cell_mode
+        )
+        history = np.einsum("tij,ij->t", tensors, q) * (scale / sum(self.pbc))
+        unit = "N/m" if self.cell_mode == "in_plane" else "nN"
+        return history, self.target_pressure_gpa * scale, unit
+
+    def save_periodic_load(self, filename):
+        """Write time (fs), instantaneous load and target, compression positive."""
+        values, target, unit = self.periodic_load()
+        data = np.column_stack((self.time_points_fs, values, np.full_like(values, target)))
+        np.savetxt(filename, data, fmt="%.17g",
+                   header=f"time_fs load_{unit} target_{unit} compression_positive")
+
     def summary(self) -> str:
         """Renders an ASCII summary string of ensemble averages and fluctuations."""
         sep = "=" * 80
@@ -741,6 +746,12 @@ class MDResult:
                 f"  {'Pressure (GPa)':<25} | {np.mean(self.pressures):22.4f} | {np.std(self.pressures):22.4f}",
             ])
 
+        if has_thermo and self.cell_mode in ("in_plane", "axial"):
+            values, _, unit = self.periodic_load()
+            label = "In-plane pressure (N/m)" if unit == "N/m" else "Axial force (nN)"
+            lines.append(
+                f"  {label:<25} | {np.mean(values):22.6f} | {np.std(values):22.6f}"
+            )
         lines.extend([
             f"  {'Cell Volume (Ang^3)':<25} | {np.mean(self.volumes):22.3f} | {np.std(self.volumes):22.3f}",
             sep,
@@ -785,12 +796,34 @@ class MDResult:
             times = self.time_points_fs
         if len(times) != len(self.trajectory_coords):
             raise ValueError("Trajectory times and frames must have the same length.")
+        source_times = self._source_metadata.get("source_time_fs")
+        if source_times is not None:
+            times = source_times
         from .trajectory import THERMO_COLUMNS
         velocities_si = self.velocities_m_s
+        ensemble = self._source_metadata.get("source_ensemble") if self._source_metadata else self.ensemble
+        ensemble_tag = f"CanvasEnsemble={ensemble} " if ensemble else ""
+        ids = fixed = None
+        if self.final_structure is not None:
+            ids = self.final_structure.site_properties.get("id")
+            if ids is not None:
+                ids = np.asarray(ids)
+                if (ids.shape != (natoms,) or ids.dtype.kind not in "iu"
+                        or len(np.unique(ids)) != natoms):
+                    raise ValueError("Expected one unique integer ID per atom.")
+            mobile = self.final_structure.selective_mask
+            if not np.all(mobile):
+                fixed = ~mobile
         sampled = {}
         if self.thermodynamic_data_available:
             _,indices = self._trajectory_history_indices()
             sampled = {key:getattr(self,name)[indices] for name,key in THERMO_COLUMNS.items()}
+        tensors = None
+        if self.pressure_tensors_gpa is not None:
+            _, selected = self._trajectory_history_indices()
+            candidate = self.pressure_tensors_gpa[selected]
+            if np.isfinite(candidate).all():
+                tensors = candidate
         with open(out_path, "w", encoding="utf-8") as f:
             for frame_idx in range(len(self.trajectory_coords)):
                 cell = self.trajectory_cells[frame_idx]
@@ -802,13 +835,21 @@ class MDResult:
                     props += ":vel:R:3"
                 if self.trajectory_forces is not None:
                     props += ":forces:R:3"
+                if fixed is not None:
+                    props += ":fixed_atoms:L:3"
+                if ids is not None:
+                    props += ":id:I:1"
                 flags = " ".join("T" if x else "F" for x in self.pbc)
                 thermo = "".join(f" {key}={values[frame_idx]:.16g}" for key,values in sampled.items()
                                  if np.isfinite(values[frame_idx]))
+                if tensors is not None:
+                    entries = " ".join(f"{x:.16g}" for x in tensors[frame_idx].ravel())
+                    thermo += f' CanvasPressureTensorGPa="{entries}"'
+                frame = "" if self.source_frames is None else f"Frame={self.source_frames[frame_idx]} "
                 f.write(
                     f'Lattice="{lattice_str}" Properties={props} '
                     f'velocity_unit="m/s" pbc="{flags}" '
-                    f'Time={times[frame_idx]:.12g} '
+                    f'{ensemble_tag}{frame}Time={times[frame_idx]:.16g} time_unit=fs length_unit=angstrom '
                     f'Unwrapped={"T" if self.coordinates_unwrapped else "F"}{thermo}\n'
                 )
                 for atom, (el, pos) in enumerate(zip(self.elements, coords)):
@@ -817,4 +858,9 @@ class MDResult:
                         values.extend(velocities_si[frame_idx, atom])
                     if self.trajectory_forces is not None:
                         values.extend(self.trajectory_forces[frame_idx, atom])
-                    f.write(el + " " + " ".join(f"{x:.12g}" for x in values) + "\n")
+                    fields = [f"{x:.12g}" for x in values]
+                    if fixed is not None:
+                        fields.extend("T" if x else "F" for x in fixed[atom])
+                    if ids is not None:
+                        fields.append(str(ids[atom]))
+                    f.write(el + " " + " ".join(fields) + "\n")

@@ -8,6 +8,7 @@ Connecting harmonic lattice dynamics with finite-temperature thermodynamic
 constitutive equations of state, thermal expansion, and anharmonic heat capacities.
 """
 
+from .expansion import biaxial_expansion, modal_expansion, sheet_expansion
 from canvas.qha.engine import QHAEngine
 from canvas.qha.plotter import QHAPlotter, plot_qha
 from canvas.qha.result import QHAResult
@@ -20,6 +21,9 @@ from canvas.qha.schema import (
 )
 
 __all__ = [
+    "sheet_expansion",
+    "biaxial_expansion",
+    "modal_expansion",
     "QHAEngine",
     "QHAResult",
     "QHAPlotter",

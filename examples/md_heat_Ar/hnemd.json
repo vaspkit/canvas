@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "atomistic",
+    "input_structure": "initial.POSCAR",
+    "lattice_dim": "3D",
+    "resume_calc": false
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "plot": {
+    "auto_plot": false
+  },
+  "atomistic": {
+    "method": "hnemd",
+    "heat_drives_per_a": [
+      0.0001,
+      0.0002
+    ],
+    "heat_spectral": true,
+    "temperature_k": 30.0,
+    "timestep_fs": 0.5,
+    "friction_per_fs": 0.01,
+    "equilibration_steps": 2,
+    "sampling_steps": 32,
+    "sampling_seed": 123,
+    "output_prefix": "hnemd"
+  }
+}

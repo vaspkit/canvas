@@ -52,32 +52,35 @@ from canvas.crystor.geometry import with_boundary
 from canvas.crystor.symmetry import SymmetryRepository
 from canvas.crystor.wyckoff import ASUSampler, WyckoffCombinator
 from canvas.potentials.base import BasePotential
-from canvas.potentials.lennard_jones import LennardJonesPotential
-from canvas.potentials.ml import ML_TYPES, from_parameters
-from canvas.potentials.mace import MACEPotential
-from canvas.potentials.hyff import HyFFPotential
+from canvas.potentials.empirical.lennard_jones import LennardJonesPotential
+from canvas.potentials.mlip.ml import INFERENCE_TYPES, from_parameters
+from canvas.potentials.mlip.mace import MACEPotential
 
 
-def _initialize_quench_worker(params, potential_type, config):
+def _initialize_quench_worker(params, recipe, threads):
     """Create a private potential and limit native threads in a worker."""
-    global _worker_engine, _worker_execution
-    from canvas.core.execution import execution_context
+    global _worker_engine
+    from canvas.core import execution
 
     os.environ.setdefault("MPLBACKEND", "Agg")
-    if potential_type is MACEPotential:
+    if recipe[0] == "mace":
         import torch
 
-        torch.set_num_threads(1)
         torch.set_num_interop_threads(1)
-    _worker_execution = execution_context({"cpu_threads": 1})
-    _worker_execution.__enter__()
-    _worker_engine = CrystorEngine(params, potential=potential_type(**config))
+    execution._initialize_force_worker(recipe, threads)
+    # A local optimizer must never recursively schedule more candidates.
+    local = dict(params, num_workers=1, quench_workers=1, parallel_backend="serial")
+    _worker_engine = CrystorEngine(local, potential=execution._WORKER_POTENTIAL)
 
 
 def _quench_in_worker(trial_id, structure):
     """Use the trial's global number for standalone relaxation artifacts."""
     _worker_engine._quench_count = trial_id - 1
-    return _worker_engine._quench_structure(structure)
+    try:
+        return _worker_engine._quench_structure(structure)
+    except Exception as error:
+        error.force_calls = structure.info.get("force_calls")
+        raise
 
 
 class CrystorEngine:
@@ -101,7 +104,7 @@ class CrystorEngine:
         self.params = resolve_crystor_params(raw_params)
         self._input_settings = raw_params.copy()
         if "auto_plot" in raw_params:
-            from canvas.phonon.schema import _parse_bool
+            from canvas.io.values import parse_bool as _parse_bool
 
             self.params["auto_plot"] = _parse_bool(raw_params["auto_plot"], "auto_plot")
 
@@ -248,7 +251,10 @@ class CrystorEngine:
         if pot_type in ("none", "null", "false", ""):
             raise ValueError("Quenching requires a potential; set relax_atoms=False for geometric generation.")
 
-        if pot_type in ML_TYPES:
+        if pot_type in INFERENCE_TYPES:
+            if pot_type == "hyff":
+                pot_cfg.setdefault("compute_device", pot_cfg.get("device", "cpu"))
+                pot_cfg.setdefault("dataset_type", pot_cfg.get("head"))
             self.potential = from_parameters(dict(pot_cfg, potential_type=pot_type))
         elif pot_type == "mace":
             raw_m_path = str(
@@ -269,23 +275,9 @@ class CrystorEngine:
                 model_path=str(resolved_model), device=device_str, dtype=dtype_str,
                 dataset_type=pot_cfg.get("dataset_type", pot_cfg.get("head")),
             )
-        elif pot_type == "hyff":
-            raw_h_path = str(
-                pot_cfg.get(
-                    "potential_file",
-                    pot_cfg.get("potential_path", pot_cfg.get("model_path")),
-                ) or ""
-            ).strip()
-            resolved_model = BasePotential.require_potential_file(
-                raw_h_path, owner="CrystorEngine"
-            )
-            self.potential = HyFFPotential(
-                model_path=str(resolved_model),
-                device=str(pot_cfg.get("compute_device", pot_cfg.get("device", "cpu"))),
-            )
         elif pot_type in ("sw", "tersoff", "meam"):
             from canvas.potentials import get_potential
-            from canvas.potentials.meam import meam_options
+            from canvas.potentials.empirical.meam import meam_options
 
             if pot_cfg.get("compute_device", pot_cfg.get("device", "cpu")) != "cpu":
                 raise ValueError(f"{pot_type} requires compute_device=cpu")
@@ -296,7 +288,7 @@ class CrystorEngine:
                 pot_type, model_path=path, **meam_options(pot_cfg)
             )
         elif pot_type == "eam":
-            from canvas.potentials.eam import EAMPotential
+            from canvas.potentials.empirical.eam import EAMPotential
 
             self.potential = EAMPotential(
                 pot_cfg.get("potential_file", pot_cfg.get("potential_path", pot_cfg.get("model_path"))),
@@ -361,7 +353,9 @@ class CrystorEngine:
 
     def _quench_pool(self, stack, workers):
         """Start isolated processes for supported CPU potentials."""
+        from canvas.core.execution import current_execution
         from canvas.crystor.potential_adapter import _CrystorLennardJones
+        from canvas.potentials.workers import _potential_recipe
 
         potential_type = type(self.potential)
         if potential_type not in (MACEPotential, _CrystorLennardJones):
@@ -372,7 +366,8 @@ class CrystorEngine:
             max_workers=workers,
             mp_context=multiprocessing.get_context("spawn"),
             initializer=_initialize_quench_worker,
-            initargs=(self.params, potential_type, self.potential.config),
+            initargs=(self.params, _potential_recipe(self.potential),
+                      current_execution(self.params)["cpu_threads"] or 1),
         ))
 
     @staticmethod
@@ -648,6 +643,7 @@ class CrystorEngine:
                         generation_rejections["duplicate_input"] += 1
                         continue
                 trial_id += 1
+                struct.info.pop("force_calls", None)
                 yield trial_id, struct, group, z, origin, parent_trial
 
         def pending_trials():
@@ -690,6 +686,8 @@ class CrystorEngine:
                     accepted = False
                     struct.info['converged'] = False
                     struct.info['optimization_error'] = str(q_err)
+                    if future is not None:
+                        struct.info['force_calls'] = getattr(q_err, "force_calls", None)
                     trial_status = "Failed"
                     if not first_error_caught:
                         sys.stderr.write(f"\n[-] [Quenching Optimization Error]: {q_err}\n")
@@ -733,6 +731,8 @@ class CrystorEngine:
                 "enthalpy_per_atom": hpa,
                 "num_atoms": struct.num_atoms,
                 "status": trial_status,
+                "force_calls": 0 if trial_status == "Generated" else info.get("force_calls"),
+                "rejection_reason": None if accepted else info["optimization_error"],
             }
             all_trial_records.append(trial_record)
 
@@ -857,6 +857,18 @@ class CrystorEngine:
                 s for s in final_structures if s.info["trial_id"] not in excluded
             ]
 
+        retained = {s.info["trial_id"] for s in final_structures}
+        ranked = unique if self.phase_deduplication and raw_quenched_pool else raw_quenched_pool
+        distinct = {s.info["trial_id"] for s in ranked}
+        for row in all_trial_records:
+            trial = row["trial_id"]
+            if trial in retained or row["status"] == "Failed":
+                continue
+            row["rejection_reason"] = (
+                "energy_window" if trial in excluded else
+                "output_limit" if trial in distinct else "duplicate"
+            )
+
         unresolved = (
             self.deduplicator.last_unresolved_pairs
             if self.phase_deduplication and raw_quenched_pool else []
@@ -976,13 +988,12 @@ class CrystorEngine:
             result.save_poscars(self.output_directory, prefix=f"{self.output_prefix}")
         if self.export_format in ("extxyz", "both") and final_structures:
             result.save_extxyz(self.output_directory / f"{self.output_prefix}_ranked_phases.extxyz")
-        summary_file = result.save_summary_txt(
+        result.save_summary_txt(
             self.output_directory / f"{self.output_prefix}_csp_summary.txt"
         )
 
-        if summary_file.is_file():
-            sys.stdout.write("\n" + summary_file.read_text(encoding="utf-8") + "\n")
-            sys.stdout.flush()
+        sys.stdout.write("\n" + result.summary() + "\n")
+        sys.stdout.flush()
 
         if not self.params.get("auto_plot", True):
             return result
@@ -1028,7 +1039,9 @@ class CrystorEngine:
                     'stall_relative_improvement', 'max_step', 'min_distance'):
             if key in self.params:
                 relax_params[key] = self.params[key]
-        res = RelaxEngine(struct=struct.copy(), potential=self.potential, params=relax_params).run()
+        from .budget import CountedPotential
+        counter = CountedPotential(self.potential, struct.info)
+        res = RelaxEngine(struct=struct.copy(), potential=counter, params=relax_params).run()
         if not getattr(res, 'converged', False):
             unit = getattr(res, "cell_residual_unit", "GPa")
             residual = (
@@ -1054,7 +1067,8 @@ class CrystorEngine:
             raise RuntimeError("Relaxation returned an invalid cell or composition.")
         if not self.relax_cell and not np.allclose(relaxed_struct.lattice, struct.lattice, atol=1e-9, rtol=1e-9):
             raise RuntimeError("Fixed-cell quench changed the lattice.")
-        energy, forces, stress = self.potential.compute(relaxed_struct)
+        energy, forces, stress = counter.compute(relaxed_struct)
+        relaxed_struct.info["force_calls"] = struct.info["force_calls"]
         if not np.isfinite(energy) or forces is None or np.shape(forces) != (struct.num_atoms,3) or not np.all(np.isfinite(forces)):
             raise ValueError("Potential returned invalid final energy or forces.")
         active = np.where(relaxed_struct.selective_mask, forces, 0.)

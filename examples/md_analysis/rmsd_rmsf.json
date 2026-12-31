@@ -1,0 +1,17 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "rmsd_rmsf",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "I",
+    "alignment": "none"
+  },
+  "analysis_output": "rmsd_rmsf_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

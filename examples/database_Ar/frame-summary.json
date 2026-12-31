@@ -1,0 +1,115 @@
+{
+  "result_version": 2,
+  "operation": "single_point",
+  "status": "succeeded",
+  "data": {
+    "plots": [],
+    "tasks": [
+      {
+        "task": "single_point",
+        "scalars": {
+          "status": "success",
+          "frame_count": 2,
+          "reused_frames": 0,
+          "calculation_identity": "dd52820b0a3bb6ec19336ffc54fc5c63c824de3731fb1a1ce90aefe380dd8537",
+          "dataset_type": null
+        },
+        "arrays": {},
+        "files": [
+          "ar_frames.json"
+        ],
+        "omitted_fields": {
+          "frames": "list outside scalar/array summary",
+          "failed_indices": "list outside scalar/array summary",
+          "units": "dict outside scalar/array summary"
+        },
+        "scientific_diagnostic": {
+          "status": "not_assessed",
+          "scope": "no applicable native criterion recorded",
+          "quality": {
+            "status": "NOT_CHECKED",
+            "rule_version": "R11-R30.1",
+            "follow_up": {
+              "issues": [
+                {
+                  "source": "model.model",
+                  "status": "NOT_CHECKED",
+                  "category": "model",
+                  "reason": "No resolved model metadata.",
+                  "action": "Check model identity, supported elements, head and training domain."
+                },
+                {
+                  "source": "checks.native",
+                  "status": "NOT_CHECKED",
+                  "category": "unknown",
+                  "reason": "no applicable native criterion recorded",
+                  "action": "Review the original diagnostic and the missing evidence."
+                }
+              ],
+              "automatic_retry": false
+            },
+            "checks": {
+              "native": {
+                "status": "NOT_CHECKED",
+                "reason": "no applicable native criterion recorded"
+              }
+            },
+            "inputs": {
+              "geometry": {
+                "status": "PASS",
+                "atoms": 2,
+                "pbc": [
+                  true,
+                  true,
+                  true
+                ]
+              },
+              "periodicity": {
+                "status": "PASS",
+                "observed": 3
+              },
+              "overlap": {
+                "status": "PASS",
+                "count": 0,
+                "limit_angstrom": 1e-08
+              },
+              "short_contacts": {
+                "status": "PASS",
+                "criterion": "distance < half the sum of covalent radii"
+              }
+            },
+            "model": {
+              "model": {
+                "status": "NOT_CHECKED",
+                "reason": "No resolved model metadata."
+              }
+            },
+            "provenance": {
+              "scipy": "1.13.1",
+              "canvas": "1.1.0",
+              "python": "3.12.14",
+              "numpy": "1.26.4",
+              "platform": "darwin",
+              "machine": "x86_64",
+              "task": "single_point",
+              "input_sha256": "0378bd87bba99bb0d3fa697e44c1b82f911d9b820ef01b93799bdd707cc2e716"
+            },
+            "scope": "Recorded numerical criteria only. Model transferability and independent validation require separate evidence."
+          }
+        },
+        "units": {
+          "energy": "eV",
+          "forces": "eV/angstrom",
+          "stress": "eV/angstrom^3",
+          "virial": "eV"
+        },
+        "quantity_metadata": {}
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "ar_frames.json"
+    }
+  ]
+}

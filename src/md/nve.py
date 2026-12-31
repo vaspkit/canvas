@@ -57,24 +57,8 @@ class VelocityVerlet(BaseIntegrator):
 
     def step(self) -> None:
         """Executes one complete velocity-Verlet cycle."""
-        dt = self.dt
-
-        # 1. First velocity half-step kick: v(t + dt/2) = v(t) + 0.5 * dt * (F(t) / m)
-        accel = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel
-
-        # 2. Position full-step drift: r(t + dt) = r(t) + dt * v(t + dt/2)
-        self.positions += dt * self.velocities
-
-        # 3. Compute forces at updated coordinates: F(t + dt)
-        self.compute_forces()
-
-        # 4. Second velocity half-step kick: v(t + dt) = v(t + dt/2) + 0.5 * dt * (F(t + dt) / m)
-        accel_new = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel_new
-
-        # 5. Maintain stationary center-of-mass if requested
-        if self.fix_com:
+        self._fixed_verlet()
+        if self.fix_com and self._motion is None:
             self.remove_com_velocity()
 
     def get_conserved_quantity(self) -> float:

@@ -1,0 +1,106 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "Si_MACE_VASP",
+  "output_directory": "search_results",
+  "max_workers": 1,
+  "cpu_budget": 1,
+  "defaults": {
+    "potential": {
+      "potential_type": "mace",
+      "potential_file": "mace-mh-1.model",
+      "dataset_type": "omat_pbe",
+      "tensor_dtype": "float64",
+      "compute_device": "cpu"
+    }
+  },
+  "nodes": [
+    {
+      "id": "search",
+      "task_type": "crystor",
+      "inputs": {},
+      "parameters": {
+        "target_formula": "Si",
+        "formula_units": "2",
+        "lattice_dim": "3D",
+        "symmetry_groups": "194,229,221",
+        "target_phases": 2,
+        "max_trials": 6,
+        "random_seed": 42,
+        "relax_atoms": true,
+        "relax_cell": true,
+        "relax_method": "fire_lbfgs",
+        "relax_steps": 200,
+        "force_tol": 0.01
+      }
+    },
+    {
+      "id": "relax_candidates",
+      "node_type": "map",
+      "resources": {
+        "cpu_cores": 1
+      },
+      "inputs": {
+        "items": "@search.candidates"
+      },
+      "workflow_file": "screen.json",
+      "candidate_output": "candidate",
+      "on_item_failure": "continue",
+      "min_successful_items": 1
+    },
+    {
+      "id": "select",
+      "node_type": "transform",
+      "operation_type": "filter_candidates",
+      "inputs": {
+        "candidates": "@relax_candidates.records"
+      },
+      "parameters": {
+        "require_converged": true,
+        "max_force_ev_per_angstrom": 0.01,
+        "energy_window_ev_per_atom": 2.0,
+        "max_candidates": 2,
+        "deduplicate": true
+      }
+    },
+    {
+      "id": "refine",
+      "node_type": "map",
+      "resources": {
+        "cpu_cores": 1
+      },
+      "inputs": {
+        "items": "@select.structures"
+      },
+      "workflow_file": "refine.json",
+      "on_item_failure": "continue",
+      "min_successful_items": 1,
+      "when": {
+        "ref": "@select.selected_count",
+        "op": "gt",
+        "value": 0
+      },
+      "candidate_output": "candidate"
+    },
+    {
+      "id": "rank",
+      "node_type": "transform",
+      "operation_type": "filter_candidates",
+      "inputs": {
+        "candidates": "@refine.records"
+      },
+      "parameters": {
+        "require_converged": true,
+        "max_force_ev_per_angstrom": 0.01,
+        "energy_window_ev_per_atom": 2.0,
+        "max_candidates": 2,
+        "deduplicate": true
+      }
+    }
+  ],
+  "outputs": {
+    "selected_structures": "@rank.structures",
+    "selection_records": "@rank.records",
+    "relax_statistics": "@relax_candidates.statistics",
+    "screening": "@select.records"
+  }
+}

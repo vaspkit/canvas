@@ -1,0 +1,16 @@
+[SYSTEM]
+task_type = 'atomistic'
+input_structure = 'POSCAR'
+pbc_dimension = 3
+
+[POTENTIAL]
+potential_type = 'lj'
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[ATOMISTIC]
+method = 'bias'
+collective_variables = [{'kind': 'dihedral', 'atoms': [1, 2, 3, 4]}, {'kind': 'contacts', 'group_a': [1, 2], 'group_b': [3, 4], 'r0': 4.0}]
+windows = [[1.0, 0.015, 1.0, 0.01]]
+output_prefix = 'sample'

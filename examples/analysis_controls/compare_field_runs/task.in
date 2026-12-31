@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "compare_field_runs"
+payload = {"runs": {"original": {"holdout_id": "test", "training_budget": 2, "independent": true, "derivatives_checked": true, "rmse": {"born": 0.1}}, "fine_tuned": {"holdout_id": "test", "training_budget": 2, "independent": true, "derivatives_checked": true, "rmse": {"born": 0.05}}, "from_scratch": {"holdout_id": "test", "training_budget": 2, "independent": true, "derivatives_checked": true, "rmse": {"born": 0.08}}}, "required": ["born"], "holdout_id": "test"}

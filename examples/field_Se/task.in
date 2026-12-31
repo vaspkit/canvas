@@ -1,0 +1,19 @@
+[system]
+task_type = ferroelectricity
+lattice_dim = 1D
+input_structure = initial.POSCAR
+output_prefix = se
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+
+[ferroelectricity]
+fe_mode = field_scan
+field_direction = [1,0,0]
+field_values = [-0.002,0,0.002]
+field_relax = both
+switch_force_tol = 0.001
+switch_steps = 250

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "coexistence",
+    "input_structure": "initial.POSCAR",
+    "pbc_dimension": 3,
+    "output_prefix": "result"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 6.5
+  },
+  "coexistence": {
+    "temperature_grid_k": [
+      65.0,
+      95.0
+    ],
+    "melting_prepare_temperature_k": 500,
+    "timestep_fs": 8.0,
+    "taut_fs": 800.0,
+    "taup_fs": 1800.0,
+    "solid_equil_steps": 250,
+    "melt_steps": 800,
+    "cool_steps": 500,
+    "settle_steps": 400,
+    "production_steps": 2000,
+    "trajectory_interval": 20,
+    "site_cutoff": 4.8,
+    "fit_window_ps": [
+      1.0,
+      3.8
+    ],
+    "replicas": 2,
+    "output_directory": "artifacts",
+    "fit_temperature_relative_tolerance": 0.12
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

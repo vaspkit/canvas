@@ -1,0 +1,8 @@
+[request]
+name = md.atomic_msd
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+reference = "initial_cell"
+selection = "all"

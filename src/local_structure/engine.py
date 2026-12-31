@@ -270,7 +270,11 @@ def analyze_structure(structure, params=None):
         else {}
     )
     for i, indices in enumerate(np.split(np.arange(len(ids)), offsets[:-1])):
-        indices = indices[np.argsort(np.linalg.norm(delta[indices], axis=1))]
+        # A fixed count may split an exactly tied shell. Break ties by
+        # original site and integer image, never by neighbor-list traversal.
+        distances = np.linalg.norm(delta[indices], axis=1)
+        sx, sy, sz = shifts[indices].T
+        indices = indices[np.lexsort((sz, sy, sx, ids[indices], distances))]
         vectors = delta[indices]
         radii = np.linalg.norm(vectors, axis=1)
         shell = shells.get(i, vectors)

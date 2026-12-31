@@ -1,0 +1,14 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "trajectory_export",
+  "analysis_output": "out.json",
+  "trajectories": [
+    "segment_a_identified.extxyz"
+  ],
+  "analysis_params": {
+    "output": "selected.extxyz",
+    "selection": "all",
+    "frame_start": 2,
+    "frame_stride": 2
+  }
+}

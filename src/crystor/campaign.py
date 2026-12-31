@@ -139,7 +139,7 @@ def duplicate_input(cell, seen):
 
 def model_input(engine):
     """Record the actual model, including independent artifact checksums."""
-    from canvas.potentials.lennard_jones import LennardJonesPotential
+    from canvas.potentials.empirical.lennard_jones import LennardJonesPotential
 
     model = engine.potential
     if not engine.quench_relaxation:
@@ -153,13 +153,13 @@ def model_input(engine):
         ), {}
     types = {
         "EAMPotential": "eam",
-        "HyFFPotential": "hyff",
         "MACEPotential": "mace",
+        "HyFFPotential": "hyff",
         "SWPotential": "sw",
         "TersoffPotential": "tersoff",
         "MEAMPotential": "meam",
     }
-    from canvas.potentials.ml import MLCalculatorPotential
+    from canvas.potentials.mlip.ml import MLCalculatorPotential
 
     kind = types.get(type(model).__name__)
     if isinstance(model, MLCalculatorPotential):
@@ -173,14 +173,19 @@ def model_input(engine):
     options = dict(potential_type=kind, potential_file=str(path))
     if isinstance(model, MLCalculatorPotential) and model.dataset_type:
         options["dataset_type"] = model.dataset_type
+    if kind == "hyff":
+        model.verify_files()
+        options["compute_device"] = model.device
+        files = {str(path): sha}
+        if model.architecture:
+            files[model.architecture["path"]] = model.architecture["sha256"]
+        return options, files
     if kind == "eam":
         options["pair_style"] = model.pair_style
     if kind == "mace":
         options.update(compute_device=model.device, tensor_dtype=model.dtype)
         if model.dataset_type:
             options["dataset_type"] = model.dataset_type
-    if kind == "hyff":
-        options["compute_device"] = model.device
     if kind == "meam":
         library = model.library_file
         library_sha = digest_file(library)

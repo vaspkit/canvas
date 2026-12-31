@@ -1,0 +1,24 @@
+[SYSTEM]
+task_type = 'phonon'
+input_structure = 'POSCAR'
+pbc_dimension = 3
+
+[PHONON]
+input_fc_file = 'fc2.hdf5'
+ifc_supercell_file = 'SPOSCAR'
+supercell_matrix = [3, 3, 3]
+auto_relax = false
+asr_type = 'none'
+calculate_dos = true
+qpoint_mesh = [5, 5, 5]
+smearing_method = 'gaussian'
+output_prefix = 'result'
+smearing_width = 0.25
+
+[PLOT]
+auto_plot = false
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1

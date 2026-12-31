@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "single_point",
+    "input_structure": "initial.POSCAR",
+    "output_prefix": "si"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "model.model",
+    "dataset_type": "omat_pbe",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "single_point": {}
+}

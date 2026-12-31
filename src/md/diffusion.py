@@ -195,3 +195,25 @@ def diagnose_diffusion(time, msd, coords, axes, fit_range=None, block_frames=Non
         ),
     )
     return result
+
+
+
+def fit_size_dependence(length_a, diffusion_cm2_s):
+    """OLS sensitivity D(L) = D_infinity + c/L for comparable cubic boxes.
+
+    Input lengths in Å and independently resolved positive D in cm²/s.
+    The intercept is a model extrapolation. Scatter is conditional on 1/L.
+    """
+    length, values = map(lambda a: np.asarray(a, float), (length_a, diffusion_cm2_s))
+    if (length.ndim != 1 or values.shape != length.shape
+            or not np.isfinite([length, values]).all()
+            or len(np.unique(length)) < 3 or min(length) <= 0 or min(values) <= 0):
+        raise ValueError("Need positive resolved D at three or more distinct sizes.")
+    x = 1 / length
+    slope, intercept = np.polyfit(x, values, 1)
+    residuals = values - (slope * x + intercept)
+    variance = residuals @ residuals / (len(x) - 2)
+    se = np.sqrt(variance * (1 / len(x) + x.mean()**2 / np.sum((x-x.mean())**2)))
+    return dict(intercept_cm2_s=intercept, slope_cm2_angstrom_s=slope,
+                residual_cm2_s=residuals, intercept_se_cm2_s=se,
+                status="model_extrapolation" if intercept > 0 else "nonpositive_intercept")

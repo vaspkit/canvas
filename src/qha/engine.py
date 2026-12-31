@@ -43,8 +43,11 @@ File Capabilities & Features:
 from __future__ import annotations
 
 import csv
+from contextlib import redirect_stdout
 from io import StringIO
+from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -57,14 +60,14 @@ from canvas.eos.models import (
     get_eos_initial_guess,
 )
 from canvas.eos.result import EOSResult
+from canvas.io.checkpoint import atomic_dump_json, load_checkpoint
 from canvas.io.plot_config import cast_plot_value
 from canvas.phonon.engine import PhononEngine
-from canvas.phonon.result import PhononResult
 from canvas.potentials.base import BasePotential
 from canvas.potentials.capabilities import check_applicability
 from canvas.relax.optimizer import StructureOptimizer
 from canvas.qha.result import QHAResult
-from canvas.qha.schema import QHA_ALIASES, resolve_qha_params
+from canvas.qha.schema import DEFAULT_QHA_PARAMS, QHA_ALIASES, resolve_qha_params
 
 # Universal conversion factors (CODATA 2018)
 ANG3_GPA_TO_J_PER_MOL: float = 602.214076                         # 1 Ang^3 * GPa = 602.214076 J/mol
@@ -98,6 +101,71 @@ def _thermal_derivatives(temperatures, v0_t, b_t, cv_eq):
     if not all(np.all(np.isfinite(a)) for a in (alpha_v, cp_eq, b_s, gamma_t[positive_cv])):
         raise ValueError("QHA thermal derivatives are non-finite.")
     return alpha_v, alpha_l, b_s, cp_eq, gamma_t
+
+
+def _fit_isotherm(v_arr, f_isotherm, temp, eos_model):
+    """Use the same conditioned EOS and physical bounds for both windows."""
+    model = EOS_REGISTRY[eos_model]
+    # Remove the large constant cold-energy offset to improve conditioning.
+    offset = float(np.min(f_isotherm))
+    fit_values = f_isotherm - offset
+    p0 = get_eos_initial_guess(v_arr, fit_values, eos_model)
+    bounds = get_eos_bounds(v_arr, fit_values, eos_model)
+    try:
+        popt, _ = curve_fit(
+            model["energy"], v_arr, fit_values, p0=p0,
+            bounds=bounds, maxfev=10000,
+        )
+    except (RuntimeError, ValueError, FloatingPointError) as exc:
+        raise RuntimeError(
+            f"QHA {eos_model} EOS fit failed at T={temp:g} K."
+        ) from exc
+    fitted = dict(zip(model["param_names"], popt))
+    e0_fit = fitted["E0"] + offset
+    b0_fit, v0_fit = fitted["B0"], fitted["V0"]
+    if not np.all(np.isfinite(popt)) or b0_fit <= 0 or v0_fit <= 0:
+        raise ValueError(f"Unphysical QHA EOS fit at T={temp:g} K.")
+    if not v_arr[0] < v0_fit < v_arr[-1]:
+        raise ValueError(
+            f"QHA equilibrium V={v0_fit:.6g} Ang^3 at T={temp:g} K "
+            f"is not inside sampled [{v_arr[0]:.6g}, {v_arr[-1]:.6g}]. "
+            "Expand the volume range or recenter the reference structure."
+        )
+    return fitted, e0_fit
+
+
+def _window_check(result, cv_surface):
+    """Drop both endpoints without requesting new energies or phonons."""
+    return _refit_check(result, cv_surface, result.eos_model, slice(1, -1))
+
+
+def _refit_check(result, cv_surface, model, selection):
+    """Hold the temperature grid fixed and vary one EOS choice at a time."""
+    from canvas.qha.window import compare_response, window_profile
+
+    inner = result.raw_volumes[selection]
+    count = len(EOS_REGISTRY[model]["param_names"])
+    if len(inner) <= count:
+        return dict(status="insufficient_data", message=(
+            f"Need more than {count} retained volumes for {model}."
+        ))
+    t = result.temperatures
+    try:
+        full = window_profile(t, result.raw_volumes, result.v0_t, result.b_t,
+                              result.alpha_l, result.cv, result.num_prim)
+        v0, bulk, cv = (np.empty_like(t, dtype=float) for _ in range(3))
+        for i, temp in enumerate(t):
+            fit, _ = _fit_isotherm(
+                inner, result.fv_surface[selection, i], temp, model,
+            )
+            v0[i], bulk[i] = fit["V0"], fit["B0"]
+            cv[i] = np.interp(v0[i], inner, cv_surface[selection, i])
+        alpha = _thermal_derivatives(t, v0, bulk, cv)[1]
+        return compare_response(full, window_profile(
+            t, inner, v0, bulk, alpha, cv, result.num_prim,
+        ))
+    except (ValueError, RuntimeError, FloatingPointError, np.linalg.LinAlgError) as exc:
+        return dict(status="insufficient_data", fit_failed=True, message=str(exc))
 
 
 _PRESSURE_COLUMNS = (
@@ -179,6 +247,28 @@ def _write_pressure_table(result, filename):
                     pressure, temperature, table["status"][i], table["detail"][i],
                     *(table[field][i] for field, _ in _PRESSURE_COLUMNS),
                 ])
+
+
+def _volume_job(potential, job):
+    """Compute one interior sample with an isolated native FC2 checkpoint."""
+    from canvas.core.execution import execution_context
+
+    i, cell, target, temperatures, params, previous = job
+    # No nested dispatch. Preserve the original signed displacement pairs,
+    # batch width and thread budget. Only rank zero publishes shared files.
+    params.update(num_workers=1, q_workers=1, parallel_backend="serial")
+    with (TemporaryDirectory() as scratch, execution_context(params),
+          redirect_stdout(StringIO())):
+        path = Path(scratch) / f"volume_{i:03d}.json"
+        if previous is not None:
+            path.write_bytes(previous)
+        params["_screening_directory"] = scratch
+        engine = QHAEngine(cell, potential, params)
+        row = engine._volume_sample(i, cell, target, temperatures, path)
+        state = load_checkpoint(path)
+        if state is None:
+            raise RuntimeError(f"Missing FC2 state at QHA sample {i + 1}")
+        return row, state
 
 
 class QHAEngine:
@@ -280,14 +370,171 @@ class QHAEngine:
         e_opt, _, _ = self.potential.compute(relaxed_struct)
         return relaxed_struct, float(e_opt)
 
+    def _volume_sample(self, v_idx, struct_i, target, temperatures, checkpoint):
+        """Return volume (Å³), cold energy (eV), F_vib (eV) and Cv vs T."""
+        relaxed_struct, e_cold = self._relax_internal_coordinates(struct_i)
+        v_act = float(relaxed_struct.volume)
+        if not np.isfinite(e_cold) or not np.isclose(v_act, target, rtol=1e-9):
+            raise RuntimeError(f"Invalid fixed-volume state at sample {v_idx + 1}.")
+
+        # Transparently forward all relevant user phonon parameters
+        ph_params = {
+            "supercell_matrix": self.supercell_matrix,
+            "qpoint_mesh": self.qpoint_mesh,
+            "calculate_dos": True,
+            "auto_relax": False,
+            "auto_kpath": False,
+            "resume_calc": False,
+            "print_interval": 0,
+            "output_prefix": "",
+            "finite_disp": self.params.get("finite_disp", 0.01),
+            "derivative_method": self.params["derivative_method"],
+            "displacement_symmetry": self.params.get(
+                "displacement_symmetry", False
+            ),
+            "symmetry_prec": self.params.get("symmetry_prec", 1e-5),
+            "mesh_symmetry": self.params.get("mesh_symmetry", False),
+            "qpoint_shift": self.params.get("qpoint_shift", [0, 0, 0]),
+            "asr_type": self.params.get("asr_type", "simple"),
+            "smearing_method": self.params.get("smearing_method", "tetrahedron"),
+            "smearing": self.params.get("smearing", 0.035),
+            "hermitian_tol": self.params.get("hermitian_tol", 5e-3),
+            "verify_phonon": False,
+        }
+        directory = self.params.get("_screening_directory")
+        if directory:
+            ph_params.update(output_prefix=f"{directory}/final", auto_plot=False)
+        if checkpoint is not None:
+            ph_params.update(checkpoint_file=str(checkpoint),
+                             resume_calc=bool(self.params.get("resume_calc")))
+        for key in ('cpu_threads', 'num_workers', 'inference_batch',
+                    'parallel_backend', 'q_workers'):
+            if key in self.params:
+                ph_params[key] = self.params[key]
+        ph_engine = PhononEngine(
+            struct=relaxed_struct,
+            potential=self.potential,
+            params=ph_params,
+        )
+
+        # Hide progress output only; leave warnings visible to the caller.
+        orig_stdout = sys.stdout
+        try:
+            sys.stdout = StringIO()
+            # Legacy successful runs leave the final volume's phonon files.
+            # Keep those artifacts, but avoid rewriting them at every volume.
+            ph_res = (
+                ph_engine.run()
+                if v_idx == self.num_volumes - 1
+                else ph_engine._run_thermodynamics()
+            )
+        finally:
+            sys.stdout = orig_stdout
+        phonon_cell = ph_res.fc_data.primitive
+        if (phonon_cell.num_atoms != relaxed_struct.num_atoms
+                or not np.allclose(phonon_cell.lattice, relaxed_struct.lattice,
+                                   rtol=1e-9, atol=1e-9)
+                or not np.allclose(phonon_cell.cart_coords, relaxed_struct.cart_coords,
+                                   rtol=1e-9, atol=1e-9)):
+            raise RuntimeError("Phonon calculation changed the QHA reference cell.")
+        if not ph_res.is_dynamically_stable:
+            raise ValueError(
+                f"QHA sample {v_idx + 1} (V={v_act:.6g} Ang^3) has imaginary modes; "
+                "harmonic free energy is undefined. Adjust the volume range "
+                "or structure."
+            )
+
+        thermo = ph_res.compute_thermal_properties(temperatures=temperatures)
+        return v_act, e_cold, thermo["F_vib_ev"], thermo["Cv"]
+
+    def _parallel_volumes(self, resources):
+        """Use the outer axis only for independent built-in FD calculations."""
+        from canvas.core import mpi
+        from canvas.potentials.workers import _force_pool_identity, _potential_recipe
+
+        slots = max(mpi.size(), resources["num_workers"])
+        if (slots <= 1 or resources.get("q_workers", 1) > 1
+                or self.params["derivative_method"] != "finite_difference"
+                or type(self) is not QHAEngine
+                or "_relax_internal_coordinates" in vars(self)):
+            return False
+        recipe = _potential_recipe(self.potential)
+        return _force_pool_identity(self.potential, recipe) is not None
+
+    def _volume_rows(self, structures, targets, temperatures, resources, journal):
+        """Yield stable rows in grid order, keeping the final exports on root."""
+        from canvas.core.execution import ordered_potential_map
+
+        directory = self.params.get("_screening_directory")
+        resume = bool(self.params.get("resume_calc"))
+        parallel = self._parallel_volumes(resources)
+        per_volume = resources["parallel_backend"] == "mpi" or (
+            resume and journal.is_dir()
+        )
+        # A fresh local run keeps the historical successful output list.
+        # On failure leave completed rows available for --resume.
+        temporary = (parallel and not directory and not per_volume
+                     and not journal.exists())
+        if temporary:
+            journal.mkdir(parents=True)
+
+        def path(i):
+            if directory:
+                return Path(directory) / f"volume_{i:03d}.json"
+            if per_volume or temporary:
+                return journal / f"volume_{i:03d}.json"
+            return None
+
+        def jobs():
+            params = {key: self.params[key] for key in DEFAULT_QHA_PARAMS}
+            params.update(resources, cpu_threads=resources["cpu_threads"] or 1,
+                          derivative_method="finite_difference", resume_calc=resume,
+                          auto_plot=False)
+            for i, cell in enumerate(structures[:-1]):
+                source = path(i)
+                previous = (source.read_bytes() if resume and source is not None
+                            and source.is_file() else None)
+                yield i, cell, targets[i], temperatures, params, previous
+
+        start = 0
+        if parallel:
+            results = ordered_potential_map(
+                self.potential, _volume_job, jobs(), resources
+            )
+            try:
+                for i, (row, state) in enumerate(results):
+                    if path(i) is not None:
+                        atomic_dump_json(state, path(i))
+                    yield row
+            finally:
+                results.close()
+            start = len(structures) - 1
+        for i in range(start, len(structures)):
+            yield self._volume_sample(i, structures[i], targets[i], temperatures,
+                                      path(i))
+        if temporary:
+            # Retain the final phonon checkpoint under its legacy name.
+            final = load_checkpoint(path(start))
+            if final is None:
+                raise RuntimeError("Missing final QHA phonon checkpoint")
+            atomic_dump_json(final, "checkpoint.json")
+            for i in range(len(structures)):
+                path(i).unlink()
+            journal.rmdir()
+
     def run(self) -> QHAResult:
         """Executes full automated QHA computational workflow."""
         from canvas.core.execution import (
-            _force_worker_session,
+            reuse_force_workers,
             validate_execution_support,
         )
 
-        validate_execution_support(self.params, 'qha')
+        resources = validate_execution_support(self.params, 'qha')
+        # A cell at a different volume has a different force stencil.
+        # Keep volume-local raw FC2 checkpoints. Rebuild thermodynamics
+        # in grid order, always checking the native displacement identity.
+        prefix = f"{self.output_prefix}_" if self.output_prefix else ""
+        journal = Path(prefix + "qha_checkpoints")
         w = 80
         sep = "=" * w
         d_sep = "-" * w
@@ -313,90 +560,25 @@ class QHAEngine:
 
         raw_v_actual: List[float] = []
         raw_e_cold: List[float] = []
-        all_phonon_results: List[PhononResult] = []
+        fv_surface = np.zeros((num_v, num_t), dtype=np.float64)
+        cv_surface = np.zeros((num_v, num_t), dtype=np.float64)
 
         sys.stdout.write(f"{d_sep}\n")
         sys.stdout.write(f" {'Step':^6} | {'Target V (Å³)':^16} | {'Actual V (Å³)':^16} | {'E_cold (eV)':^16} | {'Status':^12}\n")
         sys.stdout.write(f"{d_sep}\n")
         sys.stdout.flush()
 
-        with _force_worker_session(self.potential):
-            for v_idx, struct_i in enumerate(raw_structures):
-                relaxed_struct, e_cold = self._relax_internal_coordinates(struct_i)
-                v_act = float(relaxed_struct.volume)
-                if not np.isfinite(e_cold) or not np.isclose(v_act, target_volumes[v_idx], rtol=1e-9):
-                    raise RuntimeError(f"Invalid fixed-volume state at sample {v_idx + 1}.")
+        with reuse_force_workers(self.potential):
+            rows = self._volume_rows(
+                raw_structures, target_volumes, temperatures, resources, journal
+            )
+            for v_idx, (v_act, e_cold, f_vib, cv) in enumerate(rows):
+                # F(V,T) = E_cold(V) + F_vib(V,T), in eV per reference cell.
                 raw_v_actual.append(v_act)
                 raw_e_cold.append(e_cold)
-
-                # Transparently forward all relevant user phonon parameters
-                ph_params = {
-                    "supercell_matrix": self.supercell_matrix,
-                    "qpoint_mesh": self.qpoint_mesh,
-                    "calculate_dos": True,
-                    "auto_relax": False,
-                    "auto_kpath": False,
-                    "resume_calc": False,
-                    "print_interval": 0,
-                    "output_prefix": "",
-                    "finite_disp": self.params.get("finite_disp", 0.01),
-                    "displacement_symmetry": self.params.get(
-                        "displacement_symmetry", False
-                    ),
-                    "symmetry_prec": self.params.get("symmetry_prec", 1e-5),
-                    "mesh_symmetry": self.params.get("mesh_symmetry", False),
-                    "qpoint_shift": self.params.get("qpoint_shift", [0, 0, 0]),
-                    "asr_type": self.params.get("asr_type", "simple"),
-                    "smearing_method": self.params.get("smearing_method", "tetrahedron"),
-                    "smearing": self.params.get("smearing", 0.035),
-                    "hermitian_tol": self.params.get("hermitian_tol", 5e-3),
-                    "verify_phonon": False,
-                }
-                directory = self.params.get("_screening_directory")
-                if directory:
-                    ph_params.update(
-                        output_prefix=f"{directory}/final",
-                        checkpoint_file=f"{directory}/volume_{v_idx:03d}.json",
-                        auto_plot=False,
-                    )
-                for key in ('cpu_threads', 'num_workers', 'inference_batch'):
-                    if key in self.params:
-                        ph_params[key] = self.params[key]
-                ph_engine = PhononEngine(
-                    struct=relaxed_struct,
-                    potential=self.potential,
-                    params=ph_params,
-                )
-
-                # Hide progress output only; leave warnings visible to the caller.
-                orig_stdout = sys.stdout
-                try:
-                    sys.stdout = StringIO()
-                    # Legacy successful runs leave the final volume's phonon files.
-                    # Keep those artifacts, but avoid rewriting them at every volume.
-                    ph_res = (
-                        ph_engine.run()
-                        if v_idx == num_v - 1
-                        else ph_engine._run_thermodynamics()
-                    )
-                finally:
-                    sys.stdout = orig_stdout
-                phonon_cell = ph_res.fc_data.primitive
-                if (phonon_cell.num_atoms != relaxed_struct.num_atoms
-                        or not np.allclose(phonon_cell.lattice, relaxed_struct.lattice,
-                                           rtol=1e-9, atol=1e-9)
-                        or not np.allclose(phonon_cell.cart_coords, relaxed_struct.cart_coords,
-                                           rtol=1e-9, atol=1e-9)):
-                    raise RuntimeError("Phonon calculation changed the QHA reference cell.")
-                if not ph_res.is_dynamically_stable:
-                    raise ValueError(
-                        f"QHA sample {v_idx + 1} (V={v_act:.6g} Ang^3) has imaginary modes; "
-                        "harmonic free energy is undefined. Adjust the volume range or structure."
-                    )
-
-                all_phonon_results.append(ph_res)
-
-                status_str = "STABLE" if ph_res.is_dynamically_stable else "SOFT MODES"
+                fv_surface[v_idx, :] = e_cold + f_vib
+                cv_surface[v_idx, :] = cv
+                status_str = "STABLE"
                 sys.stdout.write(
                     f" {v_idx + 1:6d} | {target_volumes[v_idx]:16.4f} | {v_act:16.4f} | {e_cold:16.6f} | {status_str:^12}\n"
                 )
@@ -412,14 +594,6 @@ class QHAEngine:
         sys.stdout.write(">>> [QHAEngine] Assembling continuous Helmholtz free energy surface F(V, T)...\n")
         sys.stdout.flush()
 
-        fv_surface = np.zeros((num_v, num_t), dtype=np.float64)
-        cv_surface = np.zeros((num_v, num_t), dtype=np.float64)
-
-        for v_idx in range(num_v):
-            ph_res = all_phonon_results[v_idx]
-            thermo = ph_res.compute_thermal_properties(temperatures=temperatures)
-            fv_surface[v_idx, :] = e_cold_arr[v_idx] + thermo["F_vib_ev"]
-            cv_surface[v_idx, :] = thermo["Cv"]
         if (not np.all(np.isfinite(fv_surface))
                 or not np.all(np.isfinite(cv_surface)) or np.any(cv_surface < 0)):
             raise ValueError("QHA free-energy or heat-capacity surface is invalid.")
@@ -433,37 +607,13 @@ class QHAEngine:
         f0_t = np.zeros(num_t, dtype=np.float64)
         cv_eq = np.zeros(num_t, dtype=np.float64)
 
-        model = EOS_REGISTRY[self.eos_model]
         pressures = self.params["pressures_gpa"]
         fitted_isotherms = []
         needs_pressure_inversion = any(pressure != 0.0 for pressure in pressures)
         for t_idx, temp in enumerate(temperatures):
-            # Remove the large constant cold-energy offset to improve conditioning.
             f_isotherm = fv_surface[:, t_idx]
-            offset = float(np.min(f_isotherm))
-            fit_values = f_isotherm - offset
-            p0 = get_eos_initial_guess(v_arr, fit_values, self.eos_model)
-            bounds = get_eos_bounds(v_arr, fit_values, self.eos_model)
-            try:
-                popt, _ = curve_fit(
-                    model["energy"], v_arr, fit_values, p0=p0,
-                    bounds=bounds, maxfev=10000,
-                )
-            except (RuntimeError, ValueError, FloatingPointError) as exc:
-                raise RuntimeError(
-                    f"QHA {self.eos_model} EOS fit failed at T={temp:g} K."
-                ) from exc
-            fitted = dict(zip(model["param_names"], popt))
-            e0_fit = fitted["E0"] + offset
+            fitted, e0_fit = _fit_isotherm(v_arr, f_isotherm, temp, self.eos_model)
             b0_fit, v0_fit = fitted["B0"], fitted["V0"]
-            if not np.all(np.isfinite(popt)) or b0_fit <= 0 or v0_fit <= 0:
-                raise ValueError(f"Unphysical QHA EOS fit at T={temp:g} K.")
-            if not v_arr[0] < v0_fit < v_arr[-1]:
-                raise ValueError(
-                    f"QHA equilibrium V={v0_fit:.6g} Ang^3 at T={temp:g} K "
-                    f"is not inside sampled [{v_arr[0]:.6g}, {v_arr[-1]:.6g}]. "
-                    "Expand the volume range or recenter the reference structure."
-                )
             v0_t[t_idx], b_t[t_idx], f0_t[t_idx] = v0_fit, b0_fit, e0_fit
             cv_eq[t_idx] = np.interp(v0_fit, v_arr, cv_surface[:, t_idx])
             if needs_pressure_inversion:
@@ -494,6 +644,13 @@ class QHAEngine:
             fv_surface=fv_surface,
             num_prim=int(self.struct.num_atoms),
             eos_model=self.eos_model,
+        )
+
+        result.volume_window = _window_check(result, cv_surface)
+        alternative = "vinet" if result.eos_model == "bm3" else "bm3"
+        result.eos_sensitivity = dict(
+            _refit_check(result, cv_surface, alternative, slice(None)),
+            reference=result.eos_model, alternative=alternative,
         )
 
         # Output paths without canvas_ prefix

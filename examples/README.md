@@ -1,7 +1,41 @@
 # CANVAS examples
 
-Thirty-two examples cover all sixteen dynamically discovered calculation tasks,
-with two independently configured examples per task. Diamond and graphene
+[Request index and paired Python/C++ examples](entry_points/README.md)
+
+## Running examples from a fresh checkout
+
+Start with [the Ar pair](single_point_Ar/README.md) or
+[the Ar trajectory](md_Ar/README.md). Both use the built-in LJ potential.
+The tutorial decks in each `manual/` directory use their local structures and
+plot settings. Run from the directory containing the deck.
+
+### Model prerequisites
+
+Create `models/` at repository root. Download only the checkpoint named by
+your input, verify its SHA-256 and retain its original head selection.
+
+| File under models/ | Source | SHA-256 |
+|---|---|---|
+| `mace-mh-1.model` | [MACE-MH-1](https://github.com/ACEsuit/mace-foundations/releases/download/mace_mh_1/mace-mh-1.model) | `a522eb7f59c7879963d41586528f4980baf33e086c94aa92e3eafdeccad3be47` |
+| `MACEField-MH-1.model` | [MACE-Field](https://github.com/mdi-group/mace-field/releases/tag/1.1.0) | `3e654f1cd043df8df68002f7d7eec626b3e9dce7763dedbbf3710188bff048d0` |
+| `mace_model.model` | User-supplied historical checkpoint for legacy examples | For [AgI](md_pool_AgI/README.md) use `01bfe22100139f424713cf921144e5509cbe353d67aa9fa1be9c6e1e0ed35845` |
+
+The legacy filename does not identify a public checkpoint. Replacing weights
+can change the physics. The small committee and fine-tuning fixtures are
+included with their examples. For provider-specific inputs see the
+[external input hashes](entry_points/external-inputs.json) and the individual
+case README. GPW requires the CP2K basis and pseudopotential files.
+
+### Request preparation
+
+Use `python -IB examples/entry_points/prepare.py` from the repository root
+to list available requests. The preparer reads the installed parameter
+registry. It stages one job at a time and records file identities and
+dependencies without evaluating forces. The paired runner uses separate
+directories for each route. See the evidence index (local archive `benchmark/scenarios/r6/README.md`)
+for numerical coverage and limitations.
+
+The table below lists selected calculation examples. Diamond and graphene
 use phase names to distinguish carbon allotropes. Other folders use chemical
 formulas; `train_CHO` names the C/H/O species present in its labelled dataset.
 
@@ -12,27 +46,29 @@ formulas; `train_CHO` names the C/H/O species present in its labelled dataset.
 | eos | [eos_diamond](./eos_diamond/README.md), [eos_Al](./eos_Al/README.md) |
 | gsfe | [gsfe_BN](./gsfe_BN/README.md), [gsfe_graphene](./gsfe_graphene/README.md) |
 | mc | [mc_CuAu](./mc_CuAu/README.md), [mc_FeNi](./mc_FeNi/README.md) |
-| md | [md_Ar](./md_Ar/README.md), [md_Al](./md_Al/README.md) |
-| neb | [neb_NH3](./neb_NH3/README.md), [neb_H3](./neb_H3/README.md) |
+| md | [md_Ar](./md_Ar/README.md), [md_Si](./md_Si/README.md), [md_Al](./md_Al/README.md) |
+| neb | [neb_NH3](./neb_NH3/README.md), [neb_H3](./neb_H3/README.md), [neb_GeSe · 2D SSNEB](./neb_GeSe/README.md) |
 | phonon | [phonon_Si](./phonon_Si/README.md), [phonon_diamond](./phonon_diamond/README.md) |
-| qha | [qha_Si](./qha_Si/README.md), [qha_Al](./qha_Al/README.md) |
+| qha | [qha_Ar](./qha_Ar/README.md), [qha_Si](./qha_Si/README.md), [qha_Al](./qha_Al/README.md) |
 | relax | [relax_Ga2O3](./relax_Ga2O3/README.md), [relax_Si](./relax_Si/README.md) |
 | soec | [soec_diamond](./soec_diamond/README.md), [soec_graphene](./soec_graphene/README.md) |
 | sscha | [sscha_Al](./sscha_Al/README.md), [sscha_Si](./sscha_Si/README.md) |
 | tensile | [tensile_Al](./tensile_Al/README.md), [tensile_Si](./tensile_Si/README.md) |
 | toec | [toec_diamond](./toec_diamond/README.md), [toec_C](./toec_C/README.md) |
-| train | [train_CHO](./train_CHO/README.md), [train_H2](./train_H2/README.md) |
+| train | [train_CHO](./train_CHO/README.md), [train_H2](./train_H2/README.md), [train_field_ZnO](./train_field_ZnO/README.md), [train_field_joint_ZnO](./train_field_joint_ZnO/README.md), [train_field_transfer_ZnO](./train_field_transfer_ZnO/README.md) |
 | unfolding | [unfolding_graphene](./unfolding_graphene/README.md), [unfolding_Al](./unfolding_Al/README.md) |
 
-Each native calculation folder contains equivalent `run.py`, `task.in`, and
-`task.json` templates,
-necessary input structures or training data, `plot.in`, `reference.json`, and an
-English README. Historical calculation outputs and caches are not included.
+For GeSe, follow the [standalone three-route instructions](./neb_GeSe/README.md#run-one-route).
+The following launcher options apply to examples using the shared adapter.
+
+Shared-adapter cases supply `run.py`, `task.in`, `task.json` and
+`reference.json`. See each README for the required structures, model weights,
+training data and optional plot settings.
 
 Run from an example folder:
 
 ```sh
-python run.py --validate-only
+python run.py --check
 python run.py
 python run.py --format input
 python run.py --format json
@@ -51,7 +87,7 @@ an explicit run directory. `--compare` runs full workloads three times in
 temporary directories and can retain numerical snapshots with `--output-dir`.
 Manual chapters that use `protocol/task.in` run through
 `python examples/run_protocol.py <case> <run-id>` from the project root.
-See [the benchmark index](../benchmark/README.md#example-inputs-and-results)
+See the benchmark index (local archive `benchmark/README.md`)
 for the correspondence between input and result directories.
 
 The ten small MACE tutorials use the archived MACE-MH-1 checkpoint with
@@ -166,12 +202,32 @@ local MACE model. Search and sampling budgets are deliberately small and need
 convergence checks before scientific interpretation. These two orchestration
 examples are additional to the 32 native calculation examples in catalog.json.
 
+[`workflow_GaAs`](workflow_GaAs/README.md) uses one relaxed zinc-blende cell
+for EOS, elasticity, phonons and stability-gated QHA. Its real MCP SDK
+verifier compares all five branches with independent task submissions.
+
+[`mcp_c5_c6`](mcp_c5_c6/README.md) describes the offline MCP research
+workflows, the recovered WSL2 trajectory, and the archived-label campaign.
+
 Inspect a workflow without loading any potential or starting jobs:
 
 ```sh
 canvas --workflow-status workflow_candidates_Ar/workflow.json
 canvas --workflow-summary workflow_candidates_Ar/workflow.json --json
 ```
+
+For the executable structure-edit tutorial, use
+[workflow_Ar/edits.json](workflow_Ar/edits.json). The
+[workflow tutorial](../manual/tutorials/workflow_practice.md) pairs each
+operation with a running example and an observed result.
+
+## Active learning with archived labels
+
+The [Si examples](active_learning_Si/README.md) provide a fixed candidate
+pool, a short exploration, a replay of the offline stages, and two campaign
+budgets. The four-label example generates the six full requests for the
+strategy comparison. Live VASP labeling has a separate request and requires
+local VASP and POTCAR files.
 
 ## Small workflow tests
 
@@ -214,3 +270,45 @@ calculation cases. Verification reports distinguish configuration checks from
 actual numerical comparisons, and retain every run's logs under benchmark.
 Eight MD steps and small strain sweeps are workflow tests, not converged
 transport or elastic benchmarks.
+
+[WSL2 MCP and five-entry Si test](mcp_c7_c8/README.md) covers runtime model preflight and reading saved results.
+
+[Si batch, convergence and MCP recovery](mcp_c9_c12/README.md) exercises a budgeted native scan and saved-result reporting.
+
+## Polar trajectories and domains
+
+Start with [BaTiO3](temperature_scan_BaTiO3/README.md) or
+[PbTiO3](temperature_scan_PbTiO3/README.md) for small fixed-cell MD,
+stored-dipole replay and local Born analysis. Frozen periodic double
+domains are available for [BaTiO3](local_polarization_BaTiO3/README.md)
+and [PbTiO3](local_polarization_PbTiO3/README.md). See the
+validation procedure (local archive `benchmark/polar/README.md`).
+
+## Ferroelectric phase transitions and electrocaloric response
+
+Start with the saved grids. Run `canvas task.in` in any of these folders.
+
+| Material | Heating and cooling | Maxwell integration and field switching |
+|---|---|---|
+| BaTiO3 | [Thermal scan](phase_transition_BaTiO3/README.md) | [Electrocaloric response](electrocaloric_BaTiO3/README.md) |
+| PbTiO3 | [Thermal scan](phase_transition_PbTiO3/README.md) | [Electrocaloric response](electrocaloric_PbTiO3/README.md) |
+
+Each folder includes `sample.json` for a fresh MACE-Field calculation.
+The short runs illustrate statistical limitations and initial transients.
+See the analysis and independent checks (local archive `benchmark/validation_runs/phase_ec_rkHTJT0g/REPORT.md`).
+
+### Run both modes from the same BaTiO3 structure
+
+In `examples/phase_transition_BaTiO3/` use
+`canvas --run workflow.json`. The [workflow](phase_transition_BaTiO3/workflow.json)
+shares one POSCAR and reads separate thermal histories from this
+directory and its `electrocaloric_BaTiO3` sibling. Keep both folders.
+Inspect `joint/workflow_state.json` for the two result files.
+
+## Neutral domain walls
+
+Use the [BaTiO3](domain_wall_BaTiO3/README.md) and
+[PbTiO3](domain_wall_PbTiO3/README.md) examples for the fixed-cell
+180° reversal pair, coherent 90° twin and constrained CI path. Each
+directory contains an independent four-node workflow and a deliberately
+rejected twin-hop control.

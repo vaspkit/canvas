@@ -1,0 +1,4 @@
+2
+Lattice="0 2.715 2.715 2.715 0 2.715 2.715 2.715 0" Properties=species:S:1:pos:R:3:vel:R:3 velocity_unit="m/s" pbc="T T T" Unwrapped=T
+Si 0.01 0 0 42 -15 23
+Si 1.3575 1.3575 1.3575 -42 15 -23

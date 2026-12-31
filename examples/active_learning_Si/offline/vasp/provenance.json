@@ -1,0 +1,31 @@
+{
+  "reference_method": {
+    "code": "VASP",
+    "input_sha256": {
+      "kpoints": "4acff69b4210c8a884c9fc966fbbc868085e712597a87489432e3ccf6097b1cf",
+      "incar": "5d36421a4050e78acb638180306d9b2f836fd7ecda488986f6b7515d97e47b05",
+      "potcar": "79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb",
+      "executable": "38ff55878e4438c46927e1de339e224ac0d11cac65fb32e61f46750a03b34110"
+    },
+    "energy_field": "e_fr_energy"
+  },
+  "units": {
+    "energy": "eV",
+    "forces": "eV/Angstrom"
+  },
+  "calculations": {
+    "trajectory-0000-frame-00000000": {
+      "electronic_converged": true,
+      "evidence": "/private/tmp/canvas-al-input/si_live/vasp/job_0000/OUTCAR",
+      "outcar_sha256": "167f4fb685b82cb37d1346432efa75866fba34956aafc5faed34bc47df5e60ce",
+      "vasprun_sha256": "90b1abc2cda3b416bedb135ea9dc47539c56f0f2482e346f1dc490349c8a19d8"
+    },
+    "trajectory-0000-frame-00000004": {
+      "electronic_converged": true,
+      "evidence": "/private/tmp/canvas-al-input/si_live/vasp/job_0001/OUTCAR",
+      "outcar_sha256": "8f9b41573242e09352f26d9ebe78caa71121337b5a5cfcb18e0a140807b438b0",
+      "vasprun_sha256": "7fec59b481a31ad72646ec4a5a0f8a2d74410ba738a155f2f3d366d84f64fbe1"
+    }
+  },
+  "labels_sha256": "e7874643e04e969b7e4e1a3fc020393bac4162eafb52fe66faa8386f7caebe85"
+}

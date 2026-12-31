@@ -1,0 +1,11 @@
+{
+  "receipt_index_version": 1,
+  "receipts": [
+    {
+      "path": "frame-summary.json",
+      "formula": "Ar",
+      "dependencies": [],
+      "sha256": "9d8931b1566233cc94fed6b92a1dcbafb109f40fded2bdd889639cacab0e4f1c"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+[system]
+task_type = cluster_expansion
+
+[cluster_expansion]
+ce_spins = [[1,1,1,1],[-1,-1,-1,-1],[1,-1,1,-1],[1,1,-1,-1],[1,1,1,-1],[-1,1,-1,-1]]
+ce_pairs = [[[0,1],[1,2],[2,3],[3,0]]]
+ce_energies_ev_atom = [0.6,0.2,-0.2,0.1,0.2,0]
+ce_groups = ["A","B","C","D","E","F"]

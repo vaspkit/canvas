@@ -142,6 +142,11 @@ def plot_train_loss(result: TrainResult, filename: Union[str, Path]) -> None:
         ("energy_meV_atom", "Energy RMSE (meV/atom)"),
         ("force_eV_A", "Force RMSE (eV/Å)"),
         ("stress_GPa", "Stress RMSE (GPa)"),
+        ("e0", f"Clamped piezoelectric RMSE ({result.metadata.get('e0_unit')})"),
+        ("trend", f"Piezo slope RMSE per unit strain ({result.metadata.get('e0_unit')})"),
+        ("replay", "Replay force RMSE (eV/Å)"),
+        ("born", "Born effective charge RMSE (e)"),
+        ("dielectric", "Electronic relative permittivity RMSE"),
     ):
         curves = result.loss_components
         if "train_" + key not in curves:

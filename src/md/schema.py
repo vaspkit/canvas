@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional, Union
 from canvas.md.barostat import resolve_cell_mode
 from canvas.io.plot_config import PLOT_SPECS, DEFAULTS as PLOT_DEFAULTS, cast_plot_value
 
+from canvas.io.risk import resolve_risk, risk_specs
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
@@ -87,6 +88,7 @@ ENSEMBLE_ALIASES: Dict[str, str] = {
 # ==============================================================================
 
 MD_SPECS: List[ParamSpec] = [
+    *risk_specs("MD"),
     # --------------------------------------------------------------------------
     # Category 1: Ensemble Selection & Integration Kinematics
     # --------------------------------------------------------------------------
@@ -187,13 +189,26 @@ MD_SPECS: List[ParamSpec] = [
         description="Target external hydrostatic pressure in GPa. [Active only when ensemble_type in ('npt_mtk', 'npt_berendsen', 'nph_pr')].",
     ),
     ParamSpec(
+        name="target_pressure_2d", default=0.0, type=float,
+        aliases=(), section="MD",
+        category="2. Thermodynamic Setpoints & Controls",
+        description="In-plane pressure in N/m, positive in compression (in_plane).",
+    ),
+    ParamSpec(
+        name="target_force_1d", default=0.0, type=float,
+        aliases=(), section="MD",
+        category="2. Thermodynamic Setpoints & Controls",
+        description="Axial force in nN, positive in compression (axial).",
+    ),
+    ParamSpec(
         name="cell_mode", default="isotropic", type=str,
         aliases=("cell_dynamics", "barostat_mode"), section="MD",
         category="2. Thermodynamic Setpoints & Controls",
         description=(
             "MTK NPT/NPH cell dynamics: isotropic (iso), independent orthogonal "
             "axes (aniso), symmetric full strain (flexible/tri), or normal "
-            "(fix a and b, control pressure along c)."
+            "(fix a and b, control pressure along c). For partial PBC use "
+            "in_plane (2D, N/m) or axial (1D, nN) with fixed vacuum vectors."
         ),
     ),
     ParamSpec(
@@ -322,6 +337,14 @@ MD_SPECS: List[ParamSpec] = [
         section="MD", description="Export heat current, HCACF and Green-Kubo tensor.",
     ),
     ParamSpec(
+        name="heat_response", default="bulk", type=str, section="MD",
+        description="bulk for one species, onsager for mixtures, sheet for 2D.",
+    ),
+    ParamSpec(
+        name="heat_thickness_a", default=0.0, type=float, section="MD",
+        description="Physical sheet thickness in Å. Zero reports W/K only in 2D.",
+    ),
+    ParamSpec(
         name="heat_max_lag", default=0, type=int, section="MD",
         description="Maximum heat correlation lag in saved frames. Zero uses half.",
     ),
@@ -365,6 +388,15 @@ ANALYSIS_OUTPUT_NAMES = (
     "sro",
     "diffusion_decomposition",
     "ionic_conductivity",
+    "reactive_analysis",
+    "cascade_damage",
+    "four_point_structure",
+    "slab_rdf",
+    "whole_molecules",
+    "current_spectrum",
+    "onsager",
+    "shear_viscosity",
+    "local_temperature",
     "green_kubo_conductivity",
     "green_kubo_species",
     "transport_convergence",
@@ -452,7 +484,10 @@ def sanitize_md_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
             else:
                 params[normalized_key] = raw_val
 
-    for key in ("timestep_fs", "temperature_k", "target_pressure", "taut_fs", "taup_fs", "friction_per_fs", "collision_prob"):
+    for key in (
+        "timestep_fs", "temperature_k", "target_pressure", "target_pressure_2d",
+        "target_force_1d", "taut_fs", "taup_fs", "friction_per_fs", "collision_prob",
+    ):
         if params[key] is None or not math.isfinite(float(params[key])):
             raise ValueError(f"[MD Schema] '{key}' must be finite.")
     for key in (
@@ -493,6 +528,11 @@ def sanitize_md_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
     params["ensemble_type"] = ENSEMBLE_ALIASES[raw_ens]
 
     params["cell_mode"] = resolve_cell_mode(params["cell_mode"])
+    for key, mode in (("target_pressure_2d", "in_plane"), ("target_force_1d", "axial")):
+        if params[key] and params["cell_mode"] != mode:
+            raise ValueError(f"{key} requires cell_mode={mode}.")
+    if params["cell_mode"] in ("in_plane", "axial") and params["target_pressure"]:
+        raise ValueError("Use the dimension-specific load instead of target_pressure.")
     if params["cell_mode"] != "isotropic" and params["ensemble_type"] not in ("npt_mtk", "nph_pr"):
         raise ValueError("Non-isotropic cells require ensemble_type=npt_mtk or nph_pr.")
 
@@ -505,6 +545,16 @@ def sanitize_md_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
     params["equil_steps"] = int(params["equil_steps"])
     if not isinstance(params["calculate_thermal_conductivity"], bool):
         raise ValueError("calculate_thermal_conductivity must be boolean")
+    thickness = params["heat_thickness_a"]
+    if thickness is None or not math.isfinite(thickness) or thickness < 0:
+        raise ValueError("heat_thickness_a must be finite and nonnegative")
+    if params["heat_response"] not in ("bulk", "sheet", "onsager"):
+        raise ValueError("Use heat_response=bulk, sheet or onsager")
+    if thickness and params["heat_response"] != "sheet":
+        raise ValueError("heat_thickness_a requires heat_response=sheet")
+    if (params["heat_response"] != "bulk"
+            and not params["calculate_thermal_conductivity"]):
+        raise ValueError("Enable calculate_thermal_conductivity for heat_response")
     lag = params["heat_max_lag"]
     if lag is None or lag < 0:
         raise ValueError("heat_max_lag must be a nonnegative integer")
@@ -593,6 +643,7 @@ def sanitize_md_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
     params["dump_interval"] = params["print_interval"]
     params["trajectory_interval"] = params["traj_interval"]
     
+    resolve_risk(params)
     return params
 
 

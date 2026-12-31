@@ -1,0 +1,28 @@
+{
+  "elements": [
+    "Si"
+  ],
+  "cutoff_A": 2.8,
+  "limits": {
+    "coordination": [
+      4,
+      4
+    ]
+  },
+  "properties": [
+    {
+      "key": "energy_eV_atom",
+      "model": "primary",
+      "source": "LAMMPS D12 sw",
+      "reference": -4.292094576853361,
+      "tolerance": 1e-09
+    },
+    {
+      "key": "energy_eV_atom",
+      "model": "model_1",
+      "source": "LAMMPS D12 tersoff",
+      "reference": -4.597731419006661,
+      "tolerance": 1e-09
+    }
+  ]
+}

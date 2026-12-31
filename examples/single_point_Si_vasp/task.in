@@ -1,0 +1,19 @@
+[system]
+task_type = "single_point"
+input_structure = "initial.POSCAR"
+output_prefix = "run"
+
+[potential]
+potential_type = "vasp"
+vasp_binary = "vasp_std"
+incar_file = "INCAR"
+kpoints_file = "KPOINTS"
+potcar_file = "POTCAR"
+vasp_timeout_seconds = 1800
+
+[execution]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[single_point]

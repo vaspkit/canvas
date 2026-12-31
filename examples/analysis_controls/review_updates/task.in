@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "review_updates"
+payload = {"initial": {"model": "baseline", "holdout_id": "frozen", "validation": {"energy": 0.2, "force": 0.1}, "test": {"energy": 0.25, "force": 0.2}, "label_ids": ["frame1"], "costs": {"labels": 1}}, "updates": [{"model": "improved", "holdout_id": "frozen", "validation": {"energy": 0.1, "force": 0.09}, "test": {"energy": 0.25, "force": 0.2}, "label_ids": ["frame2"], "costs": {"labels": 1}}, {"model": "regressed", "holdout_id": "frozen", "validation": {"energy": 0.05, "force": 0.11}, "test": {"energy": 0.01, "force": 0.01}, "label_ids": ["frame3"], "costs": {"labels": 1}}], "limits": {"energy": 0.0, "force": 0.0}, "holdout_id": "frozen"}

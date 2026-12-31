@@ -260,6 +260,21 @@ def analyze_modes(engine, solver, result, prefix):
     """Attach requested diagnostics without changing the original eigenpairs."""
     p = engine.params
     plot = p.get("auto_plot", True)
+    if p.get("layer_ids"):
+        from canvas.phonon.mode_analysis import layer_modes
+
+        q = np.asarray(result.q_coords_frac)
+        gamma = np.flatnonzero(np.max(abs(q - np.rint(q)), axis=1) < 1e-7)
+        if not gamma.size:
+            raise ValueError("Include Gamma in the phonon path to use layer_ids.")
+        i = gamma[0]
+        a, b = result.fc_data.primitive.lattice[:2]
+        result.layer_modes = layer_modes(
+            result.bands[i], result.eigenvectors[i], solver._masses(),
+            p["layer_ids"], np.cross(a, b),
+        )
+        np.savez_compressed(prefix + "layer_modes.npz", q_index=i + 1,
+                            **result.layer_modes)
     if p["calculate_polarization"]:
         _polarization(result, p["polarization_axis"], prefix, plot)
     if p["calculate_gruneisen"]:

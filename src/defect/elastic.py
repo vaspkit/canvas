@@ -35,3 +35,30 @@ def relaxation_volume(dipole, stiffness_gpa):
 def formation_volume(relaxed_volume, delta_atoms, atomic_volumes):
     """Include the signed volume exchange with atomic reservoirs."""
     return relaxed_volume - sum(n * atomic_volumes[k] for k, n in delta_atoms.items())
+
+
+def stress_release_formation(perfect_ev, fixed_ev, relaxed_ev, delta_atoms,
+                             chemical_potentials, reference, volume_a3,
+                             host_stress, defect_stress, stiffness_gpa, direct_ev):
+    """Compare a fixed-cell energy cycle to an independent direct result.
+
+    Bulk linear elasticity only. For P = -V Δσ (eV) and engineering-Voigt
+    stiffness C (GPa), minimize V ε:C:ε/2 - P:ε. The single released energy
+    is -P:S:P/(2 V), with S = inverse(C). Strain order is xx, yy, zz,
+    2yz, 2xz, 2xy. The input defect energy excludes this correction.
+    """
+    from .formation import formation_terms
+
+    dipole = elastic_dipole(volume_a3, host_stress, defect_stress)
+    volume = relaxation_volume(dipole, stiffness_gpa)
+    force = dipole[[0, 1, 2, 1, 0, 0], [0, 1, 2, 2, 2, 1]]
+    strain = np.linalg.solve(stiffness_gpa, force)*EV_PER_ANGSTROM_CUBED_TO_GPA/volume_a3
+    if direct_ev is None:
+        raise ValueError("Supply an independent stress-released energy in eV.")
+    terms = formation_terms(
+        perfect_ev, fixed_ev, relaxed_ev, delta_atoms, chemical_potentials,
+        reference=reference, boundary="linear_stress_release",
+        elastic_ev=-.5*(force @ strain), direct_ev=direct_ev,
+    )
+    return dict(terms=terms, dipole_ev=dipole, relaxation_volume_a3=volume,
+                engineering_strain=strain)

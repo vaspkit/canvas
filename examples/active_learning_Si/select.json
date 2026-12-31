@@ -1,0 +1,20 @@
+{
+  "active_learning_version": 2,
+  "command": "select",
+  "parameters": {
+    "model_paths": [
+      "seed_301.model",
+      "seed_302.model"
+    ],
+    "dataset_type": "default",
+    "output_dir": "selection",
+    "lower_threshold": 0.06,
+    "upper_threshold": 10.0,
+    "audit_fraction": 0.5,
+    "seed": 42,
+    "budget": 2,
+    "trajectories": [
+      "shear_pool.extxyz"
+    ]
+  }
+}

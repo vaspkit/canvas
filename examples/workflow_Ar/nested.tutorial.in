@@ -1,0 +1,9 @@
+[request]
+name = workflow
+workflow_name = "nested_structure_edit"
+output_directory = "../../benchmark/workflow_Ar_nested"
+max_workers = 2
+cpu_budget = 2
+inputs = {"structure": {"file": "initial.POSCAR", "pbc_dimension": 3}}
+nodes = [{"id": "edit", "node_type": "workflow", "workflow_file": "edit_child.json", "inputs": {"structure": "@inputs.structure"}}, {"id": "supercell", "node_type": "transform", "operation_type": "make_supercell", "inputs": {"structure": "@edit.structure"}, "parameters": {"supercell_matrix": [2, 1, 1]}}]
+outputs = {"structure": "@supercell.structure"}

@@ -1,0 +1,100 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "GaAs_bulk_properties",
+  "output_directory": "workflow",
+  "failure_policy": "continue_independent",
+  "max_workers": 2,
+  "cpu_budget": 2,
+  "inputs": {
+    "structure": {"file": "initial.POSCAR", "lattice_dim": "3D"}
+  },
+  "defaults": {
+    "potential": {
+      "potential_type": "mace",
+      "potential_file": "mace-mh-1.model",
+      "dataset_type": "omat_pbe",
+      "tensor_dtype": "float64",
+      "compute_device": "cpu"
+    },
+    "plot": {"auto_plot": true, "figure_format": "pdf"}
+  },
+  "nodes": [
+    {
+      "id": "relax",
+      "task_type": "relax",
+      "inputs": {"structure": "@inputs.structure"},
+      "parameters": {
+        "relax_mode": "both",
+        "preserve_symmetry": true,
+        "target_pressure": 0.0,
+        "force_tol": 0.0001,
+        "stress_tol": 0.001,
+        "relax_steps": 100
+      }
+    },
+    {
+      "id": "eos",
+      "task_type": "eos",
+      "inputs": {"structure": "@relax.structure"},
+      "parameters": {
+        "eos_model": "bm3",
+        "num_points": 7,
+        "strain_range": 0.04,
+        "relax_atoms": false,
+        "compare_all": false
+      }
+    },
+    {
+      "id": "soec",
+      "task_type": "soec",
+      "inputs": {"structure": "@relax.structure"},
+      "parameters": {
+        "auto_relax": false,
+        "soec_method": "stress",
+        "num_points": 5,
+        "strain_range": 0.006,
+        "relax_atoms": true,
+        "force_tol": 0.0001
+      }
+    },
+    {
+      "id": "phonon",
+      "task_type": "phonon",
+      "inputs": {"structure": "@relax.structure"},
+      "parameters": {
+        "auto_relax": false,
+        "supercell_matrix": [3, 3, 3],
+        "qpoint_mesh": [4, 4, 4],
+        "qpath_spacing": 0.06,
+        "finite_disp": 0.01,
+        "calculate_dos": true,
+        "displacement_symmetry": true
+      }
+    },
+    {
+      "id": "qha",
+      "task_type": "qha",
+      "inputs": {"structure": "@relax.structure"},
+      "when": {
+        "ref": "@phonon.phonon_result",
+        "field": "is_dynamically_stable",
+        "op": "eq",
+        "value": true
+      },
+      "parameters": {
+        "eos_model": "bm3",
+        "pressures_gpa": [0.0],
+        "num_volumes": 5,
+        "strain_range": 0.04,
+        "relax_atoms": false,
+        "supercell_matrix": [3, 3, 3],
+        "qpoint_mesh": [4, 4, 4],
+        "temp_min": 0.0,
+        "temp_max": 300.0,
+        "temp_step": 100.0,
+        "finite_disp": 0.01,
+        "displacement_symmetry": true
+      }
+    }
+  ]
+}

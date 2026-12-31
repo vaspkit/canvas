@@ -14,6 +14,37 @@ def uber(opening, work, length):
     return work * (1 - (1 + x) * decay), 10 * work * x * decay / length
 
 
+def _refine_length(opening, rise, work, length):
+    """Resolve a sub-difference-step stationary point of the same fit.
+
+    For tensile samples d (Å), x=d/L and r=U(d,L)-rise (J/m²), define
+    a=W x² exp(-x). Then L r'=-a and L² r''=a(3-x). The cost is
+    F=sum(r²)/2. A finite-difference fit can stop when changes in F
+    round to zero although the analytic slope is still resolvable.
+    """
+    def derivatives(scale):
+        x = np.asarray(opening) / scale
+        a = work * np.exp(-x) * x * x
+        r = uber(opening, work, scale)[0] - rise
+        return -np.sum(r * a), np.sum(a * (a + r * (3.0 - x)))
+
+    slope, curvature = derivatives(length)
+    if not curvature > 0:
+        return length
+    # One Newton step using L F' and L² F''. Stay within the original
+    # two-point Jacobian probe and the solver's open lower bound.
+    step = -length * slope / curvature
+    if abs(step) > np.sqrt(np.finfo(float).eps) * max(1.0, length):
+        return length
+    trial = length + step
+    if not trial > 1e-10 or trial == length:
+        return length
+    new_slope, new_curvature = derivatives(trial)
+    if new_curvature > 0 and abs(new_slope / trial) < abs(slope / length):
+        return float(trial)
+    return length
+
+
 def fit_uber(opening, rise, work, peak):
     """Fit one positive length at fixed asymptote on the tensile branch."""
     fit = least_squares(
@@ -26,11 +57,12 @@ def fit_uber(opening, rise, work, peak):
     )
     if not fit.success:
         raise RuntimeError(f"UBER fit failed: {fit.message}")
-    length = float(fit.x[0])
+    length = _refine_length(opening, rise, work, float(fit.x[0]))
+    residual = uber(opening, work, length)[0] - rise
     return dict(
         length_a=length,
         strength_gpa=float(10 * work / (np.e * length)),
-        rmse_j_m2=float(np.sqrt(np.mean(fit.fun**2))),
+        rmse_j_m2=float(np.sqrt(np.mean(residual**2))),
     )
 
 

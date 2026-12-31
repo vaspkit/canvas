@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "precision_difference"
+payload = {"first": {"model": {"backend": "local", "head": "A", "precision": "float64", "device": "cpu"}, "target": "single_point", "structure_sha256": "same", "energy_ev": -1.0, "forces_ev_a": [[1.0, 0.0, 0.0]], "stress_ev_a3": null}, "second": {"model": {"backend": "local", "head": "A", "precision": "float32", "device": "cpu"}, "target": "single_point", "structure_sha256": "same", "energy_ev": -0.9999997615814209, "forces_ev_a": [[1.0000019073486328, 0.0, 0.0]], "stress_ev_a3": null}}

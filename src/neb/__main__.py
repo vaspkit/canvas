@@ -32,7 +32,8 @@ from canvas.core.structure import read_poscar
 from canvas.neb.analysis import TSVibrationalAnalyzer
 from canvas.neb.engine import NEBEngine
 from canvas.neb.plotter import NEBPlotter
-from canvas.potentials.mace import MACEPotential
+from canvas.neb.schema import AUTO_SPECS
+from canvas.potentials.mlip.mace import MACEPotential
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -77,6 +78,13 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["cpu", "cuda", "mps"],
         help="Compute hardware accelerator target.",
     )
+
+    for spec in AUTO_SPECS:
+        options = {"action": "store_true"} if spec.type is bool else {"type": spec.type}
+        if spec.type is list:
+            options = {"nargs": "+", "type": float}
+        parser.add_argument("--" + spec.name.replace("_", "-"),
+                            default=spec.default, help=spec.description, **options)
 
     # NEB path topology arguments
     parser.add_argument(
@@ -142,7 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="optimizer_type",
         type=str,
         default="fire",
-        choices=["fire", "quickmin"],
+        choices=["fire", "quickmin", "fire2", "lbfgs"],
         help="Mathematical optimization algorithm for coupled path images.",
     )
 
@@ -242,6 +250,7 @@ def main() -> None:
     params = {
         "final_structure": str(fs_path),
         "image_count": args.image_count,
+        **{spec.name: getattr(args, spec.name) for spec in AUTO_SPECS},
         "climb_image": not args.no_climbing_image,
         "spring_constant": args.spring_constant,
         "interp_method": "linear" if args.use_linear else "idpp",

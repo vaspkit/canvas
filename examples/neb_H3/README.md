@@ -10,7 +10,7 @@ Freeze the two outer atoms at a separation of 3.50 Å. Allow the middle atom to 
 
 ## Reproduce
 
-The deck uses MACE-MH-1 in float64 on CPU with `omol`. It reads the archived checkpoint from `benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
+The deck uses MACE-MH-1 in float64 on CPU with `omol`. It reads the archived checkpoint from `models/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
 
 Use this directory as the working directory for the three companion decks.
 Outputs go to separate benchmark directories.
@@ -49,9 +49,9 @@ the quantities and tolerance windows listed below.
 - Central saddle location measured 8 Å. The maximum difference was 0 Å against a 0.0003 Å tolerance.
 - Negative midpoint curvature passed. Maximum difference 0 boolean.
 
-- [Execution receipt](../../benchmark/example_outputs/neb_H3/small_mace_20261124_r2/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/neb_H3/small_mace_20261124_r2/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/neb_H3/small_mace_20261124_r2/publication/exchange_barrier.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/neb_H3/small_mace_20261124_r2/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/neb_H3/small_mace_20261124_r2/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/neb_H3/small_mace_20261124_r2/publication/exchange_barrier.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

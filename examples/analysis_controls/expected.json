@@ -1,0 +1,4359 @@
+{
+  "acoustic_tcv": {
+    "atol": 1e-14,
+    "expected": {
+      "": [
+        -5.4353506846451344e-05,
+        -8.616386896787244e-05,
+        -0.00012297775798825352,
+        -0.00016323024054982818
+      ]
+    },
+    "ids": [
+      "075"
+    ],
+    "rtol": 1e-10
+  },
+  "acoustic_waves": {
+    "atol": 1e-12,
+    "expected": {
+      "cuts.0.open_speed_m_s": [
+        3162.2776601683795,
+        3162.2776601683795,
+        5477.2255750516615
+      ]
+    },
+    "ids": [
+      "075"
+    ],
+    "rtol": 1e-10
+  },
+  "acoustoelastic": {
+    "atol": 1e-10,
+    "expected": {
+      "speeds_m_s": [
+        10000,
+        10000,
+        10000
+      ]
+    },
+    "ids": [
+      "123"
+    ],
+    "rtol": 0
+  },
+  "activation_volume": {
+    "atol": 1e-12,
+    "expected": {
+      "activation_volume_a3": 16.021766208,
+      "pairwise_a3": [
+        16.021766208,
+        16.021766208
+      ]
+    },
+    "ids": [
+      "097"
+    ],
+    "rtol": 1e-11
+  },
+  "adaptive_lj": {
+    "atol": 1e-10,
+    "expected": {
+      "positions_a.4.0": [
+        4.04,
+        4,
+        4
+      ],
+      "time_fs": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "trials_rejected": 2
+    },
+    "ids": [
+      "P5-10"
+    ],
+    "rtol": 2e-08
+  },
+  "adsorption_states": {
+    "atol": 1e-10,
+    "expected": {
+      "states.0.adsorption_ev": -1
+    },
+    "ids": [
+      "088"
+    ],
+    "rtol": 0
+  },
+  "allen_feldman": {
+    "atol": 1e-16,
+    "expected": {
+      "conductivity_w_mk.0.0": 0.01505368480954805,
+      "diffusivity_m2_s.0.0.0": 7.601734505331402e-08
+    },
+    "ids": [
+      "137"
+    ],
+    "rtol": 1e-10
+  },
+  "assess_joint_scan": {
+    "atol": 1e-12,
+    "expected": {
+      "status": "stable"
+    },
+    "ids": [
+      "024"
+    ],
+    "rtol": 0
+  },
+  "audit_scf": {
+    "atol": 1e-08,
+    "expected": {
+      "energy_ry": -1.25,
+      "kpoint_count": 8
+    },
+    "ids": [
+      "146"
+    ],
+    "rtol": 0
+  },
+  "basin_escape": {
+    "atol": 1e-12,
+    "expected": {
+      "exit_probability": [
+        0.5,
+        0.5
+      ],
+      "mean_s": 0.75,
+      "renewal_diffusion_a2_s.0.0": 0.6666666666666666
+    },
+    "ids": [
+      "130"
+    ],
+    "rtol": 1e-11
+  },
+  "bending_rigidity": {
+    "atol": 1e-10,
+    "expected": {
+      "rigidity_ev": 2
+    },
+    "ids": [
+      "064"
+    ],
+    "rtol": 0
+  },
+  "biaxial_expansion": {
+    "atol": 1e-14,
+    "expected": {
+      "alpha_a_per_k.1": 1e-05,
+      "alpha_c_per_k.1": -3e-05,
+      "volume_a3.1": 36.0
+    },
+    "ids": [
+      "073"
+    ],
+    "rtol": 1e-10
+  },
+  "born_path_contributions": {
+    "atol": 1e-13,
+    "expected": {
+      "fixed.residual_c_m2.0.1": -0.06408706536,
+      "integrated.residual_c_m2.0": [
+        0,
+        0,
+        0
+      ]
+    },
+    "ids": [
+      "044"
+    ],
+    "rtol": 1e-10
+  },
+  "boundary_motion": {
+    "atol": 1e-10,
+    "expected": {
+      "migration_a.1": [
+        1
+      ],
+      "slide_a.1": [
+        1,
+        0
+      ]
+    },
+    "ids": [
+      "119"
+    ],
+    "rtol": 0
+  },
+  "boundary_projection": {
+    "atol": 1e-12,
+    "expected": {
+      "groups.0.0.left": 3.0,
+      "groups.0.1.right": 0.0
+    },
+    "ids": [
+      "134"
+    ],
+    "rtol": 1e-10
+  },
+  "budget_fronts": {
+    "atol": 1e-12,
+    "expected": {
+      "failed": 1,
+      "force_calls": 5,
+      "fronts": [
+        [
+          1
+        ],
+        [
+          3
+        ]
+      ],
+      "unscored": []
+    },
+    "ids": [
+      "053"
+    ],
+    "rtol": 0.0
+  },
+  "campaign_report": {
+    "atol": 1e-10,
+    "expected": {
+      "matches": 1,
+      "records.0.result.viscosity_pa_s.1": 0.01
+    },
+    "ids": [
+      "P6-05"
+    ],
+    "rtol": 2e-08
+  },
+  "centroid_curvature": {
+    "atol": 1e-12,
+    "expected": {
+      "extrapolated_ev_a2": -2.0
+    },
+    "ids": [
+      "132"
+    ],
+    "rtol": 1e-10
+  },
+  "centroid_stability": {
+    "atol": 1e-10,
+    "expected": {
+      "crossing_se_k": 5.773502691896258,
+      "crossings_k": [
+        225.0
+      ],
+      "lowest_ev_a2": [
+        -1.25,
+        -0.25,
+        0.75
+      ]
+    },
+    "ids": [
+      "P3-02"
+    ],
+    "rtol": 2e-08
+  },
+  "chain_ensemble": {
+    "atol": 1e-12,
+    "expected": {
+      "mean_energy_ev": 0.0
+    },
+    "ids": [
+      "121"
+    ],
+    "rtol": 1e-11
+  },
+  "charged_levels": {
+    "atol": 1e-12,
+    "expected": {
+      "intercepts_ev": [
+        0.35,
+        0.65
+      ],
+      "transition_ev.0.above_vbm_ev": 0.3
+    },
+    "ids": [
+      "129"
+    ],
+    "rtol": 1e-11
+  },
+  "chemical_expansion": {
+    "atol": 1e-10,
+    "expected": {
+      "volume_coefficient": [
+        0.05
+      ]
+    },
+    "ids": [
+      "122"
+    ],
+    "rtol": 0
+  },
+  "chemical_order": {
+    "atol": 1e-12,
+    "expected": {
+      "antisite_fraction": 0.25,
+      "long_range": 0.5,
+      "warren_cowley": -0.5
+    },
+    "ids": [
+      "061"
+    ],
+    "rtol": 1e-11
+  },
+  "compare_definitions": {
+    "atol": 1e-12,
+    "expected": {
+      "nodes.head.fields": [
+        "potential"
+      ],
+      "nodes.other.plot_changed": true,
+      "nodes.other.recompute": false,
+      "nodes.relax.recompute": true
+    },
+    "ids": [
+      "018",
+      "037"
+    ],
+    "rtol": 0.0
+  },
+  "compare_design": {
+    "atol": 1e-12,
+    "expected": {
+      "arms.adaptive.success_fraction": 1.0,
+      "arms.one_shot.success_fraction": 1.0,
+      "arms.random.success_fraction": 1.0,
+      "budget": 3,
+      "excluded.s8": "unsupported_target"
+    },
+    "ids": [
+      "140"
+    ],
+    "rtol": 0.0
+  },
+  "compare_field_runs": {
+    "atol": 1e-10,
+    "expected": {
+      "comparison.0.scratch_delta": 0.03
+    },
+    "ids": [
+      "157"
+    ],
+    "rtol": 0
+  },
+  "compare_physical_records": {
+    "atol": 1e-12,
+    "expected": {
+      "maximum_absolute": 0.05,
+      "status": "outside_tolerance",
+      "worst_index": [
+        0,
+        2
+      ]
+    },
+    "ids": [
+      "005",
+      "019"
+    ],
+    "rtol": 0
+  },
+  "compare_searches": {
+    "atol": 1e-12,
+    "expected": {
+      "0.excluded": 1,
+      "1.hits": [
+        2
+      ],
+      "1.unique_channels": 1
+    },
+    "ids": [
+      "055"
+    ],
+    "rtol": 1e-11
+  },
+  "compare_selections": {
+    "atol": 1e-12,
+    "expected": {
+      "balanced.3.missed": 0,
+      "balanced.5.selected_unknown": 1,
+      "clustered.3.missed": 1,
+      "clustered.5.unknown": 1
+    },
+    "ids": [
+      "032",
+      "058"
+    ],
+    "rtol": 0.0
+  },
+  "compare_settings": {
+    "atol": 1e-12,
+    "expected": {
+      "different": [
+        "code",
+        "energy_reference",
+        "functional",
+        "pseudopotentials"
+      ],
+      "mixed_reference": true
+    },
+    "ids": [
+      "007"
+    ],
+    "rtol": 0.0
+  },
+  "compare_switching": {
+    "atol": 1e-12,
+    "expected": {
+      "schedules.0.mean_speed_per_fs": 1.0,
+      "schedules.1.dissipation_ev": 0.0005,
+      "schedules.1.estimate.crooks_ev": 0.2,
+      "selected": "schedule2"
+    },
+    "ids": [
+      "120"
+    ],
+    "rtol": 1e-11
+  },
+  "composition_equilibrium": {
+    "atol": 1e-10,
+    "expected": {
+      "atom_fractions.LiSi": 0.4,
+      "mu_range_ev": [
+        -2,
+        -2
+      ]
+    },
+    "ids": [
+      "084"
+    ],
+    "rtol": 0
+  },
+  "compute_arrhenius_analysis": {
+    "atol": 1e-12,
+    "expected": {
+      "phase_fits.alpha.activation_energy_ev": 0.3,
+      "phase_fits.beta.activation_energy_ev": 0.15
+    },
+    "ids": [
+      "079"
+    ],
+    "rtol": 1e-11
+  },
+  "conditional_shape": {
+    "atol": 1e-10,
+    "expected": {
+      "families.1.area_fraction": 0.5
+    },
+    "ids": [
+      "087"
+    ],
+    "rtol": 0
+  },
+  "conductivity_decomposition": {
+    "atol": 1e-12,
+    "expected": {
+      "bands.0.1": [
+        [
+          2.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          2.0
+        ]
+      ],
+      "channel_off_delta.normal.delta.0": [
+        [
+          6.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          6.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          6.0
+        ]
+      ]
+    },
+    "ids": [
+      "029"
+    ],
+    "rtol": 1e-10
+  },
+  "configuration_spectrum": {
+    "atol": 1e-12,
+    "expected": {
+      "configuration_centroid_std_thz": [
+        1.4142135623730951,
+        1.4142135623730951
+      ],
+      "sample_variance.1": [
+        17.904931097838226,
+        17.904931097838226
+      ],
+      "weight_trace": [
+        [
+          1.5,
+          1.5
+        ],
+        [
+          1.5,
+          1.5
+        ]
+      ]
+    },
+    "ids": [
+      "052"
+    ],
+    "rtol": 1e-10
+  },
+  "contact_angle": {
+    "atol": 1e-08,
+    "expected": {
+      "angle_deg": 90,
+      "footprint_a": 5
+    },
+    "ids": [
+      "103"
+    ],
+    "rtol": 0
+  },
+  "cooperative_hops": {
+    "atol": 1e-10,
+    "expected": {
+      "moments.0.origins": 2,
+      "moments.1.collective_a2": 2,
+      "moments.1.self_a2": 2,
+      "simultaneous.0.closed": true
+    },
+    "ids": [
+      "P5-07"
+    ],
+    "rtol": 2e-08
+  },
+  "crack_front": {
+    "atol": 1e-10,
+    "expected": {
+      "connected": [
+        1,
+        2,
+        4
+      ],
+      "interval_velocity_m_s": [
+        100.0,
+        100.0
+      ],
+      "isolated": [
+        1,
+        1,
+        0
+      ],
+      "tip_a": [
+        0,
+        1,
+        3
+      ]
+    },
+    "ids": [
+      "P3-09"
+    ],
+    "rtol": 2e-08
+  },
+  "crack_onset": {
+    "atol": 1e-12,
+    "expected": {
+      "apparent_k_mpa_sqrt_m": 0.8,
+      "consistent": true
+    },
+    "ids": [
+      "142"
+    ],
+    "rtol": 0
+  },
+  "cross_verify": {
+    "atol": 1e-10,
+    "expected": {
+      "passed": true,
+      "reference": [
+        0.01,
+        0.01,
+        0.01
+      ]
+    },
+    "ids": [
+      "P6-10"
+    ],
+    "rtol": 2e-08
+  },
+  "curvature_response": {
+    "atol": 1e-20,
+    "expected": {
+      "coefficient.1": [
+        1e-09,
+        1e-09,
+        1e-09
+      ]
+    },
+    "ids": [
+      "141"
+    ],
+    "rtol": 1e-10
+  },
+  "debye_cluster": {
+    "atol": 1e-12,
+    "expected": {
+      "intensity_fm2": [
+        3.5,
+        2.5
+      ]
+    },
+    "ids": [
+      "048",
+      "135"
+    ],
+    "rtol": 1e-10
+  },
+  "decorate_sqs": {
+    "atol": 1e-10,
+    "expected": {
+      "parent_to_atom": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "statistics.correlations": [
+        -0.3333333333333333
+      ],
+      "statistics.error": 0.1111111111111111,
+      "structure.elements.4": "O",
+      "structure.selective_mask": [
+        [
+          true,
+          true,
+          true
+        ],
+        [
+          true,
+          true,
+          true
+        ],
+        [
+          true,
+          true,
+          true
+        ],
+        [
+          true,
+          true,
+          true
+        ],
+        [
+          false,
+          false,
+          false
+        ]
+      ]
+    },
+    "ids": [
+      "083"
+    ],
+    "rtol": 0.0
+  },
+  "defect_chemistry": {
+    "atol": 1e-12,
+    "expected": {
+      "0.fermi_ev": 0.5,
+      "1.scaled_residual": 0.0
+    },
+    "ids": [
+      "059"
+    ],
+    "rtol": 1e-11
+  },
+  "defect_cycles": {
+    "atol": 1e-10,
+    "expected": {
+      "rows.1.appeared": 2,
+      "rows.1.persistent": 1
+    },
+    "ids": [
+      "153"
+    ],
+    "rtol": 0
+  },
+  "defect_evolution": {
+    "atol": 1e-10,
+    "expected": {
+      "line_length_a": [
+        0,
+        1,
+        0
+      ],
+      "speed_m_s": [
+        40000,
+        10000
+      ],
+      "vacancies": [
+        0,
+        1,
+        0
+      ]
+    },
+    "ids": [
+      "P5-09"
+    ],
+    "rtol": 2e-08
+  },
+  "degradation_series": {
+    "atol": 1e-10,
+    "expected": {
+      "expansion.volume_coefficient": [
+        0.08
+      ],
+      "states.0.interface.area_a2": 1.0,
+      "states.0.interface.strain_cost_j_m2": 0.0,
+      "states.0.mechanics.eigenvalues_gpa": [
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0
+      ],
+      "states.0.reaction_ev": -0.0,
+      "states.0.relative_volume": 0.0,
+      "states.1.interface.area_a2": 1.0106162629757787,
+      "states.1.interface.strain_cost_j_m2": 0.0041908034461825925,
+      "states.1.mechanics.eigenvalues_gpa": [
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0
+      ],
+      "states.1.reaction_ev": -0.125,
+      "states.1.relative_volume": 0.02,
+      "states.2.interface.area_a2": 1.0201,
+      "states.2.interface.strain_cost_j_m2": 0.015684736790510762,
+      "states.2.mechanics.eigenvalues_gpa": [
+        80.0,
+        80.0,
+        80.0,
+        80.0,
+        80.0,
+        80.0
+      ],
+      "states.2.reaction_ev": -0.25,
+      "states.2.relative_volume": 0.04,
+      "states.3.interface.area_a2": 1.0281960000000006,
+      "states.3.interface.strain_cost_j_m2": 0.032678594353605775,
+      "states.3.mechanics.eigenvalues_gpa": [
+        70.0,
+        70.0,
+        70.0,
+        70.0,
+        70.0,
+        70.0
+      ],
+      "states.3.reaction_ev": -0.375,
+      "states.3.relative_volume": 0.06,
+      "states.4.interface.area_a2": 1.0345795918367346,
+      "states.4.interface.strain_cost_j_m2": 0.05302360813028667,
+      "states.4.mechanics.eigenvalues_gpa": [
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0
+      ],
+      "states.4.reaction_ev": -0.5,
+      "states.4.relative_volume": 0.08
+    },
+    "ids": [
+      "122"
+    ],
+    "rtol": 0.0
+  },
+  "deletion_influence": {
+    "atol": 1e-12,
+    "expected": {
+      "impacts.0.removed": "C",
+      "impacts.0.rmse": 0.0
+    },
+    "ids": [
+      "101"
+    ],
+    "rtol": 0.0
+  },
+  "deposit_lj": {
+    "atol": 1e-10,
+    "expected": {
+      "counts": [
+        2,
+        2,
+        2,
+        1
+      ],
+      "incident_m2_s": 1.6666666666666665e+32,
+      "lateral_msd_a2": [
+        0.0,
+        4e-06,
+        1.6e-05,
+        3.6e-05
+      ]
+    },
+    "ids": [
+      "P5-05"
+    ],
+    "rtol": 2e-08
+  },
+  "diagnose_run": {
+    "atol": 1e-10,
+    "expected": {
+      "issues.0.kind": "undersampled",
+      "issues.1.kind": "persistent_imaginary",
+      "issues.2.kind": "unresolved_imaginary"
+    },
+    "ids": [
+      "P6-04"
+    ],
+    "rtol": 2e-08
+  },
+  "dielectric_partition": {
+    "atol": 1e-12,
+    "expected": {
+      "background": [
+        [
+          3.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          3.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          3.0
+        ]
+      ],
+      "reconstructed_ionic": [
+        [
+          2.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          2.0
+        ]
+      ]
+    },
+    "ids": [
+      "043"
+    ],
+    "rtol": 1e-10
+  },
+  "dielectric_spectrum": {
+    "atol": 1e-12,
+    "expected": {
+      "total.imag.1": [
+        [
+          8.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          8.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          8.0
+        ]
+      ],
+      "total.real.0": [
+        [
+          5.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          5.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          5.0
+        ]
+      ]
+    },
+    "ids": [
+      "091"
+    ],
+    "rtol": 1e-10
+  },
+  "directional_transport": {
+    "atol": 1e-12,
+    "expected": {
+      "collective_anisotropy": 2.0,
+      "haven": [
+        1.0,
+        2.0,
+        0.5
+      ],
+      "tracer_anisotropy": 4.0
+    },
+    "ids": [
+      "111"
+    ],
+    "rtol": 1e-11
+  },
+  "displacement_bounds": {
+    "atol": 1e-12,
+    "expected": {
+      "interval_ev": [
+        20.0,
+        25.0
+      ]
+    },
+    "ids": [
+      "154"
+    ],
+    "rtol": 1e-11
+  },
+  "distill_lj_pair": {
+    "atol": 1e-10,
+    "expected": {
+      "fit.params.lj_cutoff": 3.0,
+      "fit.params.lj_epsilon": 0.1874840156173129,
+      "fit.params.lj_sigma": 1.0769987742408385,
+      "student_reference.energy": 0.02676239768871255,
+      "student_reference.forces": 0.028569296684562553,
+      "student_reference.stress": 2.8196699341409634e-05,
+      "student_teacher.energy": 0.0,
+      "student_teacher.forces": 0.0,
+      "student_teacher.stress": 0.0,
+      "teacher_reference.energy": 0.02676239768871255,
+      "teacher_reference.forces": 0.028569296684562553,
+      "teacher_reference.stress": 2.8196699341409634e-05
+    },
+    "ids": [
+      "150"
+    ],
+    "rtol": 0.0
+  },
+  "edit_sites": {
+    "atol": 1e-12,
+    "expected": {
+      "elements": [
+        "Na",
+        "F"
+      ],
+      "invalidated": [
+        "info.total_charge",
+        "site.charge",
+        "site.mass"
+      ]
+    },
+    "ids": [
+      "008"
+    ],
+    "rtol": 0.0
+  },
+  "electrostriction": {
+    "atol": 1e-12,
+    "expected": {
+      "q_m4_c2": [
+        [
+          0.04,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.04,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.04,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.04,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.04,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.04
+        ]
+      ]
+    },
+    "ids": [
+      "068"
+    ],
+    "rtol": 1e-10
+  },
+  "epitaxial_lj": {
+    "atol": 1e-07,
+    "expected": {
+      "constraint_reaction_ev_a.0.0": -0.11058466711115392,
+      "converged": true,
+      "energy_ev": -0.19299555047473527,
+      "film_stress_ev_a3.1.1": 0.000591118429051819,
+      "structure.lattice_a.2.2": 4.489848193237492
+    },
+    "ids": [
+      "063"
+    ],
+    "rtol": 0.0
+  },
+  "event_transport": {
+    "atol": 1e-10,
+    "expected": {
+      "conductivity_w_m_k": [
+        [
+          1.1306252341308316,
+          -0.478924636059076,
+          -0.13555125730504092
+        ],
+        [
+          -0.4789246360590759,
+          0.9860411582738419,
+          0.29685894129622303
+        ],
+        [
+          -0.1355512573050409,
+          0.2968589412962229,
+          0.33719434540794585
+        ]
+      ],
+      "nullity": 0
+    },
+    "ids": [
+      "P3-05"
+    ],
+    "rtol": 2e-08
+  },
+  "event_windows": {
+    "atol": 1e-10,
+    "expected": {
+      "mode_overlap_squared": [
+        0,
+        1,
+        0
+      ],
+      "windows.gamma_curvature": [
+        0.1,
+        0.2
+      ]
+    },
+    "ids": [
+      "041"
+    ],
+    "rtol": 0
+  },
+  "extend_nep4": {
+    "atol": 0.0,
+    "expected": {
+      "records": [
+        "nep4 2 Si Ge",
+        "cutoff 5 4 200 100",
+        "n_max 0 0",
+        "basis_size 0 0",
+        "l_max 1 0 0",
+        "ANN 1 0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "6",
+        "6",
+        "6",
+        "7",
+        "7",
+        "7",
+        "7",
+        "8",
+        "9"
+      ],
+      "species": [
+        "Si",
+        "Ge"
+      ],
+      "trainable": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        true,
+        true,
+        true
+      ]
+    },
+    "ids": [
+      "151"
+    ],
+    "rtol": 0.0
+  },
+  "fatigue_series": {
+    "atol": 1e-10,
+    "expected": {
+      "0.excess_fraction": [
+        0.125,
+        0.25
+      ],
+      "0.standard_error": [
+        0.0,
+        0.125
+      ],
+      "1.excess_fraction": [
+        0.0625,
+        0.125
+      ],
+      "1.standard_error": [
+        0.0,
+        0.0625
+      ]
+    },
+    "ids": [
+      "153"
+    ],
+    "rtol": 0.0
+  },
+  "fit_cell_quartic": {
+    "atol": 1e-12,
+    "expected": {
+      "archive.dof.1": [
+        0,
+        0,
+        0,
+        3
+      ],
+      "archive.values.0": 12.0,
+      "archive.values.1": -12.0,
+      "coefficients_ev_a4": [
+        12.0
+      ],
+      "held_max_ev_a": 0.0,
+      "terms": 16
+    },
+    "ids": [
+      "136"
+    ],
+    "rtol": 1e-10
+  },
+  "fit_cubic_landau": {
+    "atol": 1e-12,
+    "expected": {
+      "coefficients": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "slope": [
+        0.005,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "ids": [
+      "067"
+    ],
+    "rtol": 1e-10
+  },
+  "fit_lj_beads": {
+    "atol": 1e-10,
+    "expected": {
+      "fit.params.lj_cutoff": 3.0,
+      "fit.params.lj_epsilon": 0.12,
+      "fit.params.lj_sigma": 1.1,
+      "states.cool.delta_pressure_ev_a3": 0.0,
+      "states.cool.delta_temperature_k": 0.0,
+      "states.cool.force_rmse_ev_a": 0.0,
+      "states.cool.pair_distance_w1_a": 0.0,
+      "states.warm.delta_pressure_ev_a3": 0.00012,
+      "states.warm.delta_temperature_k": 0.24,
+      "states.warm.force_rmse_ev_a": 0.0,
+      "states.warm.pair_distance_w1_a": 0.12
+    },
+    "ids": [
+      "156"
+    ],
+    "rtol": 0.0
+  },
+  "fit_lj_levels": {
+    "atol": 1e-10,
+    "expected": {
+      "high_only_params.lj_cutoff": 3.0,
+      "high_only_params.lj_epsilon": 0.1874840156173129,
+      "high_only_params.lj_sigma": 1.0769987742408385,
+      "high_only_rmse.energy": 0.0,
+      "high_only_rmse.forces": 0.0,
+      "high_only_rmse.stress": 0.0,
+      "high_rmse.energy": 0.0,
+      "high_rmse.forces": 0.0,
+      "high_rmse.stress": 0.0,
+      "low_params.lj_cutoff": 3.0,
+      "low_params.lj_epsilon": 0.08,
+      "low_params.lj_sigma": 1.0,
+      "low_rmse.energy": 0.0,
+      "low_rmse.forces": 0.0,
+      "low_rmse.stress": 0.0,
+      "residual_params.lj_cutoff": 3.0,
+      "residual_params.lj_epsilon": 0.12,
+      "residual_params.lj_sigma": 1.1
+    },
+    "ids": [
+      "117"
+    ],
+    "rtol": 0.0
+  },
+  "fit_lj_parameters": {
+    "atol": 1e-11,
+    "expected": {
+      "fit.params.lj_cutoff": 3.0,
+      "fit.params.lj_epsilon": 0.12,
+      "fit.params.lj_sigma": 1.1,
+      "holdout_rmse.energy": 0.0,
+      "holdout_rmse.forces": 0.0,
+      "holdout_rmse.stress": 0.0
+    },
+    "ids": [
+      "077"
+    ],
+    "rtol": 0.0
+  },
+  "fit_lj_residual": {
+    "atol": 1e-12,
+    "expected": {
+      "fit.params.lj_cutoff": 3.0,
+      "fit.params.lj_epsilon": 0.12,
+      "fit.params.lj_sigma": 1.1,
+      "reference_ev.Ar": -0.125,
+      "restored_rmse.energy": 0.0,
+      "restored_rmse.forces": 0.0,
+      "restored_rmse.stress": 0.0
+    },
+    "ids": [
+      "076"
+    ],
+    "rtol": 0.0
+  },
+  "fit_size_dependence": {
+    "atol": 1e-16,
+    "expected": {
+      "intercept_cm2_s": 2e-05,
+      "slope_cm2_angstrom_s": -8e-05
+    },
+    "ids": [
+      "013"
+    ],
+    "rtol": 1e-11
+  },
+  "flexoelectric_tensor": {
+    "atol": 1e-16,
+    "expected": {
+      "mu_c_m.1.2.2": 1e-09,
+      "residual_c_m2.18": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ids": [
+      "141"
+    ],
+    "rtol": 1e-10
+  },
+  "friction_size_series": {
+    "atol": 1e-12,
+    "expected": {
+      "force_exponent": 0.5,
+      "status": "sublinear_candidate"
+    },
+    "ids": [
+      "113"
+    ],
+    "rtol": 1e-11
+  },
+  "gap_candidates": {
+    "atol": 1e-12,
+    "expected": {
+      "indices": [
+        [
+          1
+        ]
+      ],
+      "minimum_thz": 0.0
+    },
+    "ids": [
+      "134"
+    ],
+    "rtol": 1e-10
+  },
+  "glass_intersection": {
+    "atol": 1e-12,
+    "expected": {
+      "crossover_k": 400.0
+    },
+    "ids": [
+      "095"
+    ],
+    "rtol": 1e-11
+  },
+  "glide_mobility": {
+    "atol": 1e-10,
+    "expected": {
+      "drag_pa_s": 2e-05,
+      "speeds_m_s": [
+        -100.0,
+        200.0
+      ]
+    },
+    "ids": [
+      "P3-08"
+    ],
+    "rtol": 2e-08
+  },
+  "grain_motion": {
+    "atol": 1e-10,
+    "expected": {
+      "migration_a.1": [
+        1,
+        1
+      ],
+      "slide_a.1": [
+        1,
+        0
+      ]
+    },
+    "ids": [
+      "119"
+    ],
+    "rtol": 0
+  },
+  "heat_balance": {
+    "atol": 1e-12,
+    "expected": {
+      "heat_flux_w_m2": 100136039625000.0,
+      "slopes_ev_fs": [
+        0.25,
+        -0.25
+      ]
+    },
+    "ids": [
+      "080"
+    ],
+    "rtol": 1e-11
+  },
+  "heat_size_scan": {
+    "atol": 1e-10,
+    "expected": {
+      "inverse_length_model.0.bulk_w_m_k": 10,
+      "rectification": [
+        0,
+        0,
+        0
+      ]
+    },
+    "ids": [
+      "P5-01"
+    ],
+    "rtol": 2e-08
+  },
+  "holdout_errors": {
+    "atol": 1e-10,
+    "expected": {
+      "0.rmse_change": -1,
+      "1.rmse_change": 2
+    },
+    "ids": [
+      "009"
+    ],
+    "rtol": 0
+  },
+  "hopping_channels": {
+    "atol": 1e-18,
+    "expected": {
+      "collective_m2_s.0.0": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "tracer_m2_s.0.0.0.0": 9.469696969696971e-07
+    },
+    "ids": [
+      "051"
+    ],
+    "rtol": 1e-11
+  },
+  "hugoniostat_lj": {
+    "atol": 1e-10,
+    "expected": {
+      "compressed_on_locus": [
+        true,
+        true,
+        true
+      ],
+      "residual_ev": [
+        0,
+        0,
+        0
+      ],
+      "states.2.2": 0.011111111111111112
+    },
+    "ids": [
+      "P5-04"
+    ],
+    "rtol": 2e-08
+  },
+  "hugoniot": {
+    "atol": 1e-12,
+    "expected": {
+      "front_m_s": 1000.0,
+      "residual_ev": [
+        0.0
+      ]
+    },
+    "ids": [
+      "155"
+    ],
+    "rtol": 1e-11
+  },
+  "hysteresis": {
+    "atol": 1e-10,
+    "expected": {
+      "midpoint_k": 200,
+      "resolved": true,
+      "width_k": 100
+    },
+    "ids": [
+      "P5-08"
+    ],
+    "rtol": 2e-08
+  },
+  "hysteresis_work": {
+    "atol": 1e-12,
+    "expected": {
+      "cycles.0.storage.loss": 3750000000.0,
+      "cycles.0.storage.recovered_work": 1875000000.0
+    },
+    "ids": [
+      "027"
+    ],
+    "rtol": 1e-10
+  },
+  "indentation": {
+    "atol": 1e-10,
+    "expected": {
+      "projected_area_a2": [
+        28.274333882308138
+      ]
+    },
+    "ids": [
+      "142"
+    ],
+    "rtol": 0
+  },
+  "insertion_campaign": {
+    "atol": 1e-10,
+    "expected": {
+      "candidates.2.multiplicity": 4,
+      "candidates.3.multiplicity": 2,
+      "equilibrium.average_voltage_v": 0.5,
+      "insertion.average_voltage_v": 0.24993423658491706,
+      "transport.1.points.0.sigma_ne_s_m": 0.04067106702569992,
+      "transport.2.points.0.sigma_ne_s_m": 0.06972182918691415,
+      "transport.3.points.0.sigma_ne_s_m": 0.08715228648364269,
+      "transport.4.points.0.sigma_ne_s_m": 0.09296243891588553
+    },
+    "ids": [
+      "089"
+    ],
+    "rtol": 0.0
+  },
+  "insertion_orbits": {
+    "atol": 1e-10,
+    "expected": {
+      "0.multiplicity": 4,
+      "1.multiplicity": 2
+    },
+    "ids": [
+      "089"
+    ],
+    "rtol": 0
+  },
+  "inspect_labels": {
+    "atol": 1e-12,
+    "expected": {
+      "available.0.energy": true,
+      "available.2.energy": false,
+      "available.2.stress": false,
+      "properties.energy_difference.domains.out_of_domain.count": 1,
+      "properties.energy_difference.domains.out_of_domain.observations.0.error": 0.5,
+      "properties.energy_difference.domains.out_of_domain.risk_among_low_spread.rate": 1.0,
+      "properties.forces.domains.out_of_domain.count": 2,
+      "properties.forces.domains.out_of_domain.observations.0.error": 0.5773502691896257,
+      "properties.forces.domains.out_of_domain.risk_among_low_spread.rate": 1.0,
+      "properties.stress.domains.out_of_domain.count": 2,
+      "properties.stress.domains.out_of_domain.observations.0.error": 0.5773502691896257,
+      "properties.stress.domains.out_of_domain.risk_among_low_spread.rate": 1.0
+    },
+    "ids": [
+      "010",
+      "035"
+    ],
+    "rtol": 0.0
+  },
+  "interface_windows": {
+    "atol": 1e-10,
+    "expected": {
+      "consistent": true,
+      "fits.0.gradients_k_a": [
+        1,
+        2
+      ],
+      "fits.0.heat_flux_w_m2": 1602176633999.9998,
+      "fits.0.resistance_m2_k_w": 6.2415090744607635e-12,
+      "fits.1.conductance_w_m2_k": 160217663399.99997
+    },
+    "ids": [
+      "P5-01",
+      "P5-02"
+    ],
+    "rtol": 2e-08
+  },
+  "internal_partition": {
+    "atol": 1e-13,
+    "expected": {
+      "mode_groups.2.tensor": [
+        [
+          0.0
+        ],
+        [
+          0.0
+        ],
+        [
+          2.0
+        ]
+      ],
+      "reconstructed": [
+        [
+          0.0
+        ],
+        [
+          0.0
+        ],
+        [
+          4.0
+        ]
+      ]
+    },
+    "ids": [
+      "045"
+    ],
+    "rtol": 1e-10
+  },
+  "internal_relaxation": {
+    "atol": 1e-10,
+    "expected": {
+      "residual": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "ids": [
+      "046"
+    ],
+    "rtol": 0
+  },
+  "ionic_terms": {
+    "atol": 1e-09,
+    "expected": {
+      "components.short_range.energy_ev": -0.38297070687724033,
+      "total.energy_ev": -9.370224497365164,
+      "total.forces_ev_a": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "total.stress_ev_a3.0.0": 0.08861193022802896
+    },
+    "ids": [
+      "062",
+      "107"
+    ],
+    "rtol": 0.0
+  },
+  "irradiation_lj": {
+    "atol": 1e-10,
+    "expected": {
+      "calibrated": false,
+      "directions.0.runs.1.residual_pairs": 0,
+      "directions.1.direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    "ids": [
+      "P5-03"
+    ],
+    "rtol": 2e-08
+  },
+  "isotope_fractionation": {
+    "atol": 1e-12,
+    "expected": {
+      "delta_a_ev": [
+        -0.01732867951399863,
+        -0.024260151319598088
+      ]
+    },
+    "ids": [
+      "131"
+    ],
+    "rtol": 1e-11
+  },
+  "joint_pressure": {
+    "atol": 1e-08,
+    "expected": {
+      "fit.B0": 80,
+      "fit.V0": 16,
+      "targets.0.volume_a3": 16
+    },
+    "ids": [
+      "040"
+    ],
+    "rtol": 0
+  },
+  "kinetic_friction": {
+    "atol": 1e-12,
+    "expected": {
+      "coefficient": 0.1,
+      "dissipation_w": 0.6
+    },
+    "ids": [
+      "113"
+    ],
+    "rtol": 1e-11
+  },
+  "kmc_channels": {
+    "atol": 1e-34,
+    "expected": {
+      "distinct_m2_s": [
+        [
+          [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        ]
+      ],
+      "event_channels": [
+        1,
+        1,
+        2,
+        2
+      ],
+      "tracer_m2_s.0.0.0.0": 3.0959752321981425e-21
+    },
+    "ids": [
+      "057"
+    ],
+    "rtol": 1e-11
+  },
+  "layer_modes": {
+    "atol": 1e-12,
+    "expected": {
+      "weights.0.0": 1.0,
+      "weights.1.1": 1.0
+    },
+    "ids": [
+      "028"
+    ],
+    "rtol": 1e-10
+  },
+  "layer_registry": {
+    "atol": 1e-10,
+    "expected": {
+      "binding_ev_a2": -0.01,
+      "displacement_a.1": [
+        0.2,
+        0.0,
+        0.0
+      ],
+      "registry.0.0": 0.06
+    },
+    "ids": [
+      "086"
+    ],
+    "rtol": 0.0
+  },
+  "layered_sh": {
+    "atol": 1e-10,
+    "expected": {
+      "decay_per_m": [
+        5441398.092702653,
+        0,
+        0
+      ],
+      "substrate_speed_m_s": 4000.0
+    },
+    "ids": [
+      "P4-04"
+    ],
+    "rtol": 2e-08
+  },
+  "loaded_paths": {
+    "atol": 1e-12,
+    "expected": {
+      "0.forward_gpa": 0.2,
+      "1.forward_gpa": 0.3,
+      "1.spacing_a": [
+        2.75,
+        2.85,
+        2.95
+      ]
+    },
+    "ids": [
+      "049",
+      "096"
+    ],
+    "rtol": 0.0
+  },
+  "loading_response": {
+    "atol": 1e-10,
+    "expected": {
+      "cycles": 1,
+      "holds.0.duration_fs": 1.0,
+      "loading_work_gpa": 0.015,
+      "proof.strain": 0.012,
+      "proof.stress_gpa": 1.0,
+      "unloading_work_gpa": -0.009
+    },
+    "ids": [
+      "081"
+    ],
+    "rtol": 0.0
+  },
+  "locate_nodes": {
+    "atol": 1e-10,
+    "expected": {
+      "candidates.0.q_frac": [
+        0.25,
+        0,
+        0
+      ],
+      "candidates.1.q_frac": [
+        0.75,
+        0,
+        0
+      ]
+    },
+    "ids": [
+      "P3-03"
+    ],
+    "rtol": 2e-08
+  },
+  "map_sites": {
+    "atol": 1e-12,
+    "expected": {
+      "fields.force": [
+        [
+          -2,
+          1,
+          3
+        ]
+      ],
+      "fields.free": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ]
+      ],
+      "mapping.lattice_images": [
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "mapping.parent_indices": [
+        1
+      ]
+    },
+    "ids": [
+      "014"
+    ],
+    "rtol": 0.0
+  },
+  "master_curve": {
+    "atol": 1e-10,
+    "expected": {
+      "curves.1.reduced_hz": [
+        1,
+        2,
+        4
+      ],
+      "curves.1.rmse_gpa": [
+        0,
+        0
+      ],
+      "curves.1.shift_factor": 2
+    },
+    "ids": [
+      "128"
+    ],
+    "rtol": 0
+  },
+  "mechanical_caloric": {
+    "atol": 1e-12,
+    "expected": {
+      "delta_s": [
+        -0.2,
+        -0.2,
+        -0.2
+      ],
+      "delta_t": 0.15003750625078136
+    },
+    "ids": [
+      "127"
+    ],
+    "rtol": 1e-10
+  },
+  "modal_expansion": {
+    "atol": 1e-15,
+    "expected": {
+      "alpha_v_per_k": [
+        0.0,
+        -1.745778592606588e-05
+      ],
+      "negative_per_k": [
+        0.0,
+        -1.745778592606588e-05
+      ]
+    },
+    "ids": [
+      "047"
+    ],
+    "rtol": 1e-10
+  },
+  "mode_continuity": {
+    "atol": 1e-12,
+    "expected": {
+      "lowest": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "projector_overlap": [
+        0.5,
+        0.5
+      ],
+      "ranks": [
+        1,
+        2,
+        1
+      ]
+    },
+    "ids": [
+      "041"
+    ],
+    "rtol": 0.0
+  },
+  "nonlinear_dielectric": {
+    "atol": 1e-10,
+    "expected": {
+      "chi2_m_v.1.0.2": 1e-09,
+      "permittivity_relative": [
+        [
+          4.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          4.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          4.0
+        ]
+      ]
+    },
+    "ids": [
+      "P4-03"
+    ],
+    "rtol": 2e-08
+  },
+  "observed_rate_coverage": {
+    "atol": 1e-12,
+    "expected": {
+      "searches.0.fraction": 0.8,
+      "searches.1.fraction": 1.0
+    },
+    "ids": [
+      "025"
+    ],
+    "rtol": 1e-11
+  },
+  "octahedral_order": {
+    "atol": 1e-12,
+    "expected": {
+      "glazer": "a0a0a0",
+      "max_axis_residual": 0.0
+    },
+    "ids": [
+      "109"
+    ],
+    "rtol": 1e-10
+  },
+  "optical_derivative": {
+    "atol": 1e-12,
+    "expected": {
+      "d_epsilon.real.2": [
+        [
+          2.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          2.0
+        ]
+      ],
+      "d_inverse.real.0": [
+        [
+          -0.22246941045606228,
+          -0.0,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.22246941045606228,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.0,
+          -0.22246941045606228
+        ]
+      ]
+    },
+    "ids": [
+      "148"
+    ],
+    "rtol": 1e-10
+  },
+  "optical_series": {
+    "atol": 1e-12,
+    "expected": {
+      "samples.0.groups_by_temperature.0.0.raman": [
+        0.09308847468812306,
+        0.0
+      ],
+      "samples.1.groups_by_temperature.1.0.ir": [
+        0.0,
+        1.0201
+      ]
+    },
+    "ids": [
+      "065"
+    ],
+    "rtol": 1e-10
+  },
+  "ordered_crystal": {
+    "atol": 1e-12,
+    "expected": {
+      "translation_count": 2
+    },
+    "ids": [
+      "093"
+    ],
+    "rtol": 1e-11
+  },
+  "orientation_texture": {
+    "atol": 1e-10,
+    "expected": {
+      "inverse_poles": [
+        [
+          0,
+          0,
+          1
+        ]
+      ],
+      "multiplicity": 24,
+      "odf_mrd": [
+        1
+      ]
+    },
+    "ids": [
+      "102"
+    ],
+    "rtol": 0
+  },
+  "paired_field_response": {
+    "atol": 1e-12,
+    "expected": {
+      "field_scans.0.converse_pm_v": [
+        [
+          -1.106226221736506e-07,
+          1.211919453680821e-07,
+          2.2382096176443156e-08,
+          -0.0009487188205231766,
+          -2.3652585506185964,
+          4.0386910653636245e-07
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          -2.3705942396443334,
+          0.016781628132338043,
+          3.178174484921892e-11
+        ],
+        [
+          -0.9602874037950571,
+          -0.9602882717452133,
+          1.384483251154478,
+          -4.9229566525604445e-11,
+          -8.485071857239827e-12,
+          -1.5004599659602563e-06
+        ]
+      ],
+      "field_scans.0.direct_pc_n": [
+        [
+          -1.141391037027608e-16,
+          1.3885489537219235e-16,
+          8.971713199387587e-17,
+          5.542977306626281e-16,
+          -2.3666970573119843,
+          9.286827244230995e-16
+        ],
+        [
+          -1.187374749723656e-16,
+          -3.8384001384129274e-16,
+          8.143954399638439e-17,
+          -2.366697057311984,
+          -3.340528753969676e-16,
+          1.2595572830612326e-16
+        ],
+        [
+          -0.9605456541023963,
+          -0.9605456541023972,
+          1.3807242036897465,
+          2.410799945123148e-15,
+          -6.381829015750643e-17,
+          2.7347597994935566e-16
+        ]
+      ],
+      "field_scans.0.e_ion_force": [
+        [
+          -1.4779762974651975e-16,
+          1.544776850568578e-16,
+          -1.3877787807814457e-16,
+          1.2490009027033028e-16,
+          -0.6369742079341971,
+          1.1102230246251553e-16
+        ],
+        [
+          -3.3755745949769235e-17,
+          -4.1219833621921636e-16,
+          5.551115123125783e-16,
+          -0.6369742079341971,
+          -1.9428902930940217e-16,
+          -1.1102230246251537e-16
+        ],
+        [
+          -0.7884160716123985,
+          -0.7884160716123981,
+          1.6982989614225867,
+          6.37143454336851e-16,
+          1.8524851931105565e-16,
+          -7.388571861220425e-16
+        ]
+      ],
+      "field_scans.0.e_ion_polarization": [
+        [
+          -1.4779767793103917e-16,
+          1.5447765815396774e-16,
+          -5.551115123125783e-17,
+          4.1633363423443537e-17,
+          -0.6369730862905292,
+          6.938893903907216e-17
+        ],
+        [
+          -3.375661303871896e-17,
+          -4.121984007525487e-16,
+          4.440892098500626e-16,
+          -0.636973086290529,
+          -1.8041124150158772e-16,
+          2.8417217210199365e-31
+        ],
+        [
+          -0.7884201794756137,
+          -0.788420179475614,
+          1.6977664593759005,
+          6.37140989462992e-16,
+          4.628058191193004e-16,
+          -5.168106462794942e-16
+        ]
+      ],
+      "field_scans.0.stiffness_fixed_d_gpa": [
+        [
+          352.8872982652447,
+          126.0550672594783,
+          96.49280615501854,
+          -2.4138631485713232e-14,
+          1.612541179217608e-14,
+          -2.151586398031743e-15
+        ],
+        [
+          126.0550672594783,
+          352.8872982652445,
+          96.49280615501856,
+          1.3474070453725259e-14,
+          -1.0670549616866205e-14,
+          1.0590678567675646e-14
+        ],
+        [
+          96.49280615501854,
+          96.49280615501856,
+          340.39983940762164,
+          -5.961600367621832e-14,
+          4.305134007370428e-14,
+          -1.0871419434065075e-13
+        ],
+        [
+          -2.4138631485713232e-14,
+          1.3474070453725259e-14,
+          -5.961600367621832e-14,
+          106.3240775347075,
+          1.3604997930359157e-11,
+          1.7860968209184984e-14
+        ],
+        [
+          1.612541179217608e-14,
+          -1.0670549616866205e-14,
+          4.3051340073704286e-14,
+          1.3604997930359158e-11,
+          106.32407753369914,
+          2.381036765552715e-14
+        ],
+        [
+          -2.151586398031743e-15,
+          1.0590678567675646e-14,
+          -1.0871419434065075e-13,
+          1.7860968209184984e-14,
+          2.381036765552715e-14,
+          113.41611550288323
+        ]
+      ],
+      "field_scans.1.converse_pm_v": [
+        [
+          -4.269840037096628e-06,
+          3.052824659732778e-06,
+          -2.2496449147979547e-07,
+          -2.135276035177822e-06,
+          -2.36659758391227,
+          -1.7219985633039402e-06
+        ],
+        [
+          0.0,
+          0.0,
+          -1.3322676295501878e-10,
+          -2.3680506763371674,
+          0.0055094875832224,
+          8.183478826137715e-11
+        ],
+        [
+          -0.9612252582835712,
+          -0.9612252003854405,
+          1.3835309820686703,
+          -5.814725145165964e-10,
+          1.101698392296125e-09,
+          1.643344202049093e-07
+        ]
+      ],
+      "field_scans.1.direct_pc_n": [
+        [
+          -2.220923939350744e-16,
+          2.3455646622969906e-16,
+          1.4100454125411713e-16,
+          8.478114227195594e-17,
+          -2.366473480782459,
+          6.023405348286189e-16
+        ],
+        [
+          -5.4302381123901464e-17,
+          -3.5632236228843195e-16,
+          -1.8526450296243345e-16,
+          -2.366473480782458,
+          -5.074655721483583e-16,
+          -2.411327508267096e-16
+        ],
+        [
+          -0.958442068729174,
+          -0.9584420687291751,
+          1.372583827435095,
+          3.2401737453076763e-15,
+          1.2617116136196353e-15,
+          -2.903708508671923e-16
+        ]
+      ],
+      "field_scans.1.e_ion_force": [
+        [
+          -1.4778975691658483e-16,
+          1.5447118236514788e-16,
+          -2.7755575615628914e-17,
+          6.938893903907244e-17,
+          -0.6369677806752325,
+          8.326672684688662e-17
+        ],
+        [
+          -3.373611972839354e-17,
+          -4.1217784476243525e-16,
+          4.440892098500626e-16,
+          -0.6369677806752321,
+          -1.249000902703299e-16,
+          2.8416173988545406e-31
+        ],
+        [
+          -0.7882944995027287,
+          -0.7882944995027285,
+          1.6982770623801036,
+          6.372164022173831e-16,
+          7.41805325073229e-17,
+          -2.9482524010775354e-16
+        ]
+      ],
+      "field_scans.1.e_ion_polarization": [
+        [
+          -1.4778995321078405e-16,
+          1.5447106643783885e-16,
+          -8.326672684688674e-17,
+          9.714451465470136e-17,
+          -0.6369632948114909,
+          8.326672684688662e-17
+        ],
+        [
+          -3.373960029207709e-17,
+          -4.1217810561906705e-16,
+          3.3306690738754696e-16,
+          -0.6369632948114907,
+          -1.249000902703299e-16,
+          -5.5511151231257544e-17
+        ],
+        [
+          -0.7883109463615336,
+          -0.7883109463615334,
+          1.6961459418215505,
+          4.151619285527659e-16,
+          4.627647715231912e-16,
+          -7.389067030311225e-16
+        ]
+      ],
+      "symmetry.forbidden.12": "z,xy"
+    },
+    "ids": [
+      "021"
+    ],
+    "rtol": 1e-10
+  },
+  "path_resistance": {
+    "atol": 1e-10,
+    "expected": {
+      "residual_gpa": [
+        0,
+        0,
+        0
+      ],
+      "restoring_gpa": [
+        0,
+        -0.02,
+        -0.04
+      ]
+    },
+    "ids": [
+      "096"
+    ],
+    "rtol": 0
+  },
+  "periodic_components": {
+    "atol": 1e-12,
+    "expected": {
+      "0.winding_rank": 0,
+      "1.winding_rank": 1,
+      "2.winding_rank": 2,
+      "3.winding_rank": 3
+    },
+    "ids": [
+      "012"
+    ],
+    "rtol": 1e-11
+  },
+  "periodic_modulus": {
+    "atol": 1e-10,
+    "expected": {
+      "loss_gpa": 5,
+      "storage_gpa": 60
+    },
+    "ids": [
+      "128"
+    ],
+    "rtol": 0
+  },
+  "phase_candidates": {
+    "atol": 1e-12,
+    "expected": {
+      "energy_j_m3.0": -0.06275,
+      "strain.0": [
+        0.005,
+        0.005,
+        0.01,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ids": [
+      "068"
+    ],
+    "rtol": 1e-10
+  },
+  "phase_field_parameters": {
+    "atol": 1e-12,
+    "expected": {
+      "missing.L": "missing",
+      "mode": "static",
+      "parameters.C.values": [
+        [
+          120,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          120,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          120,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          120,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          120,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          120
+        ]
+      ],
+      "parameters.C.voigt_order": [
+        "xx",
+        "yy",
+        "zz",
+        "yz",
+        "xz",
+        "xy"
+      ]
+    },
+    "ids": [
+      "144"
+    ],
+    "rtol": 0
+  },
+  "piston_lj": {
+    "atol": 1e-10,
+    "expected": {
+      "energy_error_ev": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "positions_a.4.0": [
+        4,
+        4,
+        4.032
+      ]
+    },
+    "ids": [
+      "P5-04"
+    ],
+    "rtol": 2e-08
+  },
+  "planar_optics": {
+    "atol": 1e-12,
+    "expected": {
+      "reflectance_p": [
+        0.1111111111111111,
+        1
+      ],
+      "reflectance_s": [
+        0.1111111111111111,
+        1
+      ]
+    },
+    "ids": [
+      "149"
+    ],
+    "rtol": 1e-10
+  },
+  "plastic_order": {
+    "atol": 1e-24,
+    "expected": {
+      "0.d2min_a2": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "0.stable_labels": [
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "ids": [
+      "115"
+    ],
+    "rtol": 1e-11
+  },
+  "polar_order": {
+    "atol": 1e-22,
+    "expected": {
+      "modulated_c_m2.real.0": [
+        0,
+        1,
+        0
+      ],
+      "toroidal_c_m.2": -2.5e-11
+    },
+    "ids": [
+      "109"
+    ],
+    "rtol": 1e-10
+  },
+  "pore_grid": {
+    "atol": 1e-10,
+    "expected": {
+      "accessible_fraction": 0.9629629629629629,
+      "components.0.voxels": 26,
+      "components.0.winding": [
+        true,
+        true,
+        true
+      ],
+      "through_fraction": 0.9629629629629629,
+      "voxel_surface_a2": 6
+    },
+    "ids": [
+      "147"
+    ],
+    "rtol": 0.0
+  },
+  "precision_difference": {
+    "atol": 1e-12,
+    "expected": {
+      "energy_ev": 2.384185791015625e-07,
+      "forces_ev_a": 1.9073486328125e-06
+    },
+    "ids": [
+      "015"
+    ],
+    "rtol": 0.0
+  },
+  "precursor_routes": {
+    "atol": 1e-10,
+    "expected": {
+      "0.delta_ev_formula": -1
+    },
+    "ids": [
+      "118"
+    ],
+    "rtol": 0
+  },
+  "pressure_stability": {
+    "atol": 1e-10,
+    "expected": {
+      "incremental_gpa.0": [
+        92,
+        8,
+        8,
+        0,
+        0,
+        0
+      ],
+      "incremental_gpa.3.3": 92
+    },
+    "ids": [
+      "074"
+    ],
+    "rtol": 0
+  },
+  "property_gradients": {
+    "atol": 1e-12,
+    "expected": {
+      "terms.dynamical_matrix.gradient": [
+        [
+          -1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "terms.polarization.gradient": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "total": 2.0
+    },
+    "ids": [
+      "078"
+    ],
+    "rtol": 0
+  },
+  "pulling_work": {
+    "atol": 1e-12,
+    "expected": {
+      "cumulative_work_ev": [
+        0,
+        0.04,
+        0.12
+      ]
+    },
+    "ids": [
+      "104"
+    ],
+    "rtol": 1e-11
+  },
+  "pyroelectric": {
+    "atol": 1e-12,
+    "expected": {
+      "0.residual.1": [
+        0,
+        0,
+        0
+      ],
+      "0.total.0": [
+        0.00101,
+        1e-05,
+        1e-05
+      ]
+    },
+    "ids": [
+      "070"
+    ],
+    "rtol": 1e-10
+  },
+  "reaction_chains": {
+    "atol": 1e-10,
+    "expected": {
+      "comparable": 2,
+      "routes.0.gibbs_ev_formula": -2,
+      "routes.1.gibbs_ev_formula": -2
+    },
+    "ids": [
+      "118"
+    ],
+    "rtol": 0
+  },
+  "relax_core_lj": {
+    "atol": 1e-10,
+    "expected": {
+      "positions_a": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          1.122462048309373,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "ids": [
+      "P3-07"
+    ],
+    "rtol": 2e-08
+  },
+  "relax_registry": {
+    "atol": 1e-10,
+    "expected": {
+      "delta_ev": -0.03986684431751675,
+      "displacement_a": [
+        [
+          -0.2,
+          0.0
+        ],
+        [
+          -0.2,
+          0.0
+        ]
+      ]
+    },
+    "ids": [
+      "P4-05"
+    ],
+    "rtol": 2e-08
+  },
+  "relaxation_time_fit": {
+    "atol": 1e-05,
+    "expected": {
+      "windows.0.tc_k": 250.0,
+      "windows.1.tc_k": 250.0
+    },
+    "ids": [
+      "145"
+    ],
+    "rtol": 0.0
+  },
+  "replica_sampling": {
+    "atol": 1e-10,
+    "expected": {
+      "checkpoint.state.accepts": [
+        40
+      ],
+      "samples": 32,
+      "weight_ess": 32
+    },
+    "ids": [
+      "P5-11"
+    ],
+    "rtol": 2e-08
+  },
+  "research_report": {
+    "atol": 1e-10,
+    "expected": {
+      "observations": 1
+    },
+    "ids": [
+      "P6-06"
+    ],
+    "rtol": 2e-08
+  },
+  "reverse_monte_carlo": {
+    "atol": 1e-12,
+    "expected": {
+      "candidates.0.cost": 0.0,
+      "candidates.0.profiles.blind.chi2": 0.0,
+      "candidates.0.profiles.blind.prediction": [
+        36.0,
+        32.424354178181574,
+        26.177658850207074,
+        25.45908300338071,
+        31.2282962916044,
+        34.96706483146522,
+        31.348158295984668,
+        26.46698856583132,
+        27.378137983247377,
+        31.423390240047148,
+        32.36904232058197,
+        30.05407666430472
+      ],
+      "candidates.1.profiles.blind.held_out": true
+    },
+    "ids": [
+      "135"
+    ],
+    "rtol": 1e-10
+  },
+  "review_properties": {
+    "atol": 1e-12,
+    "expected": {
+      "skipped.formation_energy": "missing elemental references",
+      "skipped.spectra": "no verified scattering or polarizability data",
+      "structure.atom_count": 2
+    },
+    "ids": [
+      "036"
+    ],
+    "rtol": 0.0
+  },
+  "review_updates": {
+    "atol": 1e-12,
+    "expected": {
+      "deployed": "improved",
+      "history.2.labels_total": 3,
+      "history.2.rejected_properties": [
+        "force"
+      ]
+    },
+    "ids": [
+      "034"
+    ],
+    "rtol": 0.0
+  },
+  "rotated_response": {
+    "atol": 1e-10,
+    "expected": {
+      "fixed_d_gpa": [
+        [
+          105.0,
+          33.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          33.0,
+          175.34104430127792,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          110.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          50.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          60.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          40.0
+        ]
+      ]
+    },
+    "ids": [
+      "P4-02"
+    ],
+    "rtol": 2e-08
+  },
+  "run_campaign": {
+    "atol": 1e-10,
+    "expected": {
+      "attempts": 1,
+      "jobs.1.status": "deferred",
+      "jobs.2.status": "reused"
+    },
+    "ids": [
+      "P6-07",
+      "P6-08",
+      "P6-09"
+    ],
+    "rtol": 2e-08
+  },
+  "saddle_graph": {
+    "atol": 1e-12,
+    "expected": {
+      "0.forward_mj_m2": 4,
+      "1.reverse_mj_m2": 4,
+      "2.supported": false
+    },
+    "ids": [
+      "049"
+    ],
+    "rtol": 0.0
+  },
+  "scan_plan": {
+    "atol": 1e-10,
+    "expected": {
+      "parameters.qpoint_mesh": [
+        10,
+        1,
+        10
+      ],
+      "stop": true,
+      "trials.1": [
+        6,
+        1,
+        6
+      ]
+    },
+    "ids": [
+      "P6-01",
+      "P6-02",
+      "P6-03"
+    ],
+    "rtol": 2e-08
+  },
+  "screen_structures": {
+    "atol": 1e-12,
+    "expected": {
+      "0.selection_status": "selected",
+      "1.duplicate_of": "a",
+      "2.delta_ev_per_atom": 0.1,
+      "2.selection_status": "excluded"
+    },
+    "ids": [
+      "054"
+    ],
+    "rtol": 0.0
+  },
+  "second_order": {
+    "atol": 1e-12,
+    "expected": {
+      "0.first_c_m2.2.0": 1.0,
+      "0.second_c_m2.0.4.2": 1.0,
+      "1.second_c_m2.1.1.1": 2.0
+    },
+    "ids": [
+      "108"
+    ],
+    "rtol": 1e-10
+  },
+  "seed_intervals": {
+    "atol": 1e-12,
+    "expected": {
+      "intervals.soft_thz.mean": 2.0,
+      "intervals.soft_thz.standard_error": 0.5773502691896258
+    },
+    "ids": [
+      "030"
+    ],
+    "rtol": 1e-10
+  },
+  "separation_work": {
+    "atol": 1e-10,
+    "expected": {
+      "cleaved.binding_ev": [
+        0.7
+      ],
+      "joined.amount": 2,
+      "joined.binding_ev": [
+        0.5
+      ]
+    },
+    "ids": [
+      "125"
+    ],
+    "rtol": 0
+  },
+  "series_capacitance": {
+    "atol": 1e-12,
+    "expected": {
+      "bias_v.4": 0.0,
+      "stabilized_negative.4": true
+    },
+    "ids": [
+      "126"
+    ],
+    "rtol": 1e-10
+  },
+  "shared_matches": {
+    "atol": 1e-10,
+    "expected": {
+      "0.common": [
+        [
+          1.01,
+          0
+        ],
+        [
+          0,
+          1.01
+        ]
+      ]
+    },
+    "ids": [
+      "085"
+    ],
+    "rtol": 0
+  },
+  "shear_lj": {
+    "atol": 1e-10,
+    "expected": {
+      "energy_error_ev": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "positions_a.3.0": [
+        3.997,
+        4.0,
+        2.0
+      ],
+      "positions_a.3.2": [
+        4.003,
+        4.0,
+        18.0
+      ]
+    },
+    "ids": [
+      "P5-06"
+    ],
+    "rtol": 2e-08
+  },
+  "shear_response": {
+    "atol": 1e-10,
+    "expected": {
+      "power_exponent": 1,
+      "rate_s": [
+        -10000000000.0,
+        20000000000.0,
+        40000000000.0
+      ],
+      "viscosity_pa_s": [
+        0.01,
+        0.01,
+        0.01
+      ]
+    },
+    "ids": [
+      "P5-06"
+    ],
+    "rtol": 2e-08
+  },
+  "sheet_expansion": {
+    "atol": 1e-12,
+    "expected": {
+      "area_a2": [
+        10.9,
+        11.0,
+        11.1
+      ],
+      "modulus_n_m": [
+        349.274506212,
+        352.47885948,
+        355.68321274799996
+      ]
+    },
+    "ids": [
+      "073"
+    ],
+    "rtol": 1e-10
+  },
+  "shock_balance": {
+    "atol": 1e-10,
+    "expected": {
+      "candidate": true,
+      "front_a": [
+        1.5,
+        2.5,
+        3.5,
+        4.5,
+        5.5,
+        6.5
+      ],
+      "speed_m_s": 2000
+    },
+    "ids": [
+      "P5-04"
+    ],
+    "rtol": 2e-08
+  },
+  "site_equilibrium": {
+    "atol": 1e-10,
+    "expected": {
+      "fractions": [
+        [
+          0.1,
+          0.2
+        ],
+        [
+          0.1,
+          0.2
+        ]
+      ],
+      "totals": [
+        1,
+        2
+      ]
+    },
+    "ids": [
+      "105"
+    ],
+    "rtol": 0
+  },
+  "spatial_fields": {
+    "atol": 1e-10,
+    "expected": {
+      "bins.0.finite_lag_m2_s": 1.6666666666666668e-07,
+      "bins.0.heat_w_m2.0": 3204353268000000.0,
+      "bins.0.temperature_k": 32.07262800031,
+      "bins.1.count": 0,
+      "bins.2.temperature_k": null
+    },
+    "ids": [
+      "P5-12"
+    ],
+    "rtol": 2e-08
+  },
+  "spatial_heat_balance": {
+    "atol": 1e-12,
+    "expected": {
+      "gradients_k_a": [
+        1.0,
+        2.0
+      ],
+      "heat_flux_w_m2": 100136039625000.0,
+      "jumps_k": [
+        30.0,
+        30.0,
+        30.0
+      ]
+    },
+    "ids": [
+      "080"
+    ],
+    "rtol": 1e-11
+  },
+  "stacking_texture": {
+    "atol": 1e-10,
+    "expected": {
+      "negative_fraction": 0.25,
+      "positive_fraction": 0.5,
+      "pz_pc_m": [
+        [
+          4.811375167554993e-14,
+          0.13600954990279412
+        ],
+        [
+          -0.13600954990265693,
+          0.13600954990279412
+        ]
+      ],
+      "sign": [
+        [
+          0,
+          1
+        ],
+        [
+          -1,
+          1
+        ]
+      ],
+      "unresolved_fraction": 0.25
+    },
+    "ids": [
+      "086"
+    ],
+    "rtol": 1e-10
+  },
+  "strain_coupling": {
+    "atol": 1e-12,
+    "expected": {
+      "0.curvature.c12": 2.0,
+      "0.slope.a1": 2.0
+    },
+    "ids": [
+      "071"
+    ],
+    "rtol": 1e-10
+  },
+  "stress_release_formation": {
+    "atol": 1e-12,
+    "expected": {
+      "relaxation_volume_a3": 1.0,
+      "terms.elastic_ev": -0.005,
+      "terms.total_ev": 1.495
+    },
+    "ids": [
+      "031"
+    ],
+    "rtol": 1e-11
+  },
+  "stressed_separation": {
+    "atol": 1e-10,
+    "expected": {
+      "barriers_ev": [
+        0.39,
+        0.6
+      ],
+      "ensemble": "fixed_content",
+      "work_j_m2": 1.4259372042599998
+    },
+    "ids": [
+      "P3-10"
+    ],
+    "rtol": 2e-08
+  },
+  "subspace_topology": {
+    "atol": 1e-12,
+    "expected": {
+      "flux_over_2pi": 0.0,
+      "minimum_gap_thz": 3.0
+    },
+    "ids": [
+      "134"
+    ],
+    "rtol": 1e-10
+  },
+  "surface_diffusion": {
+    "atol": 1e-10,
+    "expected": {
+      "diagnostic.msd_a2": [
+        0.0,
+        1.0,
+        4.0,
+        9.0
+      ],
+      "diffusion_m2_s": null,
+      "residents": [
+        0
+      ]
+    },
+    "ids": [
+      "P5-05"
+    ],
+    "rtol": 2e-08
+  },
+  "surface_envelope": {
+    "atol": 1e-10,
+    "expected": {
+      "intervals.0.end_ev": -1
+    },
+    "ids": [
+      "087"
+    ],
+    "rtol": 0
+  },
+  "surface_spectrum": {
+    "atol": 1e-10,
+    "expected": {
+      "bulk_per_thz2": [
+        0.0032983933239550157,
+        0.016684635065533766,
+        0.1583650873821903,
+        0.0032983933239550157
+      ],
+      "surface_per_thz2": [
+        0.002893182929360036,
+        0.010740667780531003,
+        0.28806648789364525,
+        0.002893182929360036
+      ]
+    },
+    "ids": [
+      "P3-04"
+    ],
+    "rtol": 2e-08
+  },
+  "switching_history": {
+    "atol": 1e-10,
+    "expected": {
+      "peak_change_gpa": -1,
+      "switch_indices": [
+        2,
+        4
+      ]
+    },
+    "ids": [
+      "110"
+    ],
+    "rtol": 0
+  },
+  "switching_work": {
+    "atol": 1e-12,
+    "expected": {
+      "crooks_ev": 0.2,
+      "jarzynski_forward_ev": 0.2,
+      "jarzynski_reverse_ev": 0.2
+    },
+    "ids": [
+      "120"
+    ],
+    "rtol": 1e-11
+  },
+  "ternary_solution": {
+    "atol": 1e-10,
+    "expected": {
+      "phase_compositions": [
+        [
+          0.8,
+          0.1,
+          0.1
+        ],
+        [
+          0.1,
+          0.8,
+          0.1
+        ],
+        [
+          0.1,
+          0.1,
+          0.8
+        ]
+      ],
+      "phase_fractions": [
+        0.27,
+        0.22,
+        0.51
+      ]
+    },
+    "ids": [
+      "084"
+    ],
+    "rtol": 0.0
+  },
+  "texture_average": {
+    "atol": 1e-10,
+    "expected": {
+      "hill_gpa": [
+        [
+          100,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          100,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          100,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          100,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          100,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          100
+        ]
+      ],
+      "weights": [
+        0.25,
+        0.75
+      ]
+    },
+    "ids": [
+      "102"
+    ],
+    "rtol": 0
+  },
+  "texture_charges": {
+    "atol": 1e-12,
+    "expected": {
+      "winding": [
+        1.0
+      ]
+    },
+    "ids": [
+      "109"
+    ],
+    "rtol": 1e-10
+  },
+  "thermal_desorption": {
+    "atol": 1e-08,
+    "expected": {
+      "mobile": [
+        1,
+        0.6065306597126334,
+        0.36787944117144233,
+        0.22313016014842982
+      ]
+    },
+    "ids": [
+      "152"
+    ],
+    "rtol": 0
+  },
+  "thermal_emission": {
+    "atol": 1e-10,
+    "expected": {
+      "weights.0": 0.7870141757199149,
+      "zpl_ev": 2.0
+    },
+    "ids": [
+      "P3-06"
+    ],
+    "rtol": 2e-08
+  },
+  "thermoelastic_tensor": {
+    "atol": 1e-10,
+    "expected": {
+      "adiabatic_gpa": [
+        [
+          [
+            120.16705187198194,
+            33.21824518758932,
+            -0.09879411783878454,
+            0.02694385031966851,
+            0.0,
+            0.028740107007646412
+          ],
+          [
+            33.21824518758932,
+            105.28512677733443,
+            -0.1290697345958314,
+            0.035200836707954014,
+            0.0,
+            0.03754755915515096
+          ],
+          [
+            -0.09879411783878454,
+            -0.1290697345958314,
+            110.0584266288294,
+            -0.01593453513528783,
+            0.0,
+            -0.016996837477640355
+          ],
+          [
+            0.02694385031966851,
+            0.035200836707954014,
+            -0.01593453513528783,
+            60.00434578230962,
+            0.0,
+            0.004635501130265551
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            0.028740107007646412,
+            0.03754755915515096,
+            -0.016996837477640355,
+            0.004635501130265551,
+            0.0,
+            40.00494453453895
+          ]
+        ],
+        [
+          [
+            120.3341037439639,
+            33.43649037517863,
+            -0.19758823567756909,
+            0.05388770063933702,
+            0.0,
+            0.057480214015292824
+          ],
+          [
+            33.43649037517863,
+            105.57025355466885,
+            -0.2581394691916628,
+            0.07040167341590803,
+            0.0,
+            0.07509511831030193
+          ],
+          [
+            -0.19758823567756909,
+            -0.2581394691916628,
+            110.11685325765878,
+            -0.03186907027057566,
+            0.0,
+            -0.03399367495528071
+          ],
+          [
+            0.05388770063933702,
+            0.07040167341590803,
+            -0.03186907027057566,
+            60.00869156461925,
+            0.0,
+            0.009271002260531102
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            0.057480214015292824,
+            0.07509511831030193,
+            -0.03399367495528071,
+            0.009271002260531102,
+            0.0,
+            40.0098890690779
+          ]
+        ],
+        [
+          [
+            120.50115561594583,
+            33.65473556276795,
+            -0.2963823535163536,
+            0.08083155095900553,
+            0.0,
+            0.08622032102293924
+          ],
+          [
+            33.65473556276795,
+            105.85538033200328,
+            -0.38720920378749424,
+            0.10560251012386204,
+            0.0,
+            0.1126426774654529
+          ],
+          [
+            -0.2963823535163536,
+            -0.38720920378749424,
+            110.17527988648817,
+            -0.04780360540586349,
+            0.0,
+            -0.05099051243292106
+          ],
+          [
+            0.08083155095900553,
+            0.10560251012386204,
+            -0.04780360540586349,
+            60.01303734692887,
+            0.0,
+            0.013906503390796653
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            0.08622032102293924,
+            0.1126426774654529,
+            -0.05099051243292106,
+            0.013906503390796653,
+            0.0,
+            40.01483360361685
+          ]
+        ]
+      ],
+      "expansion_per_k": [
+        [
+          1e-05,
+          2e-05,
+          -1e-05,
+          5e-06,
+          0.0,
+          8.000000000000001e-06
+        ],
+        [
+          1e-05,
+          2e-05,
+          -1e-05,
+          5e-06,
+          0.0,
+          8.000000000000001e-06
+        ],
+        [
+          1e-05,
+          2e-05,
+          -1e-05,
+          5e-06,
+          0.0,
+          8.000000000000001e-06
+        ]
+      ],
+      "isothermal_gpa": [
+        [
+          [
+            120.0,
+            33.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            33.0,
+            105.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            110.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            60.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            120.0,
+            33.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            33.0,
+            105.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            110.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            60.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            120.0,
+            33.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            33.0,
+            105.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            110.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            60.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            40.0
+          ]
+        ]
+      ]
+    },
+    "ids": [
+      "P3-01"
+    ],
+    "rtol": 2e-08
+  },
+  "tracer_network": {
+    "atol": 1e-45,
+    "expected": {
+      "component.winding_rank": 1,
+      "stationary_probabilities": [
+        0.5,
+        0.5
+      ],
+      "tensor_m2_s.0.0": 3e-20
+    },
+    "ids": [
+      "056"
+    ],
+    "rtol": 1e-13
+  },
+  "track_groups": {
+    "atol": 1e-12,
+    "expected": {
+      "events.1.image_shift": [
+        1,
+        0,
+        0
+      ],
+      "track_ids": [
+        [
+          0
+        ],
+        [
+          0
+        ]
+      ]
+    },
+    "ids": [
+      "082"
+    ],
+    "rtol": 1e-11
+  },
+  "traction_work": {
+    "atol": 1e-10,
+    "expected": {
+      "closed": false,
+      "energy_change_j_m2": 0.125,
+      "work_residual_j_m2": 0.0,
+      "work_xyz_j_m2": [
+        0.025,
+        0,
+        0.1
+      ]
+    },
+    "ids": [
+      "124"
+    ],
+    "rtol": 0.0
+  },
+  "unwrap_berry_path": {
+    "atol": 1e-13,
+    "expected": {
+      "added_quanta.1": [
+        0,
+        1,
+        -3
+      ],
+      "delta_c_m2.1": [
+        0,
+        -0.06408706536,
+        0.1602176634
+      ]
+    },
+    "ids": [
+      "020"
+    ],
+    "rtol": 1e-10
+  },
+  "vacancy_series": {
+    "atol": 1e-12,
+    "expected": {
+      "0.formation_delta_ev": 0.0,
+      "1.formation_delta_ev": 0.0024497034447681365,
+      "2.formation_delta_ev": 0.02053906634004976
+    },
+    "ids": [
+      "042"
+    ],
+    "rtol": 1e-11
+  },
+  "verify_campaign": {
+    "atol": 1e-12,
+    "rtol": 1e-10,
+    "ids": [
+      "P6-10-X"
+    ],
+    "expected": {
+      "passed": true,
+      "attempts": 3,
+      "counts.passed": 3,
+      "checks.0.actual": [
+        3.5,
+        2.5
+      ],
+      "checks.1.actual": 2,
+      "checks.2.actual": [
+        0.5,
+        0.5
+      ]
+    }
+  },
+  "verify_reverse_event": {
+    "atol": 1e-12,
+    "expected": {
+      "": true
+    },
+    "ids": [
+      "023"
+    ],
+    "rtol": 1e-11
+  },
+  "vibronic_emission": {
+    "atol": 1e-12,
+    "expected": {
+      "stokes_ev": 0.03273319724101516,
+      "zpl_ev": 2.0
+    },
+    "ids": [
+      "138"
+    ],
+    "rtol": 1e-10
+  },
+  "wall_endpoints": {
+    "atol": 1e-12,
+    "expected": {
+      "accepted_count": 18,
+      "samples.0.accepted": false,
+      "samples.0.cage.travel_a": null,
+      "samples.0.polar.travel_a": [
+        0.5063538625334587,
+        1.0672483373801729
+      ],
+      "samples.1.accepted": false,
+      "samples.1.cage.travel_a": null,
+      "samples.1.polar.travel_a": [
+        0.6288761085975914,
+        0.7054524720897728
+      ],
+      "samples.10.accepted": true,
+      "samples.10.cage.travel_a": [
+        0.9873378723609854,
+        0.9918541346124474
+      ],
+      "samples.10.polar.travel_a": [
+        0.9876914977432989,
+        0.9918278874234527
+      ],
+      "samples.11.accepted": true,
+      "samples.11.cage.travel_a": [
+        1.0088549456171876,
+        1.0065742927864587
+      ],
+      "samples.11.polar.travel_a": [
+        1.0097591133833745,
+        1.0070504783121024
+      ],
+      "samples.12.accepted": true,
+      "samples.12.cage.travel_a": [
+        0.9970271740498973,
+        0.9970590466764317
+      ],
+      "samples.12.polar.travel_a": [
+        0.9976632583913769,
+        0.9966510108379332
+      ],
+      "samples.13.accepted": true,
+      "samples.13.cage.travel_a": [
+        0.9872533995874875,
+        0.9914884650701037
+      ],
+      "samples.13.polar.travel_a": [
+        0.9874286887593975,
+        0.9916118253443695
+      ],
+      "samples.14.accepted": true,
+      "samples.14.cage.travel_a": [
+        1.0107611104591854,
+        1.007853343477807
+      ],
+      "samples.14.polar.travel_a": [
+        1.0115805591714135,
+        1.0083942286649776
+      ],
+      "samples.15.accepted": true,
+      "samples.15.cage.travel_a": [
+        0.9970271740498973,
+        0.9970590466764317
+      ],
+      "samples.15.polar.travel_a": [
+        0.9976632583913769,
+        0.9966510108379332
+      ],
+      "samples.16.accepted": true,
+      "samples.16.cage.travel_a": [
+        1.0004921655351637,
+        0.9998863527283817
+      ],
+      "samples.16.polar.travel_a": [
+        1.001433748437421,
+        1.0001381868089023
+      ],
+      "samples.17.accepted": true,
+      "samples.17.cage.travel_a": [
+        0.9942938219604152,
+        0.9960507205697322
+      ],
+      "samples.17.polar.travel_a": [
+        0.9948634801706717,
+        0.9961824684137941
+      ],
+      "samples.18.accepted": true,
+      "samples.18.cage.travel_a": [
+        0.9999999999994493,
+        0.9999999999992326
+      ],
+      "samples.18.polar.travel_a": [
+        1.0000000000011937,
+        0.999999999999936
+      ],
+      "samples.19.accepted": true,
+      "samples.19.cage.travel_a": [
+        0.9999999999767439,
+        0.9999999999762839
+      ],
+      "samples.19.polar.travel_a": [
+        0.9999999999622062,
+        1.0000000000004228
+      ],
+      "samples.2.accepted": false,
+      "samples.2.cage.travel_a": null,
+      "samples.2.polar.travel_a": [
+        0.507000920376516,
+        0.7395186901946431
+      ],
+      "samples.20.accepted": true,
+      "samples.20.cage.travel_a": [
+        1.000000163861884,
+        1.0000001638606086
+      ],
+      "samples.20.polar.travel_a": [
+        1.0000001986003362,
+        1.0000002350063024
+      ],
+      "samples.21.accepted": true,
+      "samples.21.cage.travel_a": [
+        0.9999999999994493,
+        0.9999999999992326
+      ],
+      "samples.21.polar.travel_a": [
+        1.0000000000011937,
+        0.999999999999936
+      ],
+      "samples.22.accepted": true,
+      "samples.22.cage.travel_a": [
+        0.9999999999931006,
+        0.9999999999932534
+      ],
+      "samples.22.polar.travel_a": [
+        0.9999999999898428,
+        0.9999999999932463
+      ],
+      "samples.23.accepted": true,
+      "samples.23.cage.travel_a": [
+        1.0000337982394036,
+        1.0000302025635612
+      ],
+      "samples.23.polar.travel_a": [
+        1.0000356679030276,
+        1.0000349820509093
+      ],
+      "samples.24.accepted": true,
+      "samples.24.cage.travel_a": [
+        0.9999999999994493,
+        0.9999999999992326
+      ],
+      "samples.24.polar.travel_a": [
+        1.0000000000011937,
+        0.999999999999936
+      ],
+      "samples.25.accepted": true,
+      "samples.25.cage.travel_a": [
+        0.9999999999988773,
+        0.9999999999987939
+      ],
+      "samples.25.polar.travel_a": [
+        1.000000000000302,
+        0.9999999999988205
+      ],
+      "samples.26.accepted": true,
+      "samples.26.cage.travel_a": [
+        0.9999999999961027,
+        0.9999999999961755
+      ],
+      "samples.26.polar.travel_a": [
+        0.9999999999957794,
+        0.9999999999960956
+      ],
+      "samples.3.accepted": false,
+      "samples.3.cage.travel_a": null,
+      "samples.3.polar.travel_a": [
+        0.5063538625334587,
+        1.0672483373801729
+      ],
+      "samples.4.accepted": false,
+      "samples.4.cage.travel_a": null,
+      "samples.4.polar.travel_a": [
+        0.6899337760759359,
+        0.6081416811771287
+      ],
+      "samples.5.accepted": false,
+      "samples.5.cage.travel_a": null,
+      "samples.5.polar.travel_a": null,
+      "samples.6.accepted": false,
+      "samples.6.cage.travel_a": null,
+      "samples.6.polar.travel_a": [
+        0.5063538625334587,
+        1.0672483373801729
+      ],
+      "samples.7.accepted": false,
+      "samples.7.cage.travel_a": null,
+      "samples.7.polar.travel_a": [
+        0.5811703419265832,
+        1.0866991402671289
+      ],
+      "samples.8.accepted": false,
+      "samples.8.cage.travel_a": null,
+      "samples.8.polar.travel_a": [
+        0.6861978776335711,
+        0.8946982175728166
+      ],
+      "samples.9.accepted": true,
+      "samples.9.cage.travel_a": [
+        0.9970271740498973,
+        0.9970590466764317
+      ],
+      "samples.9.polar.travel_a": [
+        0.9976632583913769,
+        0.9966510108379332
+      ]
+    },
+    "ids": [
+      "022"
+    ],
+    "rtol": 0.0
+  },
+  "wall_gradient": {
+    "atol": 1e-14,
+    "expected": {
+      "gradient_coefficient_j_m3_c_minus2": 1e-10,
+      "rows.1.residual_j_m2": 0.0
+    },
+    "ids": [
+      "069"
+    ],
+    "rtol": 1e-10
+  },
+  "wall_kinetics": {
+    "atol": 1e-10,
+    "expected": {
+      "clean.barriers_ev.0": [
+        0.003159013357844742,
+        0.0031590133136205623
+      ]
+    },
+    "ids": [
+      "P4-01"
+    ],
+    "rtol": 2e-08
+  },
+  "wall_mobility": {
+    "atol": 1e-12,
+    "expected": {
+      "slope_m_s_per_drive": 100.0,
+      "standard_error": 0.0
+    },
+    "ids": [
+      "116"
+    ],
+    "rtol": 1e-11
+  },
+  "wall_pinning": {
+    "atol": 1e-12,
+    "expected": {
+      "control.residence_ps": 1.0,
+      "defect.residence_ps": 1.5
+    },
+    "ids": [
+      "109"
+    ],
+    "rtol": 1e-10
+  },
+  "wetting_series": {
+    "atol": 1e-08,
+    "expected": {
+      "equilibrium_angle_deg": 90.0,
+      "frames.0.angle_deg": 90.0,
+      "frames.1.footprint_a": 10.0,
+      "tension_n_m": 0.04
+    },
+    "ids": [
+      "103"
+    ],
+    "rtol": 0.0
+  },
+  "wigner_conductivity": {
+    "atol": 1e-12,
+    "expected": {
+      "particle_w_mk.0.0": 1.0,
+      "total_w_mk.0.0": 1.0
+    },
+    "ids": [
+      "137"
+    ],
+    "rtol": 1e-10
+  },
+  "window_coverage": {
+    "atol": 1e-12,
+    "expected": {
+      "adjacent_overlap": [
+        [
+          0.0
+        ],
+        [
+          0.0
+        ]
+      ],
+      "suggested_centers": [
+        0.0
+      ]
+    },
+    "ids": [
+      "092"
+    ],
+    "rtol": 1e-11
+  }
+}

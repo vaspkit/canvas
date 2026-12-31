@@ -3,7 +3,7 @@
 [system]
 task_type = relax, md
 input_structure = initial.POSCAR
-pbc_dimension = 3
+lattice_dim = '3D'
 
 [potential]
 potential_type = lj

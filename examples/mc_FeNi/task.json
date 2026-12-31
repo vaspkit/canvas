@@ -8,7 +8,7 @@
         "system": {
           "task_type": "mc",
           "input_structure": "initial.POSCAR",
-          "pbc_dimension": 3,
+          "lattice_dim": "3D",
           "resume_calc": false
         },
         "potential": {
@@ -43,7 +43,7 @@
         "system": {
           "task_type": "mc",
           "input_structure": "initial.POSCAR",
-          "pbc_dimension": 3,
+          "lattice_dim": "3D",
           "resume_calc": false
         },
         "potential": {
@@ -82,7 +82,7 @@
         "system": {
           "task_type": "mc",
           "input_structure": "initial.POSCAR",
-          "pbc_dimension": 3,
+          "lattice_dim": "3D",
           "resume_calc": false
         },
         "potential": {
@@ -124,7 +124,7 @@
         "system": {
           "task_type": "mc",
           "input_structure": "initial.POSCAR",
-          "pbc_dimension": 3,
+          "lattice_dim": "3D",
           "resume_calc": false
         },
         "potential": {
@@ -163,7 +163,7 @@
         "system": {
           "task_type": "mc",
           "input_structure": "initial.POSCAR",
-          "pbc_dimension": 3,
+          "lattice_dim": "3D",
           "resume_calc": false
         },
         "potential": {

@@ -1,0 +1,76 @@
+{
+  "workflow.translate": [
+    {
+      "request": "examples/workflow_Ar/edit_child.json",
+      "node": "translate"
+    }
+  ],
+  "workflow.replace_species": [
+    {
+      "request": "examples/workflow_Ar/edits.json",
+      "node": "substitute"
+    }
+  ],
+  "workflow.set_constraints": [
+    {
+      "request": "examples/workflow_Ar/edits.json",
+      "node": "constrain"
+    }
+  ],
+  "workflow.collect_structures": [
+    {
+      "request": "examples/workflow_Ar/edits.json",
+      "node": "collect"
+    },
+    {
+      "request": "examples/workflow_candidates_Ar/workflow.json",
+      "node": "seeds"
+    },
+    {
+      "request": "examples/workflow_map_md_Ar/workflow.json",
+      "node": "collect"
+    },
+    {
+      "request": "examples/workflow_mixed_md_Ar/workflow.json",
+      "node": "collect"
+    }
+  ],
+  "workflow.select_candidates": [
+    {
+      "request": "examples/workflow_Ar/edits.json",
+      "node": "take"
+    }
+  ],
+  "workflow.make_supercell": [
+    {
+      "request": "examples/workflow_Ar/nested.json",
+      "node": "supercell"
+    },
+    {
+      "request": "examples/workflow_Ar/workflow.json",
+      "node": "supercell"
+    }
+  ],
+  "workflow.remove_atoms": [
+    {
+      "request": "examples/workflow_Ar/workflow.json",
+      "node": "vacancy"
+    }
+  ],
+  "workflow.filter_candidates": [
+    {
+      "request": "examples/workflow_candidates_Ar/workflow.json",
+      "node": "select"
+    },
+    {
+      "request": "examples/workflow_candidates_Si/workflow.json",
+      "node": "select"
+    }
+  ],
+  "workflow.apply_strain": [
+    {
+      "request": "examples/workflow_map_md_Ar/workflow.json",
+      "node": "expand"
+    }
+  ]
+}

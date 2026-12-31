@@ -16,7 +16,7 @@
   "inputs": {
     "structure": {
       "file": "initial.POSCAR",
-      "pbc_dimension": 3
+      "lattice_dim": "3D"
     }
   },
   "nodes": [

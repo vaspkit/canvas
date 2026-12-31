@@ -10,7 +10,7 @@ Fix the cell at the 5.43 Å equivalent conventional lattice constant. Optimize p
 
 ## Reproduce
 
-The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
+The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `models/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
 
 Use this directory as the working directory for the three companion decks.
 Outputs go to separate benchmark directories.
@@ -47,9 +47,9 @@ the quantities and tolerance windows listed below.
 - Nearest si distance measured 2.3512577 Å. The maximum difference was 5.34657e-07 Å against a 0.0003 Å tolerance.
 - Converged passed. Maximum difference 0 boolean.
 
-- [Execution receipt](../../benchmark/example_outputs/relax_Si/small_mace_20261124/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/relax_Si/small_mace_20261124/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/relax_Si/small_mace_20261124/publication/force_convergence.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/relax_Si/small_mace_20261124/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/relax_Si/small_mace_20261124/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/relax_Si/small_mace_20261124/publication/force_convergence.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

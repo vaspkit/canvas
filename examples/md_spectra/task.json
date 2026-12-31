@@ -3,7 +3,7 @@
   "system": {
     "task_type": "phonon",
     "input_structure": "POSCAR",
-    "pbc_dimension": 3
+    "lattice_dim": "3D"
   },
   "potential": {
     "potential_type": "lj",

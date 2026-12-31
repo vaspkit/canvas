@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "phonon",
+    "input_structure": "POSCAR.primitive"
+  },
+  "phonon": {
+    "input_fc_file": "FORCE_CONSTANTS.in",
+    "ifc_supercell_file": "POSCAR",
+    "supercell_matrix": [
+      [
+        5,
+        0,
+        0
+      ],
+      [
+        0,
+        5,
+        0
+      ],
+      [
+        0,
+        0,
+        3
+      ]
+    ],
+    "nac_born_file": "BORN_EFFECTIVE_CHARGES.in",
+    "nac_direction": [
+      1,
+      0,
+      0
+    ],
+    "atomic_masses": [
+      26.981539,
+      26.981539,
+      14.0067,
+      14.0067
+    ],
+    "qpath_segments": [
+      {
+        "start_label": "GAMMA",
+        "start_q": [
+          0,
+          0,
+          0
+        ],
+        "end_label": "Q1",
+        "end_q": [
+          0.2,
+          0,
+          0
+        ],
+        "num_points": 7
+      }
+    ],
+    "calculate_dos": true,
+    "output_prefix": "aln_export",
+    "qpoint_mesh": [
+      5,
+      5,
+      5
+    ],
+    "smearing_method": "gaussian",
+    "smearing_width": 0.15
+  }
+}

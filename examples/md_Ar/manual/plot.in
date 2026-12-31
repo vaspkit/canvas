@@ -1,0 +1,5 @@
+plot_preset = 'paper'
+separate_figures = true
+figure_format = 'pdf'
+marker_scale = 1.0
+marker_sizes = [16.0]

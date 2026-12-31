@@ -10,7 +10,7 @@ Both H atoms are at fixed separation 0.74 Å. The third-order engine uses mixed 
 
 ## Reproduce
 
-The deck uses MACE-MH-1 in float64 on CPU with `omol`. It reads the archived checkpoint from `benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
+The deck uses MACE-MH-1 in float64 on CPU with `omol`. It reads the archived checkpoint from `models/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
 
 Use this directory as the working directory for the three companion decks.
 Outputs go to separate benchmark directories.
@@ -45,9 +45,9 @@ the quantities and tolerance windows listed below.
 
 - Axial ifc3 slice measured 221.7041, -221.7041 eV/Å³. The maximum difference was 0.0419268 eV/Å³ against a 0.18 eV/Å³ tolerance.
 
-- [Execution receipt](../../benchmark/example_outputs/anharmonic_H2/small_mace_20261124/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/anharmonic_H2/small_mace_20261124/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/anharmonic_H2/small_mace_20261124/publication/axial_ifc3.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/anharmonic_H2/small_mace_20261124/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/anharmonic_H2/small_mace_20261124/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/anharmonic_H2/small_mace_20261124/publication/axial_ifc3.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

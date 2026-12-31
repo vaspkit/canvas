@@ -1,0 +1,35 @@
+{
+  "analysis_version": 1,
+  "tool": "glide_mobility",
+  "payload": {
+    "times_ps": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "positions_a": [
+      [
+        4.0,
+        -1,
+        -2,
+        -3
+      ],
+      [
+        0.0,
+        2,
+        4,
+        6
+      ]
+    ],
+    "resolved_mpa": [
+      -10.0,
+      20.0
+    ],
+    "burgers_a": 2.0,
+    "window_ps": [
+      1.0,
+      3.0
+    ]
+  }
+}

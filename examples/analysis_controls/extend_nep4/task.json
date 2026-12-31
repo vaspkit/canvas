@@ -1,0 +1,26 @@
+{
+  "analysis_version": 1,
+  "tool": "extend_nep4",
+  "payload": {
+    "records": [
+      "nep4 1 Si",
+      "cutoff 5 4 200 100",
+      "n_max 0 0",
+      "basis_size 0 0",
+      "l_max 1 0 0",
+      "ANN 1 0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9"
+    ],
+    "parents": {
+      "Ge": "Si"
+    }
+  }
+}

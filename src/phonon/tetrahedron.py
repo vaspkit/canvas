@@ -28,6 +28,8 @@ from typing import Optional, Sequence, Tuple
 import matplotlib.pyplot as plt
 import numpy as np
 
+from canvas.core import _native
+
 
 class TetrahedronTopology:
     """Six-tetrahedron decomposition of a periodic reciprocal-space mesh.
@@ -236,6 +238,12 @@ class ProductionBlochlEngine:
         volume = np.empty(len(w))
         moments = np.empty_like(e)
         density = np.empty_like(w)
+        native = _native.select("occupied", len(w) >= 2048)
+        if (native and w.ndim == 1 and e.shape == (len(w), 4)
+                and e.dtype == w.dtype == np.float64 and moments.flags.c_contiguous):
+            native(len(w), np.ascontiguousarray(e), np.ascontiguousarray(w),
+                   volume, moments, density)
+            return volume, moments, density
         for upper in (False, True):
             mask = (w >= e[:, 2]) if upper else (w < e[:, 1])
             v = e[mask, ::-1] if upper else e[mask]

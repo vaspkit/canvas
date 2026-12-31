@@ -1,0 +1,17 @@
+[system]
+task_type = 'mc'
+input_structure = 'POSCAR'
+lattice_dim = '3D'
+[potential]
+potential_type = 'lj'
+lj_cutoff = 5.0
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+[mc]
+mc_mode = 'gibbs'
+temperature_k = 300.0
+total_steps = 15
+auto_plot = False
+random_seed = 98
+sample_interval = 1
+output_prefix = 'gibbs'

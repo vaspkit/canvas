@@ -1,0 +1,28 @@
+{
+  "analysis_version": 1,
+  "tool": "wall_pinning",
+  "payload": {
+    "time_ps": [
+      0.0,
+      1.0,
+      2.0
+    ],
+    "centers_a": [
+      9,
+      10,
+      10
+    ],
+    "defect_a": 0.0,
+    "period_a": 10.0,
+    "radius_a": 0.5,
+    "area_a2": 16.0,
+    "control_area_a2": 16.0,
+    "constraint": "pinned",
+    "control_constraint": "pinned",
+    "control_centers_a": [
+      9,
+      10,
+      11
+    ]
+  }
+}

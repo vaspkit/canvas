@@ -1,0 +1,11 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "local_temperature",
+  "analysis_output": "out.json",
+  "trajectories": [
+    "data.extxyz"
+  ],
+  "analysis_params": {
+    "bins": 2
+  }
+}

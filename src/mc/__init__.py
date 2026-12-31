@@ -14,7 +14,10 @@ diffusion kinetics, and Warren-Cowley Short-Range Order (WC-SRO) analysis.
 
 from __future__ import annotations
 
-from canvas.mc.engine import MCEngine
+from canvas.mc.engine import MCEngine, run_mc_workflow
+from canvas.mc.sampling import EnsembleResult
+from canvas.mc.statistics import chain_stats, diagnose, monitor
+from canvas.mc.gcmc import GCMCEngine, GCMCResult
 from canvas.mc.genetic import GeneticAlgorithm
 from canvas.mc.kmc import KMCEngine, KMCEvent
 from canvas.mc.plotter import MCPlotter
@@ -36,8 +39,15 @@ from canvas.mc.tempering import ParallelTempering
 from canvas.mc.wang_landau import WangLandauMC
 
 __all__ = [
+    "run_mc_workflow",
+    "EnsembleResult",
+    "chain_stats",
+    "diagnose",
+    "monitor",
     # Core Engines
     "MCEngine",
+    "GCMCEngine",
+    "GCMCResult",
     "KMCEngine",
     "KMCEvent",
     "ParallelTempering",

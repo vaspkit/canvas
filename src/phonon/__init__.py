@@ -44,7 +44,11 @@ from canvas.phonon.interchange import (
     read_full_force_constants,
     write_force_constants,
 )
-from canvas.phonon.nac import WangNAC
+from canvas.phonon.topology import boundary_projection, gap_candidates, subspace_topology
+from canvas.phonon.nac import SheetNAC, WangNAC
+from canvas.phonon.response import (
+    optical_series, polarized_lines, raman_derivatives, richardson_raman,
+)
 
 # Plotting facade: preserve both the class and all historical function aliases.
 from canvas.phonon.plotter import (
@@ -81,6 +85,14 @@ __all__ = [
     "read_force_constants",
     "read_full_force_constants",
     "write_force_constants",
+    "subspace_topology",
+    "boundary_projection",
+    "gap_candidates",
+    "SheetNAC",
+    "raman_derivatives",
+    "richardson_raman",
+    "optical_series",
+    "polarized_lines",
     "WangNAC",
     "PhononDosIntegrator",
     "DisplacementRunner",

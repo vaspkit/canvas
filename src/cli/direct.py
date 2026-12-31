@@ -33,7 +33,11 @@ def _layout(name):
 
     entry = describe_operation(name)
     if not entry["standalone"]:
-        raise ValueError(f"{name} must be embedded in workflow.nodes")
+        raise ValueError(
+            f"{name} must be embedded in workflow.nodes. Start with "
+            "canvas --template workflow --output workflow.json and use "
+            f"operation_type={name.removeprefix('workflow.')} in a transform node."
+        )
 
     sections = entry.get("sections", {})
     fields = {
@@ -81,7 +85,8 @@ def _options(fields):
     alias_counts = Counter(key for names in aliases.values() for key in names)
     for (section, key), meta in fields.items():
         names = [f"{section}.{key}"] if section else []
-        if not section or (counts[key] == 1 and key not in reserved):
+        if (not section or (counts[key] == 1 and key not in reserved)
+                or (section, key) == ("system", "lattice_dim")):
             names.append(key)
         for alias in aliases.get((section, key), ()):
             names.append(f"{section}.{alias}")
@@ -149,9 +154,13 @@ def parse_direct(tokens):
     parser.add_argument("--result-format", choices=("text", "json"))
     parser.add_argument("--result-data", choices=("summary", "full"))
     parser.set_defaults(json=False)
+    parser.add_argument("--overwrite-results", "--overwrite",
+                        action=argparse.BooleanOptionalAction, default=None)
     destinations = {}
     for index, (path, names, (kind, description)) in enumerate(_options(fields)):
         dest = f"field_{index}"
+        if path == ("system", "overwrite_results"):
+            continue
         destinations[dest] = path
         flags = ["--" + key.replace("_", "-") for key in names]
         parser.add_argument(
@@ -180,6 +189,12 @@ def parse_direct(tokens):
             if len(values) != 1:
                 raise ValueError(f"Repeated parameter: {path[1]}")
             supplied[path] = values[0]
+    # Automatic vacuum detection belongs to the legacy mechanical task.
+    dim = ("system", "lattice_dim")
+    if name in {"soec", "toec", "tensile"} and supplied.get(dim, "").lower() == "auto":
+        if (name, "lattice_dim") in supplied:
+            raise ValueError("Repeated parameter: lattice_dim")
+        supplied[name, "lattice_dim"] = supplied.pop(dim)
     return args, _fill(document, fields, supplied)
 
 

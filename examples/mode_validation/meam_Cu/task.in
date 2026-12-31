@@ -1,0 +1,9 @@
+[system]
+task_type = single_point
+input_structure = POSCAR
+
+[potential]
+potential_type = meam
+potential_file = Cu.meam
+library_file = library.meam
+meam_elements = Cu

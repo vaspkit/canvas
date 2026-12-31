@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "dielectric_spectrum"
+payload = {"response": {"static_status": "stable_at_gamma", "translation": [false], "gamma_thz": [2.0], "dielectric_ionic": [[2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]], "dielectric_clamped": [[3.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 3.0]], "dielectric_static": [[5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 5.0]], "mode_dielectric": [[[2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]]]}, "frequency_thz": [0, 2], "damping_thz": 0.5, "damping_source": "unit control"}

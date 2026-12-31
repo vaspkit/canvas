@@ -4,7 +4,7 @@ from canvas.battery.schema import resolve_battery_params
 from canvas.battery.transport import transport_series
 from canvas.constants import ATOMIC_MASS_MAP, AVOGADRO_CONSTANT, ELEMENTARY_CHARGE_SI
 from canvas.io.plot_runtime import save_plot
-from canvas.phonon.schema import _parse_bool
+from canvas.io.values import parse_bool as _parse_bool
 from canvas.workflow.artifacts import atomic_write
 
 

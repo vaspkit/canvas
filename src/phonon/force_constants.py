@@ -269,11 +269,13 @@ class StrictForceConstants:
             symmetry residuals. A failed convergence raises RuntimeError;
             silently outputting an inconsistent matrix is unsafe.
         """
+        self._asr_applied = False
         normalized = str(mode).strip().lower()
         if normalized in ("none", "off", "false"):
             return
         if normalized == "stress_free":
             self._project_stress_free()
+            self._asr_applied = True
             return
         if normalized not in ("simple", "iterative", "reciprocal"):
             raise ValueError(f"Unsupported IFC2 ASR mode: {mode!r}")
@@ -281,6 +283,7 @@ class StrictForceConstants:
         opposite = self._validate_and_opposite_map()
         if normalized == "reciprocal":
             self._project_reciprocal_asr(opposite)
+            self._asr_applied = True
             return
         idx = np.asarray(self.prim_indices, dtype=int)
         original = np.asarray(self.ifc, dtype=float).copy()
@@ -304,9 +307,28 @@ class StrictForceConstants:
             if max(asr_err, pair_err) <= atol:
                 # End in the pair-symmetric subspace and validate the ASR again.
                 self._project_pair_symmetry(opposite)
-                final_asr = float(np.max(np.abs(np.sum(self.ifc, axis=2))))
-                if final_asr <= 2 * atol:
-                    return
+                rows = self.ifc.sum(axis=2)
+                final_asr = float(np.max(np.abs(rows)))
+                if final_asr > 2 * atol:
+                    continue
+
+                # Finish the geometric tail of the same alternating projections.
+                # For pair-symmetric A, the limit is (I - T) A (I - T), with
+                # T the uniform site average in the expanded supercell. Each
+                # compact R[a] = sum_s Phi[a,s] is a 3x3 block in eV/Angstrom^2.
+                # Residuals allowed by atol can exceed Gamma assembly roundoff.
+                floor = 4 * np.finfo(float).eps * np.max(np.abs(self.ifc))
+                if final_asr > floor:
+                    mean = rows.mean(axis=0)
+                    mean = 0.5 * (mean + mean.T)
+                    columns = rows[idx].transpose(2, 0, 1)
+                    for a in range(n_prim):
+                        delta = rows[a, :, None, :] + columns - mean[:, None, :]
+                        self.ifc[a] -= delta / n_sc
+                    if np.max(np.abs(self.ifc.sum(axis=2))) > 2 * atol:
+                        continue
+                self._asr_applied = True
+                return
 
         raise RuntimeError(
             "IFC2 symmetry/ASR alternating projection did not converge "

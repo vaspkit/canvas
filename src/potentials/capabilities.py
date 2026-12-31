@@ -11,7 +11,7 @@ from canvas.settings import __version__
 def _members(model):
     """Unwrap native aggregate models without importing optional providers."""
     from .ensemble import EnsemblePotential
-    from .zbl import ZBLPotential
+    from .empirical.zbl import ZBLPotential
 
     if isinstance(model, EnsemblePotential):
         for member in model.members:
@@ -24,10 +24,10 @@ def _members(model):
 
 def model_precisions(model):
     """List backend precision declarations without casting any model weights."""
-    from .eam import EAMPotential
-    from .lennard_jones import LennardJonesPotential
-    from .manybody import ManyBodyPotential
-    from .meam import MEAMPotential
+    from .empirical.eam import EAMPotential
+    from .empirical.lennard_jones import LennardJonesPotential
+    from .empirical.manybody import ManyBodyPotential
+    from .empirical.meam import MEAMPotential
 
     classical = (EAMPotential, LennardJonesPotential, ManyBodyPotential, MEAMPotential)
     values = set()
@@ -68,24 +68,27 @@ def check_applicability(model, task):
     return message
 
 
-def check_potential(potential, struct, *, forces=False, stress=False, heat=False):
+def check_potential(potential, struct, *, forces=False, stress=False, heat=False,
+                    heat_response="bulk"):
     """Check a loaded backend and return declared capabilities in CANVAS units.
 
     Third-party evaluators may declare implemented_properties. Heat
     transport requires an explicit per-atom energy and virial implementation.
     """
-    from .eam import EAMPotential
-    from .meam import MEAMPotential
-    from .manybody import ManyBodyPotential
-    from .lennard_jones import LennardJonesPotential
-    from .mace import MACEPotential
-    from .hyff import HyFFPotential
-    from .ml import MLCalculatorPotential
+    from .empirical.eam import EAMPotential
+    from .empirical.meam import MEAMPotential
+    from .empirical.manybody import ManyBodyPotential
+    from .empirical.lennard_jones import LennardJonesPotential
+    from .mlip.mace import MACEPotential
+    from .mlip.hyff import HyFFPotential
+    from .mlip.ml import MLCalculatorPotential
+
+    from .mlip.mace_field import MACEFieldPotential
 
     mace_type = MACEPotential if isinstance(MACEPotential, type) else None
 
     from .ensemble import EnsemblePotential
-    from .zbl import ZBLPotential
+    from .empirical.zbl import ZBLPotential
 
     if isinstance(potential, (ZBLPotential, EnsemblePotential)):
         if heat:
@@ -112,12 +115,22 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
         if isinstance(potential, ZBLPotential):
             info.update(inner_a=potential.inner, outer_a=potential.outer)
         return info
+    from .dft.gpw import GPWPotential
+    from .dft.vasp import VASPPotential
+
     artifacts = {}
     supported = None
     head = None
     device = "cpu"
     properties = {"energy", "forces", "stress"}
-    if isinstance(potential, EAMPotential):
+    if isinstance(potential, (VASPPotential, GPWPotential)):
+        potential.validate_structure(struct)
+        supported = set(potential.elements)
+        for role, path in potential.paths.items():
+            artifacts[role] = dict(
+                path=str(path), sha256=potential.config["input_sha256"][role]
+            )
+    elif isinstance(potential, EAMPotential):
         supported = set(potential.elements)
         for role, identity in potential._model_identities.items():
             artifacts[role] = identity
@@ -138,6 +151,21 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
         potential.validate_elements(struct.elements)
         supported = set(potential.elements)
         properties.update(("atomic_energy", "atomic_virial"))
+    elif isinstance(potential, MACEFieldPotential):
+        identity = potential._checkpoint_model_file()
+        if potential._model_file_digest(Path(identity["path"])) != identity["sha256"]:
+            raise ValueError("MACE-Field file changed after loading")
+        artifacts["model"] = identity
+        head, device = potential.dataset_type, potential.device
+        numbers = potential._calculator.z_table.zs
+        supported = {e for e, z in struct.ELEMENT_TO_Z.items() if z in numbers}
+    elif isinstance(potential, HyFFPotential):
+        potential.validate_structure(struct)
+        artifacts["model"] = potential.verify_files()
+        if potential.architecture:
+            artifacts["architecture"] = potential.architecture
+        device = potential.device
+        properties.intersection_update(potential.implemented_properties)
     elif isinstance(potential, MLCalculatorPotential):
         identity = potential._checkpoint_model_file()
         if potential._model_file_digest(Path(identity["path"])) != identity["sha256"]:
@@ -148,15 +176,6 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
         device = potential.device
         head = potential.dataset_type
         properties.intersection_update(potential.implemented_properties)
-    elif isinstance(potential, HyFFPotential):
-        identity = potential._checkpoint_model_file()
-        if potential._model_file_digest(Path(identity["path"])) != identity["sha256"]:
-            raise ValueError("HyFF checkpoint changed after loading. Reload the model.")
-        artifacts["model"] = identity
-        device = potential.device
-        declared = getattr(potential, "implemented_properties", None)
-        if declared is not None:
-            properties.intersection_update(declared)
     elif mace_type is not None and isinstance(potential, mace_type):
         identity = potential._checkpoint_model_file()
         if potential._model_file_digest(Path(identity["path"])) != identity["sha256"]:
@@ -180,7 +199,7 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
                 raise ValueError(f"Invalid MACE unit conversion {key}")
     elif not isinstance(potential, LennardJonesPotential):
         if heat:
-            raise ValueError("Heat current requires native LJ or EAM")
+            raise ValueError("Heat current requires native LJ, EAM or local MACE")
         declared = getattr(potential, "implemented_properties", None)
         if declared is not None:
             for required, name in (
@@ -211,15 +230,26 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
             raise ValueError("Periodic calculations require a positive cell volume")
     else:
         properties.discard("stress")
-    if isinstance(potential, (LennardJonesPotential, EAMPotential)):
+    native_heat = isinstance(potential, (LennardJonesPotential, EAMPotential))
+    if mace_type is not None and isinstance(potential, mace_type):
+        from .mlip.mace_heat import supports_heat
+
+        native_heat = supports_heat(calc)
+    if native_heat:
         properties.update(("atomic_energy", "atomic_virial"))
-        if all(struct.pbc) and len(elements) == 1 and struct.num_atoms > 1:
+        allowed = {
+            "bulk": all(struct.pbc) and len(elements) == 1,
+            "onsager": all(struct.pbc) and len(elements) > 1,
+            "sheet": sum(struct.pbc) == 2,
+        }
+        if allowed.get(heat_response, False) and struct.num_atoms > 1:
             properties.add("heat_current")
     if heat and "heat_current" not in properties:
         raise ValueError(
-            "Heat current requires native LJ or EAM and a single-element "
-            "3D periodic cell with at least two atoms. Disable "
-            "calculate_thermal_conductivity otherwise."
+            "Heat current requires native LJ, EAM or local MACE, at least two "
+            "atoms and matching heat_response (bulk: single-element 3D, "
+            "onsager: multicomponent 3D, sheet: 2D)."
+
         )
     for required, name in ((True, "energy"), (forces, "forces"), (stress, "stress")):
         if required and name not in properties:
@@ -239,17 +269,31 @@ def check_potential(potential, struct, *, forces=False, stress=False, heat=False
     if mace_type is not None and isinstance(potential, mace_type):
         cutoff = getattr(calc, "r_max", None)
     settings = {}
+    if isinstance(potential, MACEFieldPotential):
+        settings["electric_field_v_a"] = list(potential.electric_field)
+        settings["available_heads"] = list(potential._calculator.available_heads)
+        properties.add("born_charges")
+        units["born_charges"] = "e"
+        if all(struct.pbc):
+            properties.update(("polarization", "dielectric_clamped"))
+            units.update(polarization="e/Å²", dielectric_clamped="1")
+        else:
+            properties.update(("dipole", "polarizability"))
+            units.update(dipole="e Å", polarizability="e Å²/V")
+    if isinstance(potential, (VASPPotential, GPWPotential)):
+        settings.update(potential.config)
+    if isinstance(potential, HyFFPotential):
+        settings.update(potential_type="hyff", package_version=potential.package_version)
     if isinstance(potential, MLCalculatorPotential):
         settings.update(
             potential_type=potential.kind,
             package_version=potential.package_version,
             force_source=potential.force_source,
         )
-    if isinstance(potential, HyFFPotential):
-        settings.update(
-            potential_type="hyff",
-            package_version=potential.package_version,
-        )
+    if mace_type is not None and isinstance(potential, mace_type):
+        settings["model_type"] = getattr(calc, "model_type", "MACE")
+        settings["available_heads"] = list(getattr(calc, "available_heads", []))
+        settings["checkpoint_precision"] = getattr(potential, "checkpoint_dtype", "unknown")
     if isinstance(potential, MEAMPotential):
         settings["meam_elements"] = list(potential.config["meam_elements"])
     elif isinstance(potential, EAMPotential):

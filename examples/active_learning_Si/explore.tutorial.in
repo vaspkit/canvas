@@ -1,0 +1,8 @@
+[request]
+name = active_learning.explore
+
+[parameters]
+initial = "initial.extxyz"
+selection = {"model_paths": ["seed_301.model", "seed_302.model"], "dataset_type": "default", "output_dir": "exploration", "lower_threshold": 0.06, "upper_threshold": 10.0, "audit_fraction": 0.5, "seed": 42, "budget": 2}
+md = {"ensemble_type": "nvt_langevin", "timestep_fs": 0.5, "temperature_k": 300.0, "random_seed": 42}
+steps = 20

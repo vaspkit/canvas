@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "md",
+    "input_structure": "slab_npt.extxyz"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "md": {
+    "total_steps": 5,
+    "timestep_fs": 1.0,
+    "ensemble_type": "npt_mtk",
+    "temperature_k": 50.0,
+    "traj_interval": 1,
+    "print_interval": 50,
+    "checkpoint_interval": 1,
+    "output_prefix": "run",
+    "fix_com": true,
+    "auto_plot": false,
+    "cell_mode": "in_plane"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  }
+}

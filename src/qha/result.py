@@ -76,6 +76,14 @@ class QHAResult:
     num_prim: int                        # Atoms in the input reference cell (legacy field name)
     eos_model: str                       # Analytical EOS equation identifier used for inversion
 
+    volume_window: Dict[str, Any] = field(
+        default_factory=dict, init=False, repr=False, compare=False,
+    )
+
+    eos_sensitivity: Dict[str, Any] = field(
+        default_factory=dict, init=False, repr=False, compare=False,
+    )
+
     # Additional pressure results. Legacy attributes represent zero pressure.
     pressure_series: Dict[float, Dict[str, np.ndarray]] = field(
         default_factory=dict, init=False, repr=False, compare=False,
@@ -246,6 +254,18 @@ class QHAResult:
                     lines.append(f"  {key}: calculated={calculated:.8g}, reference={reference:.8g}, "
                                  f"relative error={error:+.4g}%")
         lines.append("=" * 80)
+        if self.volume_window:
+            lines.insert(-1, "Zero-pressure volume check (drop both ends): "
+                         + self.volume_window["status"])
+            lines.insert(-1, self.volume_window["message"])
+            if self.volume_window["status"] != "within_tolerance":
+                lines.insert(-1, "Check volume coverage before using thermal expansion.")
+        if self.eos_sensitivity:
+            check = self.eos_sensitivity
+            lines.insert(-1, f"EOS sensitivity ({self.eos_model} vs "
+                         f"{check['alternative']}): {check['status']}")
+            lines.insert(-1, check["message"])
+            lines.insert(-1, "Check temperature spacing at one-sided endpoints.")
         report_text = "\n".join(lines) + "\n"
         out_path.write_text(report_text, encoding="utf-8")
         if verbose:

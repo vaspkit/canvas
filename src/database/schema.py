@@ -33,8 +33,23 @@ DATABASE_SPECS = [
 ]
 
 
+DATABASE_SPECS.extend([
+    ParamSpec("receipt_index_file", None, str, section="DATABASE", is_path=True,
+              description="Portable read-only receipt manifest instead of SQLite."),
+    ParamSpec("receipt_filters", "{}", str, section="DATABASE",
+              description="Additional JSON conditions on indexed outputs."),
+])
+
+
 def resolve_database_params(params=None):
     values = {s.name: (params or {}).get(s.name, s.default) for s in DATABASE_SPECS}
+    import json
+
+    filters = json.loads(values["receipt_filters"])
+    if not isinstance(filters, dict):
+        raise ValueError("receipt_filters must be a JSON object")
+    if filters and not values["receipt_index_file"]:
+        raise ValueError("receipt_filters requires receipt_index_file")
     threshold = values["max_hull_ev_atom"]
     if not math.isfinite(threshold) or (threshold < 0 and threshold != -1):
         raise ValueError("Set a nonnegative hull limit or -1.")

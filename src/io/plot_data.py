@@ -65,34 +65,83 @@ def task_files(params):
             for path in paths if path.is_file()}
 
 
-def record_task(task, result, files=()):
+def record_task(task, result, files=(), *, delivery=None):
     """Index scalar results and preserve numerical result arrays in a sidecar."""
+    _record_assessed(task, result, files, delivery=delivery)
+
+
+def _record_assessed(task, result, files, *, delivery=None, science=None):
     records = _RECORDS.get()
     if records is None:
         return
     fields = result if isinstance(result, dict) else getattr(result, '__dict__', {})
-    values, arrays = {}, {}
+    values, arrays, omitted = {}, {}, {}
     for key, value in fields.items():
         if key.startswith('_'):
             continue
         if isinstance(value, np.ndarray) and not value.dtype.hasobject:
             array_key = f'{len(records["tasks"])}_{key}'
-            records['_arrays'][array_key] = value
+            records['_arrays'][array_key] = value.copy()
             arrays[key] = {'shape': list(value.shape), 'dtype': value.dtype.name,
                            'key': array_key}
         else:
             if isinstance(value, np.generic):
                 value = value.item()
             if isinstance(value, float) and not np.isfinite(value):
+                omitted[key] = "nonfinite scalar"
                 value = None
             if value is None or type(value) in (str, bool, int, float):
                 values[key] = value
+            else:
+                omitted[key] = f"{type(value).__name__} outside scalar/array summary"
     if task in ("soec", "elastic", "elasticity", "c_ij"):
         outputs = getattr(result, "directional_files", ())
         files = set(files).union(str(path.resolve()) for path in outputs)
     row = {'task': task, 'scalars': values, 'arrays': arrays, 'files': sorted(files)}
+    if delivery is not None:
+        row["solve_status"] = "completed"
+        row["delivery"] = dict(delivery)
+    if omitted:
+        row["omitted_fields"] = omitted
+    if science is None:
+        from canvas.io.result_diagnostics import diagnostic
+
+        science = diagnostic(task, fields)
+    if science is not None:
+        row['scientific_diagnostic'] = science
     if task in ('single_point', 'sp', 'energy', 'forces'):
         row['units'] = {'energy': 'eV', 'forces': 'eV/angstrom', 'stress': 'eV/angstrom^3'}
+    if task == 'eos':
+        row['units'] = {'e0_ev': 'eV', 'v0_ang3': 'angstrom^3', 'b0_gpa': 'GPa',
+                        'rmse_ev': 'eV', 'raw_volumes': 'angstrom^3', 'raw_energies': 'eV'}
+    if task == 'neb':
+        row['units'] = {'forward_barrier': 'eV', 'reverse_barrier': 'eV',
+                        'reaction_energy': 'eV'}
+    if task == 'qha':
+        row['units'] = {'temperatures': 'K', 'raw_volumes': 'angstrom^3',
+                        'v0_t': 'angstrom^3', 'cp': 'J/mol-cell/K',
+                        'cv': 'J/mol-cell/K'}
+    if task == 'phonon':
+        row['units'] = {'bands': 'THz', 'dos_omega': 'THz',
+                        'q_coords_frac': 'fractional', 'q_coords_cart': '1/angstrom',
+                        'q_path_dist': '1/angstrom'}
+        row["units"].update(velocities="m/s", temperature_k="K", zpe_ev="eV",
+                            total_dos="1/THz", pdos_atoms="1/THz")
+    if task == "qha":
+        row["units"].update(alpha_v="1/K", alpha_l="1/K", b_t="GPa", b_s="GPa",
+                            gamma="1", helmholtz_f="eV", gibbs_g="eV",
+                            raw_e_cold="eV", fv_surface="eV")
+    if task == 'relax':
+        row['units'] = {'final_energy': 'eV', 'final_fmax': 'eV/angstrom',
+                        'final_cell_residual': values.get('cell_residual_unit')}
+    from canvas.io.plot_metadata import quantity_metadata
+
+    declared = fields.get("units")
+    if isinstance(declared, dict):
+        row.setdefault("units", {}).update(
+            {k: v for k, v in declared.items() if isinstance(v, str)}
+        )
+    row["quantity_metadata"] = quantity_metadata(task, fields, row.get("units", {}))
     records['tasks'].append(row)
 
 
@@ -116,7 +165,7 @@ def _write_array_generation(path, suffix, arrays):
 
 def receipt_data(records, path=None):
     """Expose results and, when requested, publish their numerical sidecar."""
-    from canvas.workflow.artifacts import digest_file
+    from canvas.io.json_files import digest_file
 
     payload = {key: value for key, value in records.items() if not key.startswith("_")}
     if path is None:
@@ -132,6 +181,10 @@ def receipt_data(records, path=None):
         dict(row, files=[os.path.relpath(name, directory) for name in row["files"]])
         for row in records["tasks"]
     ]
+    if payload["plots"] and payload["tasks"]:
+        from canvas.io.plot_metadata import metadata_digest
+
+        payload["tasks_sha256"] = metadata_digest({"tasks": payload["tasks"]})
     if records["_arrays"]:
         sidecar = _write_array_generation(Path(path), "results", records["_arrays"])
         payload["array_file"] = sidecar.name
@@ -141,7 +194,7 @@ def receipt_data(records, path=None):
 
 def write_receipt(path, records, **status):
     """Write an atomic JSON receipt referencing its numerical NPZ sidecar."""
-    from canvas.workflow.artifacts import atomic_write
+    from canvas.io.json_files import atomic_write
 
     atomic_write(path, dict(receipt_data(records, path), result_version=1, **status))
 
@@ -356,6 +409,15 @@ def _axis_data(axis, put):
                 for handle, label in zip(legend.legend_handles, legend.get_texts())
                 if hasattr(handle, 'get_markerfacecolor')
             ]
+    from canvas.io.plot_metadata import axis_unit
+
+    labels = {"x": record["xlabel"], "y": record["ylabel"]}
+    if axis.name == "3d":
+        labels["z"] = record["view"]["zlabel"]
+    record["axis_units"] = {key: axis_unit(text) for key, text in labels.items()}
+    legend = axis.get_legend()
+    record["legend_labels"] = ([text.get_text() for text in legend.get_texts()]
+                               if legend is not None else None)
     return record
 
 
@@ -369,6 +431,12 @@ def _transform_name_for_patch(patch, axis):
     return 'data'
 
 
+def archive_enabled(enabled=False):
+    """Check whether this execution publishes a plot manifest."""
+    records = _RECORDS.get()
+    return enabled or (records is not None and records["_archive_plots"])
+
+
 def save_plot_data(figure, output, enabled=False):
     """Archive visible scientific artists and reference arrays in an NPZ file."""
     records = _RECORDS.get()
@@ -379,9 +447,10 @@ def save_plot_data(figure, output, enabled=False):
         records['plots'].append({'file': str(output)})
         return
     path = output.with_suffix(output.suffix + '.plot.json')
-    from canvas.workflow.artifacts import atomic_write, digest_file
+    from canvas.io.json_files import atomic_write, digest_file
 
     arrays = {}
+    samples = {}
 
     def put(value):
         if value is None:
@@ -393,6 +462,13 @@ def save_plot_data(figure, output, enabled=False):
             raise ValueError('Object arrays cannot be saved as scientific plot data')
         key = f'a{len(arrays)}'
         arrays[key] = np.asarray(array)
+        mask = None
+        if np.issubdtype(array.dtype, np.inexact):
+            missing = ~np.isfinite(arrays[key])
+            if np.any(missing):
+                mask = key + "_missing"
+                arrays[mask] = missing
+        samples[key] = dict(shape=list(array.shape), missing_mask=mask)
         return key
 
     entry = {'file': str(output)}
@@ -401,7 +477,15 @@ def save_plot_data(figure, output, enabled=False):
                 if axis.get_visible() and getattr(axis, '_colorbar', None) is None]
         title = figure._suptitle.get_text() if figure._suptitle else None
         scene = dict(plot_data_version=1, size=list(figure.get_size_inches()),
-                     axes=axes, title=title, preserve_axes_positions=True)
+                     axes=axes, title=title, preserve_axes_positions=True,
+                     samples=samples, sampling="rendered artist coordinates")
+        for axis in axes:
+            for artist in axis["artists"]:
+                if artist["kind"] == "line":
+                    artist["interpolation"] = (None if artist["linestyle"] == "None"
+                                               else artist["drawstyle"])
+                elif artist["kind"] == "mesh":
+                    artist["interpolation"] = artist["shading"]
         if figure._suptitle is not None:
             scene['title_position'] = list(figure._suptitle.get_position())
             scene['title_fontsize'] = figure._suptitle.get_fontsize()
@@ -409,7 +493,11 @@ def save_plot_data(figure, output, enabled=False):
         scene = json.loads(json.dumps(scene, allow_nan=False, default=_json_scalar))
         arrays_path = _write_array_generation(path, "plot", arrays)
         scene.update(arrays=arrays_path.name, arrays_sha256=digest_file(arrays_path))
+        from canvas.io.plot_metadata import metadata_digest
+
+        scene["metadata_sha256"] = metadata_digest(scene)
         atomic_write(path, scene)
+        entry.update(data_sha256=digest_file(path), arrays_sha256=scene["arrays_sha256"])
         entry['data'] = str(path)
         entry['arrays'] = str(arrays_path)
     except (TypeError, ValueError) as exc:
@@ -540,6 +628,21 @@ def _draw(axis, data, get, config):
         if len(levels) and lower < upper:
             axis.contour(x, y, z, levels=levels, colors=colors[:1],
                          linewidths=widths[:1], **options)
+    elif (kind == 'paths' and not data['filled']
+          and all(codes is None for _, codes in data['paths'])):
+        # Preserve the original open segments. Converting sticks to patches
+        # draws a valid picture but discards the re-exportable collection.
+        from matplotlib.collections import LineCollection
+
+        artist = LineCollection(
+            [get(vertices) for vertices, _ in data['paths']],
+            colors=get(data['edges']), linewidths=get(data['widths']),
+            transform=transform, **options,
+        )
+        if mapped is not None:
+            artist.set(**mapping)
+            artist.set_array(scalar)
+        axis.add_collection(artist)
     elif kind in ('contour', 'paths'):
         colors = get(data['colors'])
         edges = get(data['edges']) if 'edges' in data else colors
@@ -603,10 +706,13 @@ def _draw(axis, data, get, config):
                                      shrink=config['colorbar_shrink'], label=bar['label'])
 
 
-def read_plot_archive(path):
+def read_plot_archive(path, *, receipt=None, config=None):
     """Read a plot archive and verify the sidecar before rendering."""
     path = Path(path)
-    scene = json.loads(path.read_text(encoding='utf-8'))
+    from canvas.io.json_files import read_json
+    from canvas.io.plot_metadata import verify_sources
+
+    scene = read_json(path)
     if scene.get('unavailable'):
         raise ValueError(f"Plot data unavailable: {scene['unavailable']}")
     if scene.get('plot_data_version') != 1 or not scene.get('axes'):
@@ -615,10 +721,11 @@ def read_plot_archive(path):
     if sidecar.name != str(sidecar):
         raise ValueError('Plot data arrays must be a sibling NPZ file')
     if scene.get('arrays_sha256'):
-        from canvas.workflow.artifacts import digest_file
+        from canvas.io.json_files import digest_file
 
         if digest_file(path.parent / sidecar) != scene['arrays_sha256']:
             raise ValueError('Plot data array checksum mismatch')
+    verify_sources(scene, path, receipt, config)
     arrays = path.parent / sidecar
     if not arrays.is_file():
         raise FileNotFoundError(f"Plot arrays not found: {arrays}")
@@ -629,13 +736,13 @@ def read_plot_archive(path):
     return scene, arrays
 
 
-def replot_data(path, output, config):
+def replot_data(path, output, config, *, receipt=None):
     """Render a versioned plot archive without importing a calculation engine."""
     from matplotlib import pyplot as plt
 
     from canvas.io.plot_runtime import save_plot
 
-    scene, arrays_path = read_plot_archive(path)
+    scene, arrays_path = read_plot_archive(path, receipt=receipt, config=config)
     output = Path(output)
     figure = plt.figure(figsize=scene['size'])
     try:

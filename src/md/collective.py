@@ -42,6 +42,31 @@ def collective_variable(structure, spec):
         return minimum_image(delta, structure.lattice, structure.pbc)
 
     gradient = np.zeros_like(xyz, dtype=float)
+    if kind == "path":
+        ids = _indices(spec.get("atoms"), len(xyz))
+        nodes = np.asarray(spec.get("nodes_a"), float)
+        width = spec.get("width_a")
+        if (nodes.ndim != 3 or nodes.shape[1:] != (len(ids),3) or len(nodes) < 2
+                or not np.isfinite(nodes).all() or not isinstance(width,(int,float))
+                or not 0 < width < np.inf):
+            raise ValueError("Use at least two labelled path images and a positive width in Å.")
+        dx = image(xyz[ids]-nodes)
+        d2 = np.sum(dx**2,axis=(1,2))/len(ids)
+        weight = np.exp(-.5*(d2-d2.min())/width**2)
+        weight /= weight.sum()
+        grid = np.linspace(0.,1.,len(nodes))
+        cv = weight @ grid
+        gradient[ids] = -np.einsum("i,ijk->jk",weight*(grid-cv),dx)/(width**2*len(ids))
+        return float(cv), gradient
+    if kind == "projection":
+        ids = _indices(spec.get("atoms"), len(xyz))
+        axis = np.asarray(spec.get("direction"), float)
+        if (len(ids) != 2 or axis.shape != (3,) or not np.isfinite(axis).all()
+                or np.linalg.norm(axis) < 1e-12):
+            raise ValueError("Projection requires two atoms and a finite direction")
+        axis = axis / np.linalg.norm(axis)
+        gradient[ids] = [-axis, axis]
+        return float(image(xyz[ids[1]]-xyz[ids[0]]) @ axis), gradient
     if kind in ("distance", "angle", "dihedral"):
         ids = _indices(spec.get("atoms"), len(xyz))
         if (

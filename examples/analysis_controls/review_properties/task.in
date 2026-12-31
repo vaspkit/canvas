@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "review_properties"
+payload = {"structure": {"lattice_a": [[2, 0, 0], [1, 2, 0], [0, 0, 15]], "elements": ["B", "N"], "fractional": [[0, 0, 0.5], [0.5, 0.5, 0.5]], "pbc": [true, true, false]}, "ports": {}}

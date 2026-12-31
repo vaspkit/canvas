@@ -1,0 +1,11 @@
+[system]
+task_type = dislocation
+
+[dislocation]
+glide_path_a = [0,0.5,1,1.5,2]
+glide_energies_ev = [[1,1.2,1.4,1.2,1],[2,2.2,2.4,2.2,2]]
+glide_sizes_a = [10,20]
+glide_line_length_a = 10
+glide_burgers_a = 2
+glide_lines = 1
+glide_tolerance_ev_a = 0.001

@@ -106,7 +106,9 @@ class BussiNVT(BaseIntegrator):
             # A direction must be drawn when all particle momenta vanish.
             self.velocities = self.rng.normal(size=self.velocities.shape) * np.sqrt(
                 BOLTZMANN_CONSTANT_EV_K * self.target_t / self.masses)
-            if self.fix_com:
+            if self._motion is not None:
+                self._project_kick()
+            elif self.fix_com:
                 self.remove_com_velocity()
             target_k = 0.5 * BOLTZMANN_CONSTANT_EV_K * self.target_t * (1.0 - math.exp(-self.dt / self.taut)) * self.rng.chisquare(self.ndof)
             self.velocities *= math.sqrt(target_k / self.get_kinetic_energy())
@@ -114,21 +116,7 @@ class BussiNVT(BaseIntegrator):
             self.velocities *= self._calculate_alpha(ekin)
         self.cum_work_thermostat += self.get_kinetic_energy() - ekin
 
-        # 2. Half velocity kick from physical forces
-        dt = self.dt
-        accel = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel
-
-        # 3. Position coordinate drift
-        self.positions += dt * self.velocities
-
-        # 4. Query potential for updated forces
-        self.compute_forces()
-
-        # 5. Second half velocity kick
-        accel_new = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel_new
-
+        self._fixed_verlet()
         if self.fix_com:
             self.remove_com_velocity()
 
@@ -216,21 +204,9 @@ class NoseHooverChainNVT(BaseIntegrator):
         # 1. Thermostat half-step propagation
         self._propagate_nhc(0.5 * dt)
 
-        # 2. Half velocity kick from forces
-        accel = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel
+        self._fixed_verlet()
 
-        # 3. Full position coordinate drift
-        self.positions += dt * self.velocities
-
-        # 4. Update forces at new positions
-        self.compute_forces()
-
-        # 5. Second half velocity kick
-        accel_new = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel_new
-
-        # 6. Thermostat second half-step propagation
+        # Thermostat second half-step propagation
         self._propagate_nhc(0.5 * dt)
 
         if self.fix_com:
@@ -282,15 +258,23 @@ class LangevinNVT(BaseIntegrator):
         """BAOAB splitting with an exact Ornstein-Uhlenbeck momentum step."""
         half = 0.5 * self.dt
         self.velocities += half * self.forces / self.masses
+        self._project_kick()
         self.positions += half * self.velocities
         noise = self.rng.normal(size=self.velocities.shape) * self.noise_sigma
-        if self.fix_com:
+        if self._motion is not None:
+            # Restrict the OU innovation as well as the deterministic kick.
+            noise = self._motion.velocities(noise, self.fix_com)
+        elif self.fix_com:
             noise -= np.sum(self.masses * noise, axis=0) / np.sum(self.masses)
         self.velocities = self.decay * self.velocities + noise
         self.positions += half * self.velocities
+        if self._motion is not None:
+            self.positions[:] = self._motion.anchor(self.positions)
         self.compute_forces()
         self.velocities += half * self.forces / self.masses
-        if self.fix_com:
+        if self._motion is not None:
+            self._project_kick()
+        elif self.fix_com:
             self.remove_com_velocity()
 
     def get_conserved_quantity(self) -> float:
@@ -325,15 +309,7 @@ class BerendsenNVT(BaseIntegrator):
             scl = max(0.8, min(1.2, scl))
             self.velocities *= scl
 
-        # 2. Standard Verlet cycle
-        dt = self.dt
-        accel = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel
-        self.positions += dt * self.velocities
-        self.compute_forces()
-        accel_new = self.forces / self.masses
-        self.velocities += 0.5 * dt * accel_new
-
+        self._fixed_verlet()
         if self.fix_com:
             self.remove_com_velocity()
 
@@ -360,24 +336,18 @@ class AndersenNVT(BaseIntegrator):
         super().__init__(structure, potential, timestep_fs, fix_com)
         self.target_t = float(temperature_k)
         self.collision_prob = float(collision_prob)
+        if self._motion is not None and self.fix_com:
+            raise ValueError(
+                "Pairwise Andersen collisions with fixed COM do not support "
+                "constrained degrees of freedom."
+            )
         self._validate_bath(self.target_t, 1.0)
         if not np.isfinite(self.collision_prob) or not 0 <= self.collision_prob <= 1:
             raise ValueError("Andersen collision probability must lie in [0, 1].")
         self.rng = np.random.default_rng(seed)
 
     def step(self) -> None:
-        dt = self.dt
-
-        # 1. Velocity Verlet half-kick
-        self.velocities += 0.5 * dt * (self.forces / self.masses)
-
-        # 3. Position drift
-        self.positions += dt * self.velocities
-        self.compute_forces()
-
-        # 4. Final velocity half-kick
-        self.velocities += 0.5 * dt * (self.forces / self.masses)
-
+        self._fixed_verlet()
 
         # With fixed COM, pairwise Gibbs collisions preserve the constrained
         # Maxwell distribution and total momentum, including unequal masses.
@@ -398,7 +368,9 @@ class AndersenNVT(BaseIntegrator):
             self.velocities[mask] = (self.rng.normal(size=(np.count_nonzero(mask), 3)) *
                                      np.sqrt(BOLTZMANN_CONSTANT_EV_K * self.target_t / self.masses[mask]))
 
-        if self.fix_com:
+        if self._motion is not None:
+            self._project_kick()
+        elif self.fix_com:
             self.remove_com_velocity()
 
     def get_conserved_quantity(self) -> float:

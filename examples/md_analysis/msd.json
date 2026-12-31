@@ -1,0 +1,18 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "msd",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "method": "fft",
+    "return_components": true
+  },
+  "analysis_output": "msd_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

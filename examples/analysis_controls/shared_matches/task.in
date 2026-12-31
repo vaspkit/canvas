@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "shared_matches"
+payload = {"lower": [[1, 0], [0, 1]], "upper": [[1.02, 0], [0, 1.02]], "angle": 0, "limit": 1, "tolerance": 0.025, "stiffness_nm": [10, 10]}

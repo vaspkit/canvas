@@ -9,7 +9,7 @@ example_version = '1.0'
 [job.nvt_bussi.system]
 task_type = 'md'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.nvt_bussi.potential]
@@ -42,7 +42,7 @@ inference_batch = 1
 [job.nvt_nhc.system]
 task_type = 'md'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.nvt_nhc.potential]
@@ -75,7 +75,7 @@ inference_batch = 1
 [job.nvt_langevin.system]
 task_type = 'md'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.nvt_langevin.potential]
@@ -108,7 +108,7 @@ inference_batch = 1
 [job.npt_isotropic.system]
 task_type = 'md'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.npt_isotropic.potential]
@@ -141,7 +141,7 @@ inference_batch = 1
 [job.npt_anisotropic.system]
 task_type = 'md'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.npt_anisotropic.potential]
@@ -174,7 +174,7 @@ inference_batch = 1
 [job.nph_flexible.system]
 task_type = 'md'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.nph_flexible.potential]

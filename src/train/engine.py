@@ -70,6 +70,9 @@ class TrainEngine:
         raw_params = dict(params or {})
         raw_params.update(kwargs)
         self.params: Dict[str, Any] = resolve_train_params(raw_params)
+        from canvas.io.plot_runtime import automatic_plot
+
+        self._auto_plot = automatic_plot(raw_params)
         self._raw_training = raw_params
 
         self.potential_type: str = self.params["potential_type"]
@@ -310,10 +313,28 @@ class TrainEngine:
 
         if self.params.get("test_file") and self.potential_type != "nep":
             self.params["check_duplicates"] = True
-        if any(self.params[k] for k in (
-            "check_dataset", "check_duplicates", "min_distance", "max_force",
-            "config_weights",
-        )) or self.params["split_method"] != "legacy":
+        if self.params.get("check_leakage"):
+            from .holdout import leakage_report
+
+            paths = dict(train=self.train_file, valid=self.valid_file,
+                         test=self.params.get("test_file"),
+                         pt_train=self.params.get("pt_train_file"),
+                         pt_valid=self.params.get("pt_valid_file"))
+            for head, files in self.params.get("additional_heads", {}).items():
+                for part in ("train_file", "valid_file"):
+                    paths[f"{head}.{part}"] = files[part]
+            report = leakage_report(paths)
+            target = self.output_dir / f"{self.output_prefix or 'canvas'}_leakage.json"
+            atomic_dump_json(report, target)
+            if report["conflicts"] or report["inconclusive"]:
+                raise ValueError(f"Cross-split conflicts or unresolved matches. Check {target}")
+        # The field backend checks response labels instead of energy/force labels.
+        if self.potential_type != "mace_field" and (
+            any(self.params[k] for k in (
+                "check_dataset", "check_duplicates", "min_distance", "max_force",
+                "config_weights",
+            )) or self.params["split_method"] != "legacy"
+        ):
             audit(self)
 
         if self.params["ensemble_size"] > 1:
@@ -329,11 +350,15 @@ class TrainEngine:
 
         from functools import partial
 
-        from canvas.potentials.ml import ML_TYPES
+        from canvas.potentials.mlip.ml import ML_TYPES
         from canvas.train.finetune import fine_tune
 
         dispatch_table = dict.fromkeys(ML_TYPES, partial(fine_tune, self))
         dispatch_table["mace"] = self._train_mace_backend
+        if self.potential_type == "mace_field":
+            from canvas.train.mace_field import train
+
+            dispatch_table["mace_field"] = partial(train, self)
         executor = dispatch_table.get(self.potential_type)
         if executor is None:
             raise NotImplementedError(
@@ -346,7 +371,7 @@ class TrainEngine:
         total_time = time.time() - start_time
 
         metadata = dict(result.metadata)
-        if self.potential_type != "nep" and self.params.get("test_file"):
+        if self.potential_type not in ("nep", "mace_field") and self.params.get("test_file"):
             from canvas.potentials import get_potential
             from canvas.validation.accuracy import evaluate
 
@@ -401,9 +426,11 @@ class TrainEngine:
             sys.stdout.flush()
 
         # 3. Render vector figures via plotter
-        plot_train_loss(final_result, loss_pdf_file)
-        plot_train_parity(final_result, parity_pdf_file)
-        plot_train_diagnostics(final_result, diag_pdf_file)
+        if self._auto_plot:
+            plot_train_loss(final_result, loss_pdf_file)
+            if self.potential_type != "mace_field":
+                plot_train_parity(final_result, parity_pdf_file)
+                plot_train_diagnostics(final_result, diag_pdf_file)
 
         sys.stdout.write(
             f"\n>>> [TrainEngine] Workflow finished successfully in {total_time:.2f} s.\n"

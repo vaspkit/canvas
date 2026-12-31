@@ -1,0 +1,89 @@
+{
+  "analysis_version": 1,
+  "tool": "vacancy_series",
+  "payload": {
+    "records": [
+      {
+        "cell_a": [
+          [
+            16.3266196,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            16.3266196,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            16.3266196
+          ]
+        ],
+        "vacant_sites": [
+          1
+        ],
+        "target_site": 1,
+        "excess_sites": [],
+        "channel": "V_Al",
+        "environment": "fcc",
+        "formation_ev": 0.7177005881092748
+      },
+      {
+        "cell_a": [
+          [
+            12.2449647,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            12.2449647,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            12.2449647
+          ]
+        ],
+        "vacant_sites": [
+          1
+        ],
+        "target_site": 1,
+        "excess_sites": [],
+        "channel": "V_Al",
+        "environment": "fcc",
+        "formation_ev": 0.720150291554043
+      },
+      {
+        "cell_a": [
+          [
+            8.1633098,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            8.1633098,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            8.1633098
+          ]
+        ],
+        "vacant_sites": [
+          1
+        ],
+        "target_site": 1,
+        "excess_sites": [],
+        "channel": "V_Al",
+        "environment": "fcc",
+        "formation_ev": 0.7382396544493246
+      }
+    ]
+  }
+}

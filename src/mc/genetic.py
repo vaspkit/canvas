@@ -267,7 +267,18 @@ class GeneticAlgorithm:
         gen_rec: List[int] = [0]
         best_e_rec: List[float] = [self.global_lowest_energy]
 
-        for gen in range(1, self.generations + 1):
+        from .checkpoint import RunState
+
+        state = RunState(
+            self,
+            "rng population fitness _fitness_structures "
+            "global_lowest_energy global_lowest_elements _lowest_structure "
+            "stagnant_epochs cataclysm_count ",
+        )
+        (initial_energy, gen_rec, best_e_rec) = state.recover(
+            initial_energy, gen_rec, best_e_rec,
+        )
+        for gen in range(state.step+1, self.generations + 1):
             sorted_order = np.argsort(self.fitness)
             self.population = [self.population[idx] for idx in sorted_order]
             self.fitness = self.fitness[sorted_order]
@@ -307,6 +318,7 @@ class GeneticAlgorithm:
             if cataclysm_triggered:
                 self._trigger_cataclysm()
                 self.stagnant_epochs = 0
+                state.save(gen, initial_energy, gen_rec, best_e_rec, final=True)
                 continue
 
             # Assemble next generation with Strict Anti-Clone Validation
@@ -367,6 +379,8 @@ class GeneticAlgorithm:
                 st.elements = self.population[i]
                 self.fitness[i] = self._worker_engine._evaluate_energy(st)
                 self._fitness_structures[i] = st.copy()
+            state.save(gen, initial_energy, gen_rec, best_e_rec, final=True)
+
 
         sys.stdout.write(f"{sep_double}\n\n")
         elapsed = time.perf_counter() - t0

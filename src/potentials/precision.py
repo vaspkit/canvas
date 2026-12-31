@@ -11,7 +11,7 @@ def resolve_dtype(value="auto", default="auto"):
 
 def configure_precision(model, request):
     """Select numerical kernels on a freshly constructed built-in potential."""
-    from .ml import MLCalculatorPotential
+    from .mlip.ml import MLCalculatorPotential
 
     dtype = resolve_dtype(request)
     if isinstance(model, MLCalculatorPotential):
@@ -101,8 +101,8 @@ def precision_pair(model, cell):
     from . import check_potential, get_potential
     from .capabilities import _members
     from .ensemble import EnsemblePotential
-    from .ml import MLCalculatorPotential
-    from .zbl import ZBLPotential
+    from .mlip.ml import MLCalculatorPotential
+    from .empirical.zbl import ZBLPotential
 
     def load(item, dtype):
         if isinstance(item, EnsemblePotential):

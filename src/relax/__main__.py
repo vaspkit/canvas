@@ -13,7 +13,7 @@ from typing import Any, Dict
 from canvas.cli.module import add_json_cli_options, handle_module_cli
 from canvas.core.structure import read_poscar
 from canvas.io.config import read_input
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 from canvas.relax.engine import RelaxEngine
 from canvas.relax.schema import generate_template, resolve_relax_params
 

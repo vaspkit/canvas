@@ -1,0 +1,10 @@
+{
+  "active_learning_version": 2,
+  "command": "measure-feedback",
+  "parameters": {
+    "selection": "selection",
+    "dataset": "results/dataset",
+    "output": "results/measured.json",
+    "force_error_threshold": 0.3
+  }
+}

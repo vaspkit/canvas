@@ -1,0 +1,6 @@
+[system]
+task_type = acoustics
+output_prefix = example
+
+[acoustics]
+acoustic_file = data.json

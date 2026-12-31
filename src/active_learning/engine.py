@@ -7,7 +7,9 @@ import pickle
 import numpy as np
 
 from canvas.core.structure import Structure
+from canvas.potentials.ensemble import force_disagreement
 from canvas.io.extxyz import read_frames
+
 from canvas.md.neighborlist import neighbor_list
 from canvas.workflow.artifacts import digest, digest_file
 
@@ -16,26 +18,10 @@ from .feedback import read_feedback_anchors
 from .labeling import _geometry_key, structure_from_frame
 from .local_coverage import EnvironmentBank, top_k_mean
 from .result import ActiveLearningResult, FrameAssessment
+from .risk import pool_frames
 from .schema import resolve_active_learning_params
 
 
-def force_disagreement(forces: np.ndarray) -> np.ndarray:
-    r"""Return per-atom vector population disagreement in eV/Angstrom.
-
-    Input has shape (M, N, 3), with M >= 2 and N >= 1. The result is
-    :math:`u_i = \sqrt{M^{-1}\sum_m \|F_{mi} - \overline{F}_i\|_2^2}`.
-    All models must evaluate the same ordered geometry and physical target.
-    """
-    values = np.asarray(forces, dtype=np.float64)
-    if (values.ndim != 3 or values.shape[0] < 2 or values.shape[1] < 1
-            or values.shape[2] != 3 or not np.isfinite(values).all()):
-        raise ValueError("Expected finite forces of shape (M >= 2, N >= 1, 3)")
-    with np.errstate(over="ignore", invalid="ignore"):
-        deviations = values - values.mean(axis=0)
-        uncertainty = np.sqrt(np.mean(np.sum(deviations ** 2, axis=2), axis=0))
-    if not np.isfinite(uncertainty).all():
-        raise ValueError("Force disagreement is nonfinite")
-    return uncertainty
 
 
 def _geometry_digest(structure):
@@ -109,7 +95,7 @@ def _descriptor_distance(a, b):
 
 
 def _load_model(path, *, dataset_type, device, dtype):
-    from canvas.potentials.mace import MACEPotential
+    from canvas.potentials.mlip.mace import MACEPotential
 
     # MACE's conventional default head can be spelled Default or default.
     # Check the resolved backend head because MACE may otherwise fall back.
@@ -158,19 +144,27 @@ def _load_committee(params):
     return models, hashes
 
 
-def _predict_forces(models, structure):
-    predictions = []
+def _predict_forces(models, structure, acquisition=None, frame_id=None):
+    predictions, energies, stresses = [], [], []
     for index, model in enumerate(models):
         try:
-            _, forces, _ = model.compute(structure.copy(), compute_forces=True,
-                                          compute_stress=False)
+            energy, forces, stress = model.compute(
+                structure.copy(), compute_forces=True,
+                compute_stress=acquisition is not None and "stress" in acquisition.noise,
+            )
+            if acquisition is not None:
+                energies.append(energy)
+                stresses.append(stress)
             forces = np.array(forces, dtype=float, copy=True)
             if forces.shape != (structure.num_atoms, 3) or not np.isfinite(forces).all():
                 raise ValueError("expected finite Cartesian forces of shape (N, 3)")
         except (ValueError, RuntimeError) as error:
             raise ValueError(f"model {index}: {error}") from error
         predictions.append(forces)
-    return np.stack(predictions)
+    forces = np.stack(predictions)
+    if acquisition is not None:
+        acquisition.observe(frame_id, energies, forces, stresses)
+    return forces
 
 
 class ActiveLearningEngine:
@@ -178,6 +172,12 @@ class ActiveLearningEngine:
 
     def __init__(self, params, *, base_dir=None):
         self.params = resolve_active_learning_params(params, base_dir=base_dir)
+
+        self._acquisition = None
+        if self.params["property_acquisition"]:
+            from .properties import PropertyAcquisition
+
+            self._acquisition = PropertyAcquisition(self.params["property_acquisition"])
 
     def _neighbors(self, structure):
         quantities = "ijdD" if self.params["descriptor_type"] == "radial_angular" else "ijd"
@@ -195,12 +195,16 @@ class ActiveLearningEngine:
         """Evaluate sampled frames and return a bounded, deterministic selection."""
         p = self.params
         models, model_hashes = _load_committee(p)
+        if self._acquisition:
+            if random:
+                raise ValueError("Property acquisition requires active selection")
+            self._acquisition.initialize(models)
         trajectory_hashes = tuple(digest_file(path) for path in p["trajectories"])
         records, structures, features = [], {}, {}
         seen = set()
         for source, trajectory in enumerate(p["trajectories"]):
             frame_count = 0
-            for frame_index, frame in enumerate(read_frames(trajectory)):
+            for frame_index, frame in enumerate(pool_frames(trajectory)):
                 frame_count += 1
                 if frame_index % p["frame_stride"]:
                     continue
@@ -261,7 +265,11 @@ class ActiveLearningEngine:
         return ActiveLearningResult(dict(self.params), model_hashes, trajectory_hashes, frames,
                                     tuple(by_id[key] for key in selected),
                                     tuple(structures[key] for key in selected), reference_hash,
-                                    feedback_hash)
+                                    feedback_hash, None if not self._acquisition else
+                                    dict(probes=self._acquisition.summary,
+                                         initial_gains=self._acquisition.initial_gains,
+                                         gains=self._acquisition.gains,
+                                         spent=self._acquisition.spent))
 
     def _training_coverage(self, records, structures, features):
         """Compare candidate histograms to the nearest training histogram.
@@ -346,25 +354,42 @@ class ActiveLearningEngine:
         lattice = frame["lattice"]
         if not np.isfinite(lattice).all() or abs(np.linalg.det(lattice)) < 1e-12:
             raise ValueError(f"{trajectory}, frame {index}: invalid lattice")
+        target = None
+        if self.params["property_budget"]:
+            target = frame["info"].get("target_property")
+            if not isinstance(target, str) or target not in self.params["property_budget"]:
+                raise ValueError(f"{trajectory}, frame {index}: invalid target_property")
+        stratum = []
+        for key in self.params["stratify_by"]:
+            value = frame["info"].get(key)
+            if not isinstance(value, (str, int)) or isinstance(value, bool) or not str(value).strip():
+                raise ValueError(f"{trajectory}, frame {index}: missing or invalid {key}")
+            stratum.append(str(value))
         step = frame["info"].get("step")
         if step is not None:
             if isinstance(step, bool) or not str(step).isdigit():
                 raise ValueError(f"{trajectory}, frame {index}: step must be a nonnegative integer")
             step = int(step)
-        # The candidate geometry is independent of inherited trajectory labels.
+        # Preserve Cartesian input bytes for both the force graph and the
+        # geometry digest. A fractional round trip can change one ulp and
+        # turn identical pool entries into different candidates across BLASes.
         structure = Structure._from_native(lattice=lattice, coords=frame["positions"],
-                              coords_are_cartesian=True, elements=frame["elements"],
+                              coords_are_cartesian=True, species=frame["elements"],
                               pbc=frame["pbc"],
                               selective_mask=frame["properties"].get("selective_mask"))
+        structure.info.update(zip(self.params["stratify_by"], stratum))
+        if target is not None:
+            structure.info["target_property"] = target
         geometry = _geometry_digest(structure)
         pairs = self._neighbors(structure)
         minimum = self.params["min_distance_angstrom"]
         if minimum is not None and np.any(pairs[2] < minimum):
             record = FrameAssessment(frame_id, trajectory, index, step, geometry,
-                                     "invalid_geometry", detail="atomic separation below minimum")
+                                     "invalid_geometry", detail="atomic separation below minimum",
+                                     stratum=tuple(stratum) or None, target_property=target)
             return record, structure, pairs
         try:
-            predictions = _predict_forces(models, structure)
+            predictions = _predict_forces(models, structure, self._acquisition, frame_id)
         except ValueError as error:
             raise ValueError(f"{trajectory}, frame {index}, {error}") from error
         uncertainty = force_disagreement(predictions)
@@ -378,7 +403,8 @@ class ActiveLearningEngine:
         rms = maximum * np.sqrt(np.mean((uncertainty / maximum) ** 2)) if maximum else 0.0
         record = FrameAssessment(frame_id, trajectory, index, step, geometry,
                                  classification, maximum, float(rms),
-                                 int(uncertainty.argmax()), tuple(uncertainty.tolist()))
+                                 int(uncertainty.argmax()), tuple(uncertainty.tolist()),
+                                 stratum=tuple(stratum) or None, target_property=target)
         return record, structure, pairs
 
     def _select(self, records, features, distances, *, local_distances=None):
@@ -386,6 +412,7 @@ class ActiveLearningEngine:
         selected, statuses = [], {}
         occupied = {}
         balance = p["balance_trajectories"]
+        strata = Counter()
         training_coverage = p["training_reference"] is not None
 
         def spaced(record):
@@ -393,6 +420,8 @@ class ActiveLearningEngine:
                        for other in occupied.get(record.trajectory, ()))
 
         def accept(record, status):
+            if status != "selected_audit":
+                strata[record.stratum] += 1
             selected.append(record.candidate_id)
             statuses[record.candidate_id] = status
             occupied.setdefault(record.trajectory, []).append(record.frame_index)
@@ -465,7 +494,15 @@ class ActiveLearningEngine:
             return (feedback_priority(record), balance_priority, distance_squared, index)
 
         def reserve_audit(record, strategy):
+            # Charge each label once, including low-disagreement audits.
+            # Audits are held out of acquisition ranking, not free observations.
+            policy = self._acquisition
+            if policy is not None and (policy.costs or policy.limit is not None):
+                if not policy.affordable(record.candidate_id):
+                    return
+                policy.spent += policy.costs.get(record.candidate_id, 1)
             audits.append(record)
+            strata[record.stratum] += 1
             audit_strategies[record.candidate_id] = strategy
             occupied.setdefault(record.trajectory, []).append(record.frame_index)
             if training_coverage:
@@ -483,9 +520,10 @@ class ActiveLearningEngine:
                         break
 
         while audit_pool and len(audits) < audit_budget:
-            if balance or training_coverage:
+            if balance or training_coverage or p["stratify_by"]:
                 # The reversed list keeps the original seeded order for ties.
-                position = max(range(len(audit_pool)), key=audit_order)
+                position = max(range(len(audit_pool)), key=lambda i: (
+                    -strata[audit_pool[i].stratum], audit_order(i)))
                 record = audit_pool.pop(position)
             else:
                 record = audit_pool.pop()
@@ -499,6 +537,7 @@ class ActiveLearningEngine:
                 reserve_audit(record, strategy)
 
         remaining = p["budget"] - len(audits)
+        quota = p["property_budget"].copy()
         if not training_coverage:
             distances = dict.fromkeys((record.candidate_id for record in candidates), np.inf)
 
@@ -510,15 +549,24 @@ class ActiveLearningEngine:
                           + np.sqrt(distance_squared) / distance_scale)
 
         while candidates and len(selected) < remaining:
-            candidates = [record for record in candidates if spaced(record)]
+            candidates = [record for record in candidates if spaced(record)
+                          and (not self._acquisition or
+                               self._acquisition.affordable(record.candidate_id))
+                          and (not quota or quota[record.target_property] > 0)]
             if not candidates:
                 break
             record = max(candidates, key=lambda item: (
+                -strata[item.stratum],
                 -len(occupied.get(item.trajectory, ())) if balance else 0,
+                self._acquisition.utility(item.candidate_id) if self._acquisition else 0,
                 selection_score(item),
             ))
             candidates.remove(record)
+            if self._acquisition:
+                self._acquisition.select(record.candidate_id)
             accept(record, "selected_candidate")
+            if quota:
+                quota[record.target_property] -= 1
             update_distances(record, candidates)
         for record in audits:
             accept(record, "selected_audit")

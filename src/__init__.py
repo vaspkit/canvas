@@ -6,18 +6,6 @@ Quasi-Harmonic Thermodynamics, Neural Network Potential Training &
 Multi-Dimensional Symmetry-Constrained Structure Prediction (Crystor).
 """
 
-import logging
-import warnings
-
-# Suppress benign third-party tensor warnings during initialization
-warnings.filterwarnings("ignore", category=UserWarning, module="e3nn")
-warnings.filterwarnings("ignore", category=UserWarning, module="torch")
-warnings.filterwarnings("ignore", message=".*TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD.*")
-warnings.filterwarnings("ignore", message=".*cuequivariance.*")
-
-for logger_name in ("e3nn", "mace", "cuequivariance"):
-    logging.getLogger(logger_name).setLevel(logging.ERROR)
-
 # -----------------------------------------------------------------------------
 # 1. Package Metadata & Physical Constants
 # -----------------------------------------------------------------------------
@@ -111,12 +99,13 @@ _CORE_EXPORTS = [
 # 3. Interatomic Potentials
 # -----------------------------------------------------------------------------
 from canvas.potentials.base import BasePotential
-from canvas.potentials.eam import EAMPotential
-from canvas.potentials.sw import SWPotential
-from canvas.potentials.meam import MEAMPotential
-from canvas.potentials.tersoff import TersoffPotential
-from canvas.potentials.lennard_jones import LennardJonesPotential
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.empirical.eam import EAMPotential
+from canvas.potentials.empirical.sw import SWPotential
+from canvas.potentials.empirical.meam import MEAMPotential
+from canvas.potentials.empirical.tersoff import TersoffPotential
+from canvas.potentials.empirical.lennard_jones import LennardJonesPotential
+from canvas.potentials.mlip.mace import MACEPotential
+from canvas.potentials.mlip.mace_field import MACEFieldPotential
 
 _POT_EXPORTS = [
     "BasePotential",
@@ -126,86 +115,183 @@ _POT_EXPORTS = [
     "TersoffPotential",
     "LennardJonesPotential",
     "MACEPotential",
+    "MACEFieldPotential",
 ]
 
 # -----------------------------------------------------------------------------
 # 4. Functional Engines (Unified Subpackage Cascade Assembly)
 # -----------------------------------------------------------------------------
 # Structural Relaxation & Geometry Optimization
-from canvas.relax import *
-from canvas.relax import __all__ as _relax_all
+# Resolve task exports on demand so importing canvas does not load plotters.
+_TASK_EXPORTS = {
+    "relax": """
+        TASK_NAME TASK_DESCRIPTION RELAX_SPECS SPECS DEFAULT_RELAX_PARAMS
+        RELAX_ALIASES resolve_relax_params generate_template RelaxEngine
+        StructureOptimizer UnitCellFilter FrechetCellFilter SymmetryProjector
+        get_analytical_gradients LineSolvers FireSolver QuickMinSolver
+        ExpPrecon estimate_nearest_neighbor_distance RelaxResult RelaxPlotter
+        plot_relax plot_convergence
+    """.split(),
+    "phonon": """
+        PhononEngine PhononResult StrictPhononSolver StrictForceConstants
+        read_force_constants read_full_force_constants write_force_constants
+        WangNAC PhononDosIntegrator DisplacementRunner PhononVerificationSuite
+        TDEPEngine AnharmonicEngine IFC3Engine PhononPlotter plot_phonon
+        plot_fatband plot_thermo plot_velocity plot_tdep_comparison
+        PHONON_SPECS DEFAULT_PHONON_PARAMS PHONON_ALIASES determine_qmesh
+        resolve_phonon_params generate_template
+    """.split(),
+    "anharmonic": """
+        AnharmonicEngine IFC3Engine AnharmonicResult
+        ThreePhononScatteringEngine AnharmonicTripletEngine AnharmonicPlotter
+        LAYOUT_CONFIG plot_anharmonic DEFAULT_ANHARMONIC_PARAMS
+        resolve_anharmonic_params
+    """.split(),
+    "sscha": """
+        SupercellCorrelationMatrix StochasticFCExtractor SSCHAEngine
+        SSCHAResult SSCHAPlotter DEFAULT_SSCHA_PARAMS SSCHA_ALIASES
+        resolve_sscha_params
+    """.split(),
+    "unfolding": """
+        UnfoldingMapper get_commensurate_points SupercellDynamicalMatrixSolver
+        UnfoldingProjector UnfoldingResult UnfoldingPlotter
+        PhononUnfoldingEngine UnfoldingVerificationSuite
+        DEFAULT_UNFOLDING_PARAMS UNFOLDING_ALIASES resolve_unfolding_params
+    """.split(),
+    "md": """
+        MDEngine MDResult MDPlotter sanitize_md_params concat_extxyz_files
+        unwrap_trajectory_coordinates VelocityVerlet BussiNVT
+        NoseHooverChainNVT LangevinNVT BerendsenNVT AndersenNVT
+        IsotropicMTKNPT BerendsenNPT ParrinelloRahmanNPH thermalize_velocities
+        remove_center_of_mass_drift remove_rigid_rotation
+        scale_to_exact_temperature TrajectoryAnalyzer DiffusionAnalyzer
+        compute_rdf compute_coordination_number
+        compute_bond_angle_distribution compute_msd fit_diffusion_coefficient
+        compute_self_van_hove compute_non_gaussian_parameter compute_vacf_vdos
+        compute_heat_capacity_cv compute_heat_capacity_cp
+        compute_isothermal_compressibility
+        compute_thermal_expansion_coefficient extract_thermodynamic_properties
+        compute_distinct_van_hove compute_intermediate_scattering
+        compute_dynamic_structure_factor compute_four_point_susceptibility
+        compute_residence_correlation compute_dynamic_coordination
+        compute_hydrogen_bond_dynamics compute_ionic_conductivity
+        compute_arrhenius_analysis compute_ion_hopping compute_steinhardt
+        compute_crystallinity compute_nonaffine_d2min compute_warren_cowley
+        compute_time_resolved_rdf compute_rdf_2d trajectory_quality read_pcdat
+        read_xdatcar compute_thermal_conductivity heat_correlations
+    """.split(),
+    "akmc": "AKMCEngine AKMCResult AKMCPlotter resolve_akmc_params".split(),
+    "mc": """
+        run_mc_workflow EnsembleResult chain_stats diagnose monitor MCEngine
+        GCMCEngine GCMCResult KMCEngine KMCEvent ParallelTempering
+        GeneticAlgorithm SGCMCEngine WangLandauMC MultiShellSROAnalyzer
+        compute_multishell_sro MCResult MCPlotter MC_SPECS DEFAULT_MC_PARAMS
+        MC_ALIASES SCHEDULE_ALIASES SWAP_MODE_ALIASES MCParams
+        resolve_mc_params sanitize_mc_params generate_template
+    """.split(),
+    "soec": """
+        SOECEngine DirectionalElasticity ThermalSOECEngine SOECResult
+        SOECPlotter plot_soec plot_soec_fits apply_affine_strain
+        elastic_tensor_to_voigt voigt_to_elastic_tensor voigt_to_strain_tensor
+        stress_tensor_to_voigt get_stress_strain_modes get_energy_strain_modes
+        SOEC_SPECS DEFAULT_SOEC_PARAMS SOEC_ALIASES DEFAULT_ELASTIC_PARAMS
+        ELASTIC_ALIASES resolve_soec_params resolve_elastic_params
+        generate_template
+    """.split(),
+    "toec": """
+        SOECEngine ThermalSOECEngine SOECResult SOECPlotter plot_soec
+        plot_soec_fits apply_affine_strain voigt_to_strain_tensor
+        stress_tensor_to_voigt get_stress_strain_modes get_energy_strain_modes
+        SOEC_SPECS DEFAULT_SOEC_PARAMS SOEC_ALIASES DEFAULT_ELASTIC_PARAMS
+        ELASTIC_ALIASES resolve_soec_params resolve_elastic_params
+        generate_template TOECEngine TOECResult TOECPlotter plot_toec
+        plot_toec_fits apply_finite_strain cauchy_to_second_piola_kirchhoff
+        get_toec_energy_modes get_toec_stress_modes
+        strain_tensor_to_deformation_gradient stress_tensor_to_voigt_2nd_pk
+        DEFAULT_TOEC_PARAMS TOEC_ALIASES TOEC_SPECS resolve_toec_params
+    """.split(),
+    "eos": """
+        TASK_NAME TASK_DESCRIPTION EOS_SPECS SPECS DEFAULT_EOS_PARAMS
+        EOS_ALIASES MODEL_NAME_ALIASES resolve_eos_params generate_template
+        EOSEngine EOSResult EOSPlotter plot_eos EOS_REGISTRY birch_murnaghan
+        vinet fit_sjeos get_eos_initial_guess get_eos_bounds
+        eos_parabolic_energy eos_parabolic_pressure eos_murnaghan_energy
+        eos_murnaghan_pressure eos_bm3_energy eos_bm3_pressure eos_bm4_energy
+        eos_bm4_pressure eos_vinet_energy eos_vinet_pressure
+        eos_poirier_tarantola_energy eos_poirier_tarantola_pressure
+        eos_sj_energy eos_sj_pressure eos_anton_schmidt_energy
+        eos_anton_schmidt_pressure
+    """.split(),
+    "tensile": """
+        TensileEngine TensileResult TensilePlotter plot_tensile
+        plot_deformation DEFAULT_TENSILE_PARAMS TENSILE_ALIASES
+        resolve_tensile_params
+    """.split(),
+    "gsfe": """
+        GSFEngine GSFEResult GSFEPlotter GSFEMEPSolver LayerAnalyzer
+        circular_mean_fractional compute_shear_stress_field plot_gsfe
+        GSFE_SPECS DEFAULT_GSFE_PARAMS GSFE_ALIASES resolve_gsfe_params
+    """.split(),
+    "piezoelectricity": ["run_piezoelectricity"],
+    "ferroelectricity": ["run_ferroelectricity"],
+    "polarization": ["run_polarization"],
+    "fracture": """
+        FractureEngine FracturePlotter FractureResult
+    """.split(),
+    "segregation": """
+        SegregationEngine SegregationPlotter SegregationResult
+    """.split(),
+    "interface": """
+        InterfaceEngine InterfacePlotter InterfaceResult
+    """.split(),
+    "surface": """
+        SurfaceEngine SurfaceResult SurfacePlotter
+    """.split(),
+    "defect": """
+        DefectEngine DefectGenerator DefectResult DefectPlotter
+    """.split(),
+    "neb": """
+        NEBEngine NEBResult NEBEndpointLoader NEBForceEngine NEBInterpolator
+        NEBFIREOptimizer NEBQuickMinOptimizer NEBPlotter TSVibrationalAnalyzer
+        TSVibrationalResult DEFAULT_NEB_PARAMS NEB_ALIASES resolve_neb_params
+        plot_mep plot_neb
+    """.split(),
+    "qha": """
+        QHAEngine QHAResult QHAPlotter plot_qha QHA_SPECS DEFAULT_QHA_PARAMS
+        QHA_ALIASES resolve_qha_params generate_template
+    """.split(),
+    "train": """
+        TrainEngine TrainResult resolve_train_params plot_train_loss
+        plot_train_parity
+    """.split(),
+    "crystor": """
+        CrystorEngine CrystorPlotter CrystorResult CRYSTOR_SPECS
+        CRYSTOR_ALIASES DEFAULT_CRYSTOR_PARAMS resolve_crystor_params
+    """.split(),
+}
+_PUBLIC_MODULE = {
+    name: module for module, names in _TASK_EXPORTS.items() for name in names
+}
 
-# Lattice Dynamics (Phonon)
-from canvas.phonon import *
-from canvas.phonon import __all__ as _phonon_all
 
-# Anharmonic Lattice Dynamics & Three-Phonon Scattering (Anharmonic)
-from canvas.anharmonic import *
-from canvas.anharmonic import __all__ as _anharmonic_all
+def __getattr__(name):
+    """Preserve historical package-level task symbols without eager imports."""
+    from importlib import import_module
 
-# Self-Consistent Harmonic Approximation (SSCHA Quantum Renormalization)
-from canvas.sscha import *
-from canvas.sscha import __all__ as _sscha_all
+    if name in _TASK_EXPORTS:
+        return import_module(f"canvas.{name}")
+    if name not in _PUBLIC_MODULE:
+        raise AttributeError(name)
+    value = getattr(import_module(f"canvas.{_PUBLIC_MODULE[name]}"), name)
+    globals()[name] = value
+    return value
 
-# Band Unfolding
-from canvas.unfolding import *
-from canvas.unfolding import __all__ as _unfolding_all
 
-# Molecular Dynamics
-from canvas.md import *
-from canvas.md import __all__ as _md_all
+def __dir__():
+    return sorted(set(globals()) | set(__all__))
 
-# Lattice Monte Carlo & Simulated Annealing
-from canvas.mc import *
-from canvas.mc import __all__ as _mc_all
 
-# Second-Order Elastic Properties (SOEC)
-from canvas.soec import *
-from canvas.soec import __all__ as _soec_all
-
-# Third-Order Elastic Properties (TOEC)
-from canvas.toec import *
-from canvas.toec import __all__ as _toec_all
-
-# Equation of State (EOS)
-from canvas.eos import *
-from canvas.eos import __all__ as _eos_all
-
-# Quasi-Static Tensile & Shear Deformation
-from canvas.tensile import *
-from canvas.tensile import __all__ as _tensile_all
-
-# Generalized Stacking Fault Energy (GSFE)
-from canvas.gsfe import *
-from canvas.gsfe import __all__ as _gsfe_all
-
-# Nudged Elastic Band (NEB)
-from canvas.fracture import *
-from canvas.fracture import __all__ as _fracture_all
-from canvas.segregation import *
-from canvas.segregation import __all__ as _segregation_all
-from canvas.interface import *
-from canvas.interface import __all__ as _interface_all
-from canvas.surface import *
-from canvas.surface import __all__ as _surface_all
-from canvas.defect import *
-from canvas.defect import __all__ as _defect_all
-from canvas.neb import *
-from canvas.neb import __all__ as _neb_all
-
-# Quasi-Harmonic Approximation (QHA Thermodynamics)
-from canvas.qha import *
-from canvas.qha import __all__ as _qha_all
-
-# Neural Network Potential Training & Fine-Tuning
-from canvas.train import *
-from canvas.train import __all__ as _train_all
-
-# Crystal Structure Prediction & Symmetry Generation (Crystor)
-from canvas.crystor import *
-from canvas.crystor import __all__ as _crystor_all
-
-# -----------------------------------------------------------------------------
+# ----
 # 5. I/O Utilities & Checkpoint Persistence
 # -----------------------------------------------------------------------------
 from canvas.io.checkpoint import atomic_dump_json, load_checkpoint
@@ -234,26 +320,30 @@ __all__ = [
     *_META_AND_CONSTANTS,
     *_CORE_EXPORTS,
     *_POT_EXPORTS,
-    *_relax_all,
-    *_phonon_all,
-    *_anharmonic_all,
-    *_sscha_all,
-    *_unfolding_all,
-    *_md_all,
-    *_mc_all,
-    *_soec_all,
-    *_toec_all,
-    *_eos_all,
-    *_tensile_all,
-    *_gsfe_all,
-    *_interface_all,
-    *_fracture_all,
-    *_segregation_all,
-    *_surface_all,
-    *_defect_all,
-    *_neb_all,
-    *_qha_all,
-    *_train_all,
-    *_crystor_all,
+    *_TASK_EXPORTS["relax"],
+    *_TASK_EXPORTS["phonon"],
+    *_TASK_EXPORTS["anharmonic"],
+    *_TASK_EXPORTS["sscha"],
+    *_TASK_EXPORTS["unfolding"],
+    *_TASK_EXPORTS["md"],
+    *_TASK_EXPORTS["akmc"],
+    *_TASK_EXPORTS["mc"],
+    *_TASK_EXPORTS["soec"],
+    *_TASK_EXPORTS["toec"],
+    *_TASK_EXPORTS["eos"],
+    *_TASK_EXPORTS["tensile"],
+    *_TASK_EXPORTS["gsfe"],
+    *_TASK_EXPORTS["interface"],
+    *_TASK_EXPORTS["piezoelectricity"],
+    *_TASK_EXPORTS["ferroelectricity"],
+    *_TASK_EXPORTS["polarization"],
+    *_TASK_EXPORTS["fracture"],
+    *_TASK_EXPORTS["segregation"],
+    *_TASK_EXPORTS["surface"],
+    *_TASK_EXPORTS["defect"],
+    *_TASK_EXPORTS["neb"],
+    *_TASK_EXPORTS["qha"],
+    *_TASK_EXPORTS["train"],
+    *_TASK_EXPORTS["crystor"],
     *_IO_EXPORTS,
 ]

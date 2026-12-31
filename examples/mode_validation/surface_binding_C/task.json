@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "surface",
+    "input_structure": "stack.extxyz",
+    "pbc_dimension": 2
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.001,
+    "lj_sigma": 3.2,
+    "lj_cutoff": 9.0
+  },
+  "surface": {
+    "surface_type": "binding",
+    "separation_range": [
+      -0.5,
+      7.5
+    ],
+    "separation_step": 0.1,
+    "output_prefix": "sample"
+  }
+}

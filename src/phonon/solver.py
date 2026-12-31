@@ -34,8 +34,11 @@ from typing import List, Tuple
 import numpy as np
 
 from canvas.constants import EV_AMU_ANG2_TO_THZ
+from canvas.core import _native
+from canvas.core.execution import current_execution, ordered_q_map
 from canvas.phonon.force_constants import StrictForceConstants
-from canvas.phonon.nac import WangNAC
+from canvas.phonon.gamma import signed_frequencies, translation_eigensystem
+from canvas.phonon.nac import SheetNAC, WangNAC
 
 
 class StrictPhononSolver:
@@ -55,7 +58,7 @@ class StrictPhononSolver:
         fatal_tol: float = 0.20,
         quiet: bool = False,
         *,
-        nac: WangNAC = None,
+        nac: WangNAC | SheetNAC = None,
         masses=None,
     ) -> None:
         self.fc = fc_data
@@ -74,6 +77,7 @@ class StrictPhononSolver:
         self.num_sc = int(self.fc.supercell.num_atoms)
         self.dim = 3 * self.num_prim
         self._warned_hermitian = False
+        self._warned_gamma = False
 
         if np.shape(self.fc.ifc) != (self.num_prim, 3, self.num_sc, 3):
             raise ValueError("Invalid compact IFC2 array shape")
@@ -91,13 +95,18 @@ class StrictPhononSolver:
             raise ValueError("Atomic masses must be positive and finite")
 
         if self.nac is not None:
-            if not all(self.fc.primitive.pbc) or not all(self.fc.supercell.pbc):
-                raise ValueError("Wang NAC requires a 3D bulk periodic cell.")
             if self.nac.born.shape != (self.num_prim, 3, 3):
                 raise ValueError("Born tensors must match the primitive structure atom count.")
-            self._nac_reciprocal = self.fc.primitive.reciprocal_lattice
-            self._nac_scale = (4 * np.pi * self.nac.factor * self.num_prim
-                               / (self.fc.primitive.volume * self.num_sc))
+            if isinstance(self.nac, SheetNAC):
+                if (sum(self.fc.primitive.pbc) != 2
+                        or not np.array_equal(self.fc.primitive.pbc, self.fc.supercell.pbc)):
+                    raise ValueError("Sheet NAC requires matching 2D periodic cells.")
+            else:
+                if not all(self.fc.primitive.pbc) or not all(self.fc.supercell.pbc):
+                    raise ValueError("Wang NAC requires a 3D bulk periodic cell.")
+                self._nac_reciprocal = self.fc.primitive.reciprocal_lattice
+                self._nac_scale = (4 * np.pi * self.nac.factor * self.num_prim
+                                   / (self.fc.primitive.volume * self.num_sc))
 
         self.ws_shifts: List[List[np.ndarray]] = self._precompute_wigner_seitz_shifts()
 
@@ -209,7 +218,7 @@ class StrictPhononSolver:
         contributions = (
             self.fc.ifc.transpose(0, 2, 1, 3) * prefactors[:, :, None, None]
         )
-        if self.nac is not None:
+        if self.nac is not None and not isinstance(self.nac, SheetNAC):
             effective = self.nac.effective_charges(q, self._nac_reciprocal)
             if effective is not None:
                 charges, screening = effective
@@ -229,7 +238,10 @@ class StrictPhononSolver:
             (self._pair_sources, np.tile(pidx, self.num_prim)),
             contributions.reshape(-1, 3, 3),
         )
-        return blocks.transpose(0, 2, 1, 3).reshape(self.dim, self.dim)
+        raw = blocks.transpose(0, 2, 1, 3).reshape(self.dim, self.dim)
+        if isinstance(self.nac, SheetNAC):
+            raw += self.nac.correction(self.fc.primitive, q, masses)
+        return raw
 
     def _supports_batch_sampling(self):
         """Keep custom solvers and instance-level solver hooks on the old path."""
@@ -272,18 +284,27 @@ class StrictPhononSolver:
             prefactors /= np.sqrt(masses[:, None] * masses[pidx][None, :])[
                 :, :, None
             ]
-            contributions = (
-                self.fc.ifc.transpose(0, 2, 1, 3)[..., None]
-                * prefactors[:, :, None, None, :]
-            )
             blocks = np.zeros(
                 (self.num_prim, self.num_prim, 3, 3, count), dtype=complex
             )
-            np.add.at(
-                blocks,
-                (self._pair_sources, np.tile(pidx, self.num_prim)),
-                contributions.reshape(-1, 3, 3, count),
-            )
+            native = _native.select("dynamical", prefactors.size >= 4096)
+            if (native and self.fc.ifc.dtype == np.float64
+                    and prefactors.dtype == np.complex128
+                    and self.fc.ifc.shape == (self.num_prim, 3, self.num_sc, 3)
+                    and pidx.shape == (self.num_sc,) and pidx.dtype == np.int64):
+                native(self.num_prim, self.num_sc, count, np.ascontiguousarray(pidx),
+                       np.ascontiguousarray(self.fc.ifc),
+                       np.ascontiguousarray(prefactors), blocks)
+            else:
+                contributions = (
+                    self.fc.ifc.transpose(0, 2, 1, 3)[..., None]
+                    * prefactors[:, :, None, None, :]
+                )
+                np.add.at(
+                    blocks,
+                    (self._pair_sources, np.tile(pidx, self.num_prim)),
+                    contributions.reshape(-1, 3, 3, count),
+                )
             matrices = blocks.transpose(4, 0, 2, 1, 3).reshape(
                 count, self.dim, self.dim
             )
@@ -294,9 +315,31 @@ class StrictPhononSolver:
     def _iter_eigensolutions(self, q_points, eigenvectors=True, imaginary_tol=0.05):
         """Batch native solves, retaining serial gauges for sensitive spectra."""
         points = np.asarray(q_points, dtype=float)
+        params = current_execution(getattr(self, "_execution_params", None))
+        size = 1 if self.nac is not None else self._matrix_batch_size()
+        if ((params["num_workers"] == 1 and params["parallel_backend"] != "mpi")
+                or len(points) <= size):
+            yield from self._solve_mesh_chunk(points, eigenvectors, imaginary_tol)
+            return
+        # Preserve the same Fourier block boundaries as the serial solver.
+        # Only wavevector slices and bounded outputs pass through the queue.
+        chunks = (
+            (start, points[start:start + size], eigenvectors, imaginary_tol)
+            for start in range(0, len(points), size)
+        )
+        yield from ordered_q_map(self._solve_mesh_job, chunks, params)
+
+    def _solve_mesh_job(self, job):
+        """One bounded block of Cartesian q points, in inverse angstroms."""
+        start, points, vectors, tolerance = job
+        (_, frequencies, modes), = self._solve_mesh_chunk(points, vectors, tolerance)
+        return start, frequencies, modes
+
+    def _solve_mesh_chunk(self, points, eigenvectors, imaginary_tol):
+        """Retain the scalar treatment of Gamma and degenerate or soft modes."""
         for start, matrices in self._iter_dynamical_matrices(points):
             if len(matrices) == 1:
-                value, vector = self._diagonalize(matrices[0], eigenvectors)
+                value, vector = self._diagonalize_at_q(points[start], matrices[0], eigenvectors)
                 yield start, value[None], vector[None] if eigenvectors else None
                 continue
             frequencies, vectors = self._diagonalize(matrices, eigenvectors)
@@ -305,9 +348,10 @@ class StrictPhononSolver:
             sensitive = self._serial_gauge_mask(
                 frequencies, matrices, eigenvectors, imaginary_tol
             )
+            sensitive |= np.all(points[start:start + len(matrices)] == 0, axis=1)
             for local in np.flatnonzero(sensitive):
                 matrix = self.dynamical_matrix(points[start + local])
-                value, vector = self._diagonalize(matrix, eigenvectors)
+                value, vector = self._diagonalize_at_q(points[start + local], matrix, eigenvectors)
                 frequencies[local] = value
                 if eigenvectors:
                     vectors[local] = vector
@@ -377,7 +421,7 @@ class StrictPhononSolver:
         derivative of the Hermitian matrix returned by ``dynamical_matrix``.
         """
         if self.nac is not None:
-            raise ValueError("Analytical group velocities with Wang NAC are not supported.")
+            raise ValueError("Analytical group velocities with NAC are not supported.")
         q = self._validate_q(q_cart)
         # Enforce the same fatal-drift contract as dynamical_matrix().
         self._check_hermiticity(self._raw_dynamical_matrix(q), "D(q)")
@@ -457,24 +501,41 @@ class StrictPhononSolver:
         else:
             eigenvalues = np.linalg.eigvalsh(matrix)
             vectors = None
-        frequencies = (
-            np.sign(eigenvalues) * np.sqrt(np.abs(eigenvalues)) * EV_AMU_ANG2_TO_THZ
-        )
+        frequencies = signed_frequencies(eigenvalues)
         return np.asarray(frequencies, dtype=np.float64), vectors
+
+    def _diagonalize_at_q(self, q_cart, matrix, eigenvectors=True):
+        """Apply the certified translation split only at exact Cartesian Gamma."""
+        if getattr(self.fc, "_asr_applied", False) and np.all(np.asarray(q_cart) == 0):
+            masses = self._masses()
+            targets = masses[np.asarray(self.fc.prim_indices)]
+            mass_factor = np.sqrt(masses[:, None] * targets[None, :])
+            scaled = np.abs(self.fc.ifc) / mass_factor[:, None, :, None]
+            scale = float(scaled.sum(axis=(2, 3)).max())
+            result = translation_eigensystem(
+                matrix, masses, scale, self.num_sc, eigenvectors,
+            )
+            if result is not None:
+                return result
+            if not self._warned_gamma:
+                warnings.warn("Gamma translation residual exceeds assembly roundoff; "
+                              "retaining the original signed frequencies.", stacklevel=2)
+                self._warned_gamma = True
+        return self._diagonalize(matrix, eigenvectors)
 
     def _solve_frequencies(self, q_cart: np.ndarray) -> np.ndarray:
         """Return signed frequencies without allocating normal-mode vectors."""
-        return self._diagonalize(self.dynamical_matrix(q_cart), False)[0]
+        return self._diagonalize_at_q(q_cart, self.dynamical_matrix(q_cart), False)[0]
 
     def solve_eigenvalues(self, q_cart: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """Return signed ordinary frequencies in THz and eigenvectors as columns.
 
         A negative returned frequency encodes an imaginary mode: the actual
         harmonic angular frequency is imaginary rather than a negative real
-        frequency. Small negative eigenvalues are intentionally *not* clipped,
-        so tests can detect residual instabilities and ASR drift.
+        frequency. Only certified rigid translations at Gamma are exact
+        zeros. Other eigenvalues retain their signs.
         """
-        return self._diagonalize(self.dynamical_matrix(q_cart))
+        return self._diagonalize_at_q(q_cart, self.dynamical_matrix(q_cart))
 
 
 __all__ = ["StrictPhononSolver"]

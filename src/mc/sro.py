@@ -46,6 +46,7 @@ import numpy as np
 
 from canvas.core.geometry import minimum_image
 from canvas.core.structure import Structure
+from canvas.mc.neighbors import site_edges
 
 
 class MultiShellSROAnalyzer:
@@ -179,7 +180,12 @@ class MultiShellSROAnalyzer:
         )
 
         concentrations = self._compute_active_concentrations(atom_species_idx)
-        dist_matrix = self.compute_distance_matrix()
+        # One search for all shells, including overlapping custom intervals.
+        pairs, _, distances = site_edges(
+            self.structure, self.structure.pbc, np.max(self.upper_cutoffs, initial=0.)
+        )
+        left, right = atom_species_idx[pairs.T]
+        active = (left >= 0) & (right >= 0)
 
         sro_tensor = np.zeros(
             (self.num_shells, self.num_species, self.num_species), dtype=np.float64
@@ -189,29 +195,13 @@ class MultiShellSROAnalyzer:
             r_min = self.lower_cutoffs[m]
             r_max = self.upper_cutoffs[m]
 
-            # Shell mask for distances in (r_min, r_max]
-            shell_mask = (dist_matrix > r_min) & (dist_matrix <= r_max)
-
-            # Pair transition frequency matrix: N_pairs[i, j]
-            pair_counts = np.zeros((self.num_species, self.num_species), dtype=np.float64)
-            # Total shell neighbors around species i belonging to active ensemble
-            total_shell_neighbors = np.zeros(self.num_species, dtype=np.float64)
-
-            for atom_i in range(self.num_atoms):
-                sp_i = atom_species_idx[atom_i]
-                if sp_i < 0:
-                    continue  # Skip vacancies or non-participating species
-
-                # Get all neighbors of atom_i in shell m
-                neighbor_indices = np.where(shell_mask[atom_i])[0]
-
-                for atom_j in neighbor_indices:
-                    sp_j = atom_species_idx[atom_j]
-                    if sp_j < 0:
-                        continue  # Skip vacancies in coordination shell
-
-                    pair_counts[sp_i, sp_j] += 1.0
-                    total_shell_neighbors[sp_i] += 1.0
+            mask = active & (distances > r_min) & (distances <= r_max)
+            # Count both directions, including two contributions for like species.
+            codes = left[mask].astype(np.int64) * self.num_species + right[mask]
+            counts = np.bincount(codes, minlength=self.num_species**2)
+            counts = counts.reshape(self.num_species, self.num_species)
+            pair_counts = (counts + counts.T).astype(np.float64)
+            total_shell_neighbors = pair_counts.sum(axis=1)
 
             # Evaluate conditional probabilities P_{ij} and Warren-Cowley alpha
             for i in range(self.num_species):

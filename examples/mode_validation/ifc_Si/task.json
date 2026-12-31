@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "anharmonic",
+    "input_structure": "POSCAR",
+    "pbc_dimension": 3
+  },
+  "anharmonic": {
+    "output_prefix": "sample",
+    "supercell_matrix": [
+      3,
+      3,
+      3
+    ],
+    "auto_relax": false,
+    "symmetry_prec": 1e-05,
+    "displacement_symmetry": true,
+    "calculate_scattering": true,
+    "qpoint_mesh": [
+      3,
+      3,
+      3
+    ],
+    "temperatures": [
+      300.0
+    ],
+    "qpoint_symmetry": true,
+    "triplet_symmetry": true,
+    "disp_step": 0.0025,
+    "ifc2_disp": 0.0025,
+    "scattering_memory_mb": 64,
+    "input_fc2_file": "fc2.hdf5",
+    "input_fc3_file": "fc3.hdf5",
+    "fc2_supercell_file": "SPOSCAR",
+    "fc3_supercell_file": "SPOSCAR",
+    "pair_cutoff": 2.6,
+    "smearing_width": 0.3,
+    "integration_method": "gaussian",
+    "isotope_scattering": false,
+    "bte_solver": "iterative",
+    "bte_tolerance": 1e-10,
+    "bte_max_iterations": 300,
+    "transport_direction": [
+      1.0,
+      2.0,
+      3.0
+    ]
+  }
+}

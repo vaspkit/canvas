@@ -11,6 +11,7 @@ from canvas.fracture.analysis import characterize
 from canvas.fracture.relaxation import relax_scan
 from canvas.fracture.result import FractureResult
 from canvas.fracture.schema import resolve_fracture_params
+from canvas.io.config_paths import check_results
 from canvas.io.plot_config import load_plot_config
 from canvas.surface.builder import slabs
 from canvas.surface.cleavage import separate
@@ -48,6 +49,8 @@ class FractureEngine:
     def run(self) -> FractureResult:
         """Scan the same initial geometry with and without the specified solutes."""
         p = self.params
+        # Direct engine calls do not pass through the Controller's output guard.
+        check_results(dict(p, task_type="fracture", quiet=True))
         slab = self._prepare()
         inputs = {"clean": slab}
         sites = p["solute_sites"]

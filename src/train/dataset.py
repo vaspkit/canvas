@@ -8,24 +8,17 @@ from pathlib import Path
 import numpy as np
 
 from canvas.core.neighborlist import half_neighbors
-from canvas.core.structure import Structure
+from canvas.core.structure import Structure, structure_from_frame
 from canvas.io.extxyz import read_frames
+
+
+STRESS_KEYS = ("REF_stress", "stress", "virial", "virials")
 
 
 def unpack(frame):
     """Return native structure, total eV, Cartesian forces and tensile stress."""
     info, properties = frame["info"], frame["properties"]
-    structure = Structure._from_native(
-        frame["lattice"],
-        coords=frame["positions"],
-        coords_are_cartesian=True,
-        elements=frame["elements"],
-        pbc=frame["pbc"],
-        info=info,
-    )
-    for name, values in properties.items():
-        if name not in ("species", "pos"):
-            structure.add_site_property(name, values)
+    structure = structure_from_frame(frame)
     energy = next(
         (float(info[key]) for key in ("REF_energy", "energy", "Energy") if key in info),
         float("nan"),
@@ -39,7 +32,7 @@ def unpack(frame):
         np.full((structure.num_atoms, 3), np.nan),
     )
     stress = np.full((3, 3), np.nan)
-    for key in ("REF_stress", "stress", "virial", "virials"):
+    for key in STRESS_KEYS:
         if key in info:
             raw = np.asarray(
                 info[key].split() if isinstance(info[key], str) else info[key],
@@ -70,7 +63,8 @@ def frame_weight(cell, p):
 class FrameIndex:
     """Keep file offsets only. Each requested block owns its array storage."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, preserve_cartesian=False):
+        self.preserve_cartesian = preserve_cartesian
         self.path = Path(path)
         self.offsets = []
         with self.path.open("rb") as stream:
@@ -104,11 +98,18 @@ class FrameIndex:
     def __getitem__(self, i):
         from io import StringIO
 
-        return unpack(next(read_frames(StringIO(self.block(i).decode()))))
+        frame = next(read_frames(StringIO(self.block(i).decode())))
+        sample = unpack(frame)
+        if self.preserve_cartesian:
+            # Avoid a Cartesian -> fractional -> Cartesian round trip.
+            sample[0].cart_coords = frame["positions"]
+        return sample
 
 
 def split(engine):
     """Partition random frames, stratified classes or intact trajectories."""
+    from .holdout import GROUP_KEYS
+
     p = engine.params
     index = FrameIndex(engine.raw_train_file)
     method = p["split_method"]
@@ -116,8 +117,8 @@ def split(engine):
     groups = defaultdict(list)
     for i, frame in enumerate(read_frames(engine.raw_train_file)):
         info = frame["info"]
-        key = "trajectory_id" if method == "trajectory" else "config_type"
-        if method != "random" and key not in info:
+        key = GROUP_KEYS.get(method, "config_type")
+        if method != "random" and (info.get(key) is None or not str(info[key]).strip()):
             raise ValueError(f"split_method={method} requires ExtXYZ {key}")
         groups[str(info[key]) if method != "random" else "all"].append(i)
     fractions = [p["valid_fraction"], p["test_fraction"]]
@@ -135,7 +136,7 @@ def split(engine):
         for j, unit in enumerate(units):
             bins[1 if j < valid else 2 if j < valid + test else 0].extend(unit)
 
-    if method == "trajectory":
+    if method in GROUP_KEYS:
         assign(list(groups.values()))
     else:
         for indices in groups.values():
@@ -181,6 +182,20 @@ def file_hash(path):
     return digest.digest()
 
 
+def geometry_key(cell):
+    """Identify permutations and lattice translations of the same frame."""
+    xyz = cell.frac_coords.copy()
+    xyz[:, np.asarray(cell.pbc, bool)] %= 1
+    xyz = np.round(xyz, 10)
+    xyz[:, np.asarray(cell.pbc, bool)] %= 1
+    rows = sorted((el, *v) for el, v in zip(cell.elements, xyz + 0.0))
+    return hashlib.sha256(
+        repr(
+            (rows, tuple(cell.pbc), np.round(cell.lattice, 10).tolist())
+        ).encode()
+    ).digest()
+
+
 def audit(engine):
     """Reject invalid labels, near coincidences and repeated geometries."""
     p = engine.params
@@ -190,6 +205,11 @@ def audit(engine):
         ("train", engine.train_file),
         ("valid", engine.valid_file),
         ("test", p.get("test_file")),
+        ("pt_train", p.get("pt_train_file")),
+        ("pt_valid", p.get("pt_valid_file")),
+        *((f"{head}.{part}", files[part])
+          for head, files in p.get("additional_heads", {}).items()
+          for part in ("train_file", "valid_file")),
     ):
         if not path:
             continue
@@ -210,7 +230,10 @@ def audit(engine):
                 or not np.isfinite(f).all()
             ):
                 raise ValueError(f"Invalid energy or forces in {where}")
-            if p["compute_stress"] and (
+            optional = name in ("pt_train", "pt_valid") and not any(
+                k in cell.info for k in STRESS_KEYS
+            )
+            if p["compute_stress"] and not optional and (
                 not np.isfinite(s).all() or not np.allclose(s, s.T)
             ):
                 raise ValueError(f"Invalid or missing stress in {where}")
@@ -223,16 +246,7 @@ def audit(engine):
             ):
                 raise ValueError(f"Distance below min_distance in {where}")
             if p["check_duplicates"]:
-                xyz = cell.frac_coords.copy()
-                xyz[:, np.asarray(cell.pbc, bool)] %= 1
-                xyz = np.round(xyz, 10)
-                xyz[:, np.asarray(cell.pbc, bool)] %= 1
-                rows = sorted((el, *v) for el, v in zip(cell.elements, xyz + 0.0))
-                key = hashlib.sha256(
-                    repr(
-                        (rows, tuple(cell.pbc), np.round(cell.lattice, 10).tolist())
-                    ).encode()
-                ).digest()
+                key = geometry_key(cell)
                 if key in seen:
                     raise ValueError(f"Duplicate geometry in {where} and {seen[key]}")
                 seen[key] = where

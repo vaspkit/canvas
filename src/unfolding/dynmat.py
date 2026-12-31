@@ -18,7 +18,8 @@ import warnings
 from typing import Tuple
 import numpy as np
 
-from canvas.constants import EV_AMU_ANG2_TO_THZ
+from canvas.core.execution import ordered_map
+from canvas.phonon.gamma import signed_frequencies, translation_eigensystem
 from canvas.phonon.solver import StrictPhononSolver
 from canvas.unfolding.mapper import UnfoldingMapper
 
@@ -264,7 +265,24 @@ class SupercellDynamicalMatrixSolver:
 
     @staticmethod
     def _frequencies(eigenvalues: np.ndarray) -> np.ndarray:
-        return np.sign(eigenvalues) * np.sqrt(np.abs(eigenvalues)) * EV_AMU_ANG2_TO_THZ
+        return signed_frequencies(eigenvalues)
+
+    def _ordered_solutions(self, points):
+        """Solve independent folded K points before ordered Bloch projection.
+
+        Mass-only disorder can switch the eigenspace gauge after a degeneracy.
+        Keep that prefix sequential until the dense route is fixed, so worker
+        assignment never determines the gauge of later channel projections.
+        """
+        iterator = iter(points)
+        if self.mass_disorder and not self._prefer_dense_host_solve:
+            for point in iterator:
+                yield self.solve(point)
+                if self._prefer_dense_host_solve:
+                    break
+        yield from ordered_map(
+            self.solve, iterator, getattr(self, "_execution_params", None)
+        )
 
     def solve(self, k_sc_cart: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         # Preserve pure G sectors for a pristine crystal even when eigenvalues
@@ -275,15 +293,35 @@ class SupercellDynamicalMatrixSolver:
                 raise ValueError("K must be a finite Cartesian 3-vector")
             b = self.mapper.primitive.reciprocal_lattice
             kp = k @ np.linalg.inv(b)
-            eigenvalues, vectors = [], []
+            frequencies, vectors = [], []
             for gi, g in enumerate(self.comm_points):
-                val, vec = np.linalg.eigh(self.prim_solver.dynamical_matrix((kp + g) @ b))
-                eigenvalues.extend(val)
+                q = (kp + g) @ b
+                matrix = self.prim_solver.dynamical_matrix(q)
+                freq, vec = self.prim_solver._diagonalize_at_q(q, matrix)
+                frequencies.extend(freq)
                 block = self.u_mat[:, gi*self.dim_prim:(gi+1)*self.dim_prim]
                 vectors.append(block @ vec)
-            freqs = self._frequencies(np.asarray(eigenvalues))
+            freqs = np.asarray(frequencies)
             order = np.argsort(freqs)
             return freqs[order], np.concatenate(vectors, axis=1)[:, order]
+        if self.enforce_asr and np.all(np.asarray(k_sc_cart) == 0):
+            k = np.asarray(k_sc_cart, dtype=float)
+            # Keep the dense Gamma construction used by the mass-disorder path.
+            matrix = (self._dense_host_matrix(k) if self._uses_native_bloch_transform()
+                      else self.build_matrix(k))
+            self._check_hermiticity(matrix)
+            matrix = 0.5 * (matrix + matrix.conj().T)
+            if self.periodic_solver is not None:
+                return self.periodic_solver._diagonalize_at_q(k, matrix)
+            raw = np.abs(self.fc.ifc)
+            scale = float(raw.sum(axis=(2, 3)).max() / np.min(self.masses))
+            result = translation_eigensystem(matrix, self.masses, scale, raw.shape[2])
+            if result is not None:
+                return result
+            warnings.warn("Unfolding Gamma translation residual exceeds assembly roundoff; "
+                          "retaining the original signed frequencies.", stacklevel=2)
+            values, vectors = np.linalg.eigh(matrix)
+            return self._frequencies(values), vectors
         if self.prim_solver is not None and self._uses_native_bloch_transform():
             k = np.asarray(k_sc_cart, dtype=float)
             if k.shape != (3,) or not np.all(np.isfinite(k)):

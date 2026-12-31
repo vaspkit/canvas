@@ -1,0 +1,8 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "pcdat",
+  "analysis_output": "out.json",
+  "analysis_params": {
+    "filename": "PCDAT"
+  }
+}

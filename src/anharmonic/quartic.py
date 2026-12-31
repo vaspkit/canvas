@@ -1,5 +1,8 @@
 """Direct small-mesh four-phonon linewidths from ordered real-space IFC4."""
 
+from contextlib import nullcontext
+from io import BytesIO
+
 import numpy as np
 
 from canvas.anharmonic.integration import _multiplets
@@ -145,3 +148,51 @@ def four_phonon_widths(engine, indices, points, frequencies, eigenvectors, bose)
     if not np.isfinite(widths).all():
         raise FloatingPointError("Nonfinite four-phonon linewidth.")
     return widths
+
+
+def fit_cell_quartic(primitive, displacement_a, residual_force_ev_a, directions, *,
+                     held_out, output_file, memory_mb):
+    """Fit sparse intra-cell terms c*(direction dot displacement)^4/24."""
+    from itertools import product
+
+    u, force, basis = [np.asarray(a,float) for a in
+                       (displacement_a, residual_force_ev_a, directions)]
+    test = np.asarray(held_out)
+    if (u.ndim != 3 or u.shape[1:] != (primitive.num_atoms,3) or force.shape != u.shape
+            or basis.ndim != 3 or basis.shape[1:] != u.shape[1:] or not len(basis)
+            or test.dtype != bool or test.shape != (len(u),) or not test.any() or test.all()
+            or not all(np.isfinite(a).all() for a in (u,force,basis))
+            or not np.allclose(basis.sum(axis=1), 0., atol=1e-12)
+            or not np.isfinite(memory_mb) or memory_mb<=0):
+        raise ValueError("Use finite [sample,atom,3] data, internal directions and holdout mask.")
+    # Estimate includes the force design, its solve copy and sparse ordered terms.
+    count = sum(int(np.count_nonzero(v))**4 for v in basis)
+    required = 8*u.size*(3*len(basis)+2)+count*512
+    if required > memory_mb*1024**2:
+        raise MemoryError("Sparse quartic fit exceeds the supplied memory estimate.")
+    projection = np.einsum("sij,mij->sm",u,basis)
+    design = -np.einsum("sm,mij->sijm",projection**3/6,basis)
+    train = design[~test].reshape(-1,len(basis))
+    coefficients, _, rank, sv = np.linalg.lstsq(train,force[~test].ravel(),rcond=None)
+    if rank != len(basis):
+        raise ValueError("Insufficient independent displacement information.")
+    residual = design @ coefficients-force
+    entries = {}
+    for c, direction in zip(coefficients,basis.reshape(len(basis),-1)):
+        for key in product(np.flatnonzero(direction).tolist(),repeat=4):
+            entries[key] = entries.get(key,0.) + c*np.prod(direction[list(key)])
+    dof = np.array(list(entries),dtype=int)
+    values = np.array(list(entries.values()))
+    # File paths retain exclusive creation. Request clients may instead
+    # supply their own in-memory destination and retain ownership of it.
+    target = (nullcontext(output_file) if isinstance(output_file, BytesIO)
+              else open(output_file, "xb"))
+    with target as stream:
+        np.savez_compressed(stream, elements=primitive.elements, lattice=primitive.lattice,
+                            frac_coords=primitive.frac_coords, dof=dof, values=values,
+                            images=np.zeros((len(dof),3,3),dtype=int))
+    return dict(coefficients_ev_a4=coefficients, condition=sv[0]/sv[-1],
+                terms=len(entries), estimated_bytes=required,
+                training_rms_ev_a=np.sqrt(np.mean(residual[~test]**2)),
+                held_rms_ev_a=np.sqrt(np.mean(residual[test]**2)),
+                held_max_ev_a=abs(residual[test]).max())

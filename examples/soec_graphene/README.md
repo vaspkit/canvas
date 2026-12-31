@@ -15,7 +15,7 @@ plot configuration, and reference definitions. For a new run, choose a fresh
 output directory.
 
 ```sh
-model=../../benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model
+model=../../models/mace-mh-1.model
 base=../../benchmark/example_outputs/soec_graphene/my_run
 python run.py --validate-only --model "$model"
 python run.py --format python --model "$model" --output-dir "$base/python"
@@ -56,11 +56,11 @@ The `publication/` directory contains the vector PDF and
 The completed Python result gives **343.916 N/m**, or **+1.15%** versus the
 AFM value. Python, `task.in`, and JSON agree across 78 saved fields at
 `rtol=1e-9` and `atol=1e-11`. See the
-[vector PDF](../../benchmark/example_outputs/soec_graphene/lesson_validation_20261124/publication/graphene_young_modulus.pdf)
+vector PDF (local archive `benchmark/example_outputs/soec_graphene/lesson_validation_20261124/publication/graphene_young_modulus.pdf`)
 and its
-[comparison data](../../benchmark/example_outputs/soec_graphene/lesson_validation_20261124/publication/cross_validation.json).
+comparison data (local archive `benchmark/example_outputs/soec_graphene/lesson_validation_20261124/publication/cross_validation.json`).
 The independent 3D elastic example on
-[diamond](../../benchmark/tutorial_runs/soec_diamond/run01/experiment/experimental_comparison.txt)
+diamond (local archive `benchmark/tutorial_runs/soec_diamond/run01/experiment/experimental_comparison.txt`)
 uses ultrasonic cubic stiffnesses as its separate reference. Its reported errors
 range from −16.96% to +14.49% across stiffness components and do not extend the
 graphene modulus assessment to all elastic constants.

@@ -1,0 +1,14 @@
+[system]
+task_type = interface
+input_structure = Cu.vasp
+
+[potential]
+potential_type = eam
+potential_file = CuNi.eam.alloy
+
+[interface]
+interface_type = adhesion
+upper_structure = Ni.vasp
+translation_grid = [2, 2]
+gap = 1.95
+output_prefix = result

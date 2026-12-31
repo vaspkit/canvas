@@ -1,0 +1,59 @@
+{
+  "analysis_version": 1,
+  "tool": "compare_definitions",
+  "payload": {
+    "before": {
+      "inputs": {},
+      "nodes": [
+        {
+          "id": "head",
+          "node_type": "calculation",
+          "depends_on": [],
+          "potential": {
+            "dataset_type": "pbe"
+          }
+        },
+        {
+          "id": "relax",
+          "node_type": "calculation",
+          "depends_on": [
+            "head"
+          ]
+        },
+        {
+          "id": "other",
+          "node_type": "calculation",
+          "depends_on": []
+        }
+      ]
+    },
+    "after": {
+      "inputs": {},
+      "nodes": [
+        {
+          "id": "head",
+          "node_type": "calculation",
+          "depends_on": [],
+          "potential": {
+            "dataset_type": "r2scan"
+          }
+        },
+        {
+          "id": "relax",
+          "node_type": "calculation",
+          "depends_on": [
+            "head"
+          ]
+        },
+        {
+          "id": "other",
+          "node_type": "calculation",
+          "depends_on": [],
+          "plot": {
+            "color_map": "Blues"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,18 @@
+4
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=0 Frame=1 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.7 0.0 1.0 10
+H 0.6 0.0 1.0 11
+H 9.7 0.9 1.0 12
+O 2.5 0.0 1.0 13
+4
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=2 Frame=2 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.7 0.0 1.0 10
+H 0.6 0.0 1.0 11
+H 9.7 0.9 1.0 12
+O 5.0 0.0 1.0 13
+4
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=4 Frame=3 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.7 0.0 1.0 10
+H 0.6 0.0 1.0 11
+H 9.7 0.9 1.0 12
+O 2.5 0.0 1.0 13

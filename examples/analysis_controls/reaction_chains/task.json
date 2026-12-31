@@ -1,0 +1,63 @@
+{
+  "analysis_version": 1,
+  "tool": "reaction_chains",
+  "payload": {
+    "target": {
+      "name": "BaTiO3",
+      "composition": {
+        "Ba": 1,
+        "Ti": 1,
+        "O": 3
+      },
+      "gibbs_ev": -12,
+      "gas": false
+    },
+    "precursors": [
+      {
+        "name": "BaCO3",
+        "composition": {
+          "Ba": 1,
+          "C": 1,
+          "O": 3
+        },
+        "gibbs_ev": -9,
+        "gas": false
+      },
+      {
+        "name": "TiO2",
+        "composition": {
+          "Ti": 1,
+          "O": 2
+        },
+        "gibbs_ev": -5,
+        "gas": false
+      }
+    ],
+    "intermediates": [
+      {
+        "name": "BaO",
+        "composition": {
+          "Ba": 1,
+          "O": 1
+        },
+        "gibbs_ev": -4,
+        "gas": false
+      }
+    ],
+    "byproducts": [
+      {
+        "name": "CO2",
+        "composition": {
+          "C": 1,
+          "O": 2
+        },
+        "gibbs_ev": -4,
+        "gas": true
+      }
+    ],
+    "pressures_bar": {
+      "CO2": 1
+    },
+    "temperature_k": 700
+  }
+}

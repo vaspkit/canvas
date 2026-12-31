@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 
+from canvas.core import mpi
 from canvas.io.json_config import canonical_task, read_json_config
 
 
@@ -26,8 +27,10 @@ def add_json_cli_options(parser, task):
         parser.add_argument('--plot-only', action='store_true',
                             help='Render a saved plot archive with --plot-data.')
         parser.add_argument('--plot-data', metavar='JSON', help='Saved plot archive.')
+        parser.add_argument('--plot-receipt', metavar='JSON', help='Source receipt.')
 
 
+@mpi.collective
 def handle_module_cli(task, argv=None, *, override_options=None):
     """Handle shared modes before legacy required CLI arguments are parsed."""
     tokens = list(sys.argv[1:] if argv is None else argv)
@@ -46,6 +49,8 @@ def handle_module_cli(task, argv=None, *, override_options=None):
         for token in tokens
     )
     if not manifest:
+        if mpi.current():
+            raise ValueError("Use --run task.in or --run task.json under MPI")
         return None
     from canvas.cli import main
 

@@ -48,4 +48,4 @@ uses an independent ASE assembly, LAMMPS CG and, if needed, SciPy SLSQP
 with LAMMPS energies and forces. Inspect `comparison.json` for the raw
 forces, individual work values and acceptance. See the
 [module guide](../../src/interface/README.md) and
-[paired results](../../benchmark/interface_segregation_20261212/README.md).
+paired results (local archive `benchmark/interface_segregation_20261212/README.md`).

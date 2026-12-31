@@ -7,8 +7,9 @@ from pathlib import Path
 import re
 
 from canvas.io.json_config import canonical_task
-from canvas.io.schema import POTENTIAL_SPECS
-from canvas.potentials.ml import ML_TYPES
+from canvas.io.json_files import _finite_configuration, read_json, strict_json_loads
+from canvas.io.schema import POTENTIAL_SPECS, periodic_dimension
+from canvas.potentials.mlip.ml import INFERENCE_TYPES
 from canvas.workflow.adapters import input_ports, output_ports, prepare_parameters
 from canvas.workflow.artifacts import digest_file, load_artifact
 from canvas.workflow.transforms import validate_transform
@@ -29,40 +30,6 @@ def _absolute_paths(values, specs, base):
         )
         for key, value in values.items()
     }
-
-
-def _finite_configuration(value):
-    if isinstance(value, dict):
-        for item in value.values():
-            _finite_configuration(item)
-    elif isinstance(value, list):
-        for item in value:
-            _finite_configuration(item)
-    elif isinstance(value, float) and not math.isfinite(value):
-        raise ValueError("Workflow configuration values must be finite")
-
-
-def strict_json_loads(text):
-    """Parse JSON with duplicate-key and nonfinite-value rejection."""
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError(f"Duplicate JSON key: {key}")
-            result[key] = value
-        return result
-
-    def invalid(value):
-        raise ValueError(f"Non-standard JSON constant: {value}")
-
-    result = json.loads(text, object_pairs_hook=pairs, parse_constant=invalid)
-    _finite_configuration(result)
-    return result
-
-
-def read_json(path):
-    """Read strict UTF-8 JSON from disk."""
-    return strict_json_loads(Path(path).read_text(encoding="utf-8"))
 
 
 def reference(value):
@@ -119,6 +86,15 @@ def value_type(value):
     return "data"
 
 
+def _normalize_dimension(values):
+    """Keep workflow identities and axis checks in integer PBC units."""
+    if "lattice_dim" in values:
+        count = periodic_dimension(values.pop("lattice_dim"))
+        if "pbc_dimension" in values and values["pbc_dimension"] != count:
+            raise ValueError("Conflicting workflow dimensions")
+        values["pbc_dimension"] = count
+
+
 def _input(value, base):
     if reference(value):
         return value
@@ -127,9 +103,10 @@ def _input(value, base):
     if not isinstance(value, dict):
         return value
     if "file" in value:
-        if set(value) - {"file", "pbc_dimension"}:
+        if set(value) - {"file", "pbc_dimension", "lattice_dim"}:
             raise ValueError("Unknown file-input fields")
         value = dict(value)
+        _normalize_dimension(value)
         value["file"] = str((base / Path(value["file"]).expanduser()).resolve())
         if not Path(value["file"]).is_file():
             raise FileNotFoundError(value["file"])
@@ -172,6 +149,8 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
     _finite_configuration(payload)
     allowed = {
         "workflow_version",
+        "overwrite_results",
+        "overwrite",
         "workflow_name",
         "output_directory",
         "max_workers",
@@ -191,9 +170,22 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
     result["cpu_budget"] = _positive(
         payload.get("cpu_budget", result["max_workers"]), "cpu_budget"
     )
+    from canvas.core.execution import available_cpus
+
+    available = available_cpus()
+    if result["cpu_budget"] > available:
+        raise ValueError(
+            f"Workflow cpu_budget requests {result['cpu_budget']} CPUs, "
+            f"but only {available} are available"
+        )
     result["failure_policy"] = payload.get("failure_policy", "continue_independent")
     if result["failure_policy"] not in ("continue_independent", "stop"):
         raise ValueError("failure_policy must be continue_independent or stop")
+    from canvas.io.config_paths import overwrite_enabled
+
+    overwrite_enabled(payload)
+    result.pop("overwrite_results", None)
+    result.pop("overwrite", None)
     result["output_directory"] = str(
         (base / payload.get("output_directory", "workflow_output")).resolve()
     )
@@ -324,10 +316,12 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
         if kind == "calculation":
             node["task_type"] = canonical_task(node["task_type"])
             task = node["task_type"]
-            node["potential"] = {
-                **defaults.get("potential", {}),
-                **node.get("potential", {}),
-            }
+            inherited = defaults.get("potential", {})
+            local = node.get("potential", {})
+            if ("potential_type" in local and local["potential_type"]
+                    != inherited.get("potential_type", "mace")):
+                inherited = {}
+            node["potential"] = {**inherited, **local}
             node["plot"] = {**defaults.get("plot", {}), **node.get("plot", {})}
             node["parameters"] = {
                 **defaults.get("task_parameters", {}).get(task, {}),
@@ -340,14 +334,14 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
                 raise ValueError(
                     "initialize velocity policy requires MD at positive temperature"
                 )
-            from canvas.controller import _requires_no_potential
+            from canvas.core.task_policy import _requires_no_potential
 
             external_fc = (
                 task == "unfolding" and "force_constants" in node["inputs"]
             ) or _requires_no_potential(task, params)
             if task != "train" and not external_fc:
                 if params.get("potential_type", "mace") in {
-                    "mace", "hyff", "eam", "sw", "tersoff", "meam", *ML_TYPES
+                    "mace", "mace_field", "eam", "sw", "tersoff", "meam", *INFERENCE_TYPES
                 }:
                     model = params.get("potential_file")
                     if not model or not Path(model).is_file():
@@ -361,6 +355,14 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
                             raise FileNotFoundError(
                                 f"{name}: missing MEAM library_file: {library}"
                             )
+                elif params.get("potential_type") == "vasp":
+                    from canvas.potentials.dft.vasp import VASPPotential, VASP_TASKS
+
+                    if task not in VASP_TASKS:
+                        raise ValueError(f"Unsupported VASP workflow task: {task}")
+                    provider = VASPPotential(**params)
+                    if provider.workers * provider.ranks > cores:
+                        raise ValueError(f"{name}: VASP exceeds node CPU allocation")
                 elif params.get("potential_type") != "lj":
                     raise ValueError(f"Unsupported workflow potential: {params['potential_type']}")
             elif task == "train":
@@ -392,10 +394,11 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
             validate_transform(operation, node["parameters"])
             collection = operation == "select_candidates"
             filtering = operation == "filter_candidates"
+            profile = operation == "materials_profile"
             collecting = operation == "collect_structures"
             ports = (
                 set(node["inputs"])
-                if collecting
+                if collecting or profile or operation == "analyze"
                 else {"candidates"} if collection or filtering else {"structure"}
             )
             if collecting and not ports:
@@ -414,6 +417,25 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
                 if collection or collecting
                 else {"structure": "structure", "atom_mapping": "data"}
             )
+            if operation == "analyze":
+                from canvas.analysis_tools import analyze
+
+                options = node["parameters"]
+                inline = options.get("payload", {})
+                if ports & inline.keys():
+                    raise ValueError("Duplicate analysis inputs")
+                analyze(options["tool"], {**inline, **dict.fromkeys(ports)}, check=True)
+                node["input_types"] = dict.fromkeys(ports, "data")
+                node["output_types"] = {"result": "data"}
+            if profile:
+                from canvas.workflow.properties import KINDS
+
+                if "structure" not in ports or ports - KINDS - {"structure"}:
+                    raise ValueError("Specify structure and named property ports")
+                node["input_types"] = {
+                    key: "structure" if key == "structure" else "data" for key in ports
+                }
+                node["output_types"] = {"profile": "data"}
             if filtering:
                 node["output_types"] = {
                     "structures": "structures",
@@ -445,7 +467,11 @@ def normalize(payload, base_dir=None, *, seen_files=(), depth=0):
             child.setdefault("defaults", {})
             for key in ("potential", "plot", "task_parameters"):
                 inherited = defaults.get(key, {})
-                child["defaults"][key] = {**inherited, **child["defaults"].get(key, {})}
+                local = child["defaults"].get(key, {})
+                if (key == "potential" and "potential_type" in local
+                        and local["potential_type"] != inherited.get("potential_type")):
+                    inherited = {}
+                child["defaults"][key] = {**inherited, **local}
             child["max_workers"] = min(child.get("max_workers", cores), cores)
             child["cpu_budget"] = cores
             node["workflow"] = normalize(

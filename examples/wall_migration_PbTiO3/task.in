@@ -1,0 +1,34 @@
+[system]
+task_type = ferroelectricity
+input_structure = POSCAR
+lattice_dim = 3D
+output_prefix = twin
+resume_calc = true
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+compute_device = cpu
+
+[ferroelectricity]
+fe_mode = wall_migration
+polar_reference = reference.vasp
+wall_angle = 90
+wall_periods = [12]
+wall_axis = 0
+switch_force_tol = 0.0003
+switch_steps = 400
+wall_pin = false
+switch_images = 3
+wall_motion = pair
+wall_repeat = [1, 1]
+wall_center = between
+wall_start = start.vasp
+wall_final = final.vasp
+wall_stability = auto
+polar_displacement = 0.001
+
+[execution]
+cpu_threads = 1

@@ -25,7 +25,7 @@ CONFIG = {
     "system": {
         "task_type": "qha",
         "input_structure": "initial.POSCAR",
-        "pbc_dimension": 3,
+        "lattice_dim": "3D",
         "resume_calc": False,
     },
     "potential": {

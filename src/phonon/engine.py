@@ -37,7 +37,11 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
 
+from canvas.core.execution import (
+    current_execution, ordered_q_map, reuse_force_workers, validate_execution_support,
+)
 from canvas.core.selector import AtomGroup, AtomSelector
+from canvas.core.progress import report_progress
 from canvas.core.structure import Structure
 from canvas.phonon.displacement import DisplacementRunner
 from canvas.phonon.dos import PhononDosIntegrator
@@ -45,7 +49,7 @@ from canvas.phonon.force_constants import StrictForceConstants
 from canvas.phonon.result import PhononResult
 from canvas.phonon.schema import determine_qmesh, resolve_phonon_params
 from canvas.phonon.solver import StrictPhononSolver
-from canvas.phonon.nac import WangNAC
+from canvas.phonon.nac import SheetNAC, WangNAC
 from canvas.phonon.interchange import read_full_force_constants
 from canvas.phonon.velocity import PhononVelocityEngine
 from canvas.phonon.verification import PhononVerificationSuite
@@ -54,92 +58,7 @@ from canvas.potentials.capabilities import check_applicability
 
 
 # =============================================================================
-# Isolated Symmetry Bridge (Eliminates Need to Modify structure.py / kpath.py)
 # =============================================================================
-class _SymmetryAttributeProxy(dict):
-    """
-    Lightweight dictionary subclass enabling dual access (item & attribute)
-    so that KPath can seamlessly read `.bravais_symbol` and `.spacegroup_number`.
-    """
-
-    def __getattr__(self, name: str) -> Any:
-        try:
-            return self[name]
-        except KeyError:
-            raise AttributeError(f"'_SymmetryAttributeProxy' has no attribute '{name}'")
-
-    def __setattr__(self, name: str, value: Any) -> None:
-        self[name] = value
-
-
-def _install_kpath_runtime_bridge() -> None:
-    """
-    Installs an in-memory monkey-patch on `Structure.get_spacegroup_info` to
-    provide `KPath` with standardized crystallographic attributes and Bravais symbols.
-    """
-    if getattr(Structure, "_canvas_kpath_bridge_installed", False):
-        return
-
-    orig_get_sg = Structure.get_spacegroup_info
-
-    def _bridged_get_spacegroup_info(
-        self: Structure, symprec: float = 1e-5
-    ) -> _SymmetryAttributeProxy:
-        raw_info = orig_get_sg(self, symprec=symprec)
-        if self._pystrukit_api:
-            return raw_info
-        if raw_info is None:
-            raise ValueError("Space-group identification returned no result")
-        info = _SymmetryAttributeProxy(raw_info)
-
-        sg_num = int(info.get("international_number", 0))
-        sg_sym = str(info.get("space_group", "P1"))
-
-        info["spacegroup_number"] = sg_num
-        info["spacegroup_symbol"] = sg_sym
-
-        centering = sg_sym.strip()[0] if sg_sym else "P"
-        if 1 <= sg_num <= 2:
-            bravais = "aP"
-        elif 3 <= sg_num <= 15:
-            bravais = "mP" if centering == "P" else "mC"
-        elif 16 <= sg_num <= 74:
-            if centering == "P":
-                bravais = "oP"
-            elif centering == "F":
-                bravais = "oF"
-            elif centering == "I":
-                bravais = "oI"
-            elif centering == "A":
-                bravais = "oA"
-            else:
-                bravais = "oC"
-        elif 75 <= sg_num <= 142:
-            bravais = "tI" if centering == "I" else "tP"
-        elif 143 <= sg_num <= 167:
-            bravais = "hR" if centering == "R" else "hP"
-        elif 168 <= sg_num <= 194:
-            bravais = "hP"
-        elif 195 <= sg_num <= 230:
-            if centering == "F":
-                bravais = "cF"
-            elif centering == "I":
-                bravais = "cI"
-            else:
-                bravais = "cP"
-        else:
-            bravais = "Unknown"
-
-        info["bravais_symbol"] = bravais
-        return info
-
-    Structure.get_spacegroup_info = _bridged_get_spacegroup_info
-    Structure._canvas_kpath_bridge_installed = True
-
-
-_install_kpath_runtime_bridge()
-
-
 class PhononEngine:
     """
     Production execution engine for harmonic and finite-temperature lattice dynamics,
@@ -176,6 +95,8 @@ class PhononEngine:
         self.primitive: Structure = Structure.coerce(struct).copy()
         if self.params["calculate_gruneisen"] and not all(self.primitive.pbc):
             raise ValueError("Volume Gruneisen parameters require 3D periodicity.")
+        if self.params.get("nac_sheet_file") and sum(self.primitive.pbc) != 2:
+            raise ValueError("nac_sheet_file needs exactly two periodic axes.")
         self.potential: BasePotential = potential
         if not self.params.get("input_fc_file"):
             check_applicability(potential, "phonon")
@@ -531,20 +452,35 @@ class PhononEngine:
         self.atom_groups = self._resolve_atom_projection_groups()
 
     def _make_solver(self, fc_data):
-        """Bind the same optional bulk response to dispersion and mesh solves."""
+        """Bind the same optional electrical response to path and mesh solves."""
         born_file = self.params.get("nac_born_file")
-        nac = None if not born_file else WangNAC.from_file(born_file, self.params.get("nac_direction"))
-        return StrictPhononSolver(
-            fc_data, hermitian_tol=self.hermitian_tol, nac=nac, masses=self.params.get("atomic_masses")
+        sheet_file = self.params.get("nac_sheet_file")
+        nac = None
+        if sheet_file:
+            nac = SheetNAC.from_file(sheet_file, fc_data.primitive)
+        elif born_file:
+            nac = WangNAC.from_file(born_file, self.params.get("nac_direction"))
+        solver = StrictPhononSolver(
+            fc_data, hermitian_tol=self.hermitian_tol, nac=nac,
+            masses=self.params.get("atomic_masses"),
         )
+        # Local force pools own the worker budget during live FD/TDEP.
+        # MPI reuses the same ranks at successive force and mesh barriers.
+        solver._execution_params = current_execution(self.params)
+        if (not self.params.get("input_fc_file")
+                and solver._execution_params["parallel_backend"] != "mpi"):
+            solver._execution_params.update(num_workers=1, parallel_backend="serial")
+        return solver
 
     def extract_ifc(self) -> StrictForceConstants:
         """
         Extracts second-order interatomic force constants (IFC2) via 'fd' or 'tdep'.
         """
-        from canvas.core.execution import validate_execution_support
+        validate_execution_support(self.params, "phonon")
 
         if self.params["input_fc_file"]:
+            if self.params.get("derivative_method") == "autodiff":
+                raise ValueError("Imported FC2 cannot be differentiated")
             from canvas.core.structure import read_poscar
 
             supercell = read_poscar(self.params["ifc_supercell_file"])
@@ -554,7 +490,6 @@ class PhononEngine:
             )
             fc_data.apply_asr(self.asr_type)
             return fc_data
-        validate_execution_support(self.params, 'phonon')
         start_time = time.time()
         method = (
             str(self.params.get("phonon_method", self.params.get("method", "fd")))
@@ -562,6 +497,8 @@ class PhononEngine:
             .lower()
         )
 
+        if method == "tdep" and self.params.get("derivative_method") == "autodiff":
+            raise ValueError("An instantaneous Hessian cannot replace a TDEP fit")
         if method not in ("fd", "tdep"):
             raise ValueError(f"Unknown phonon_method: {method!r}")
         if self.auto_relax:
@@ -596,31 +533,36 @@ class PhononEngine:
             )
             sys.stdout.flush()
 
-            tdep_engine = TDEPEngine(
-                primitive=self.primitive,
-                potential=self.potential,
-                supercell_matrix=self.supercell_matrix,
-                temperature_k=tdep_temp,
-                asr_mode=self.asr_type,
-                ridge_alpha=ridge_alpha,
-                dt_fs=tdep_dt,
-                equilibration_steps=self.params.get("tdep_equilibration_steps"),
-                random_seed=self.params.get("tdep_random_seed", 42),
-                max_iterations=self.params.get("tdep_max_iterations", 1),
-                convergence_tol=self.params.get("tdep_convergence_tol", 1e-3),
-                mixing=self.params.get("tdep_mixing", .5),
-                stochastic_sampling=self.params.get("tdep_sampling_method", "canonical"),
-                quantum_sampling=self.params.get("tdep_quantum_sampling", False),
-                symmetrize=self.params.get("tdep_symmetrize", False),
-                displacement_symmetry=self.params["displacement_symmetry"],
-                symmetry_check=self.params["symmetry_check"],
-                symmetry_prec=self.params.get("symmetry_prec", 1e-5),
-                finite_disp=self.finite_disp,
-                resume_calc=bool(self.params.get("resume_calc", False)),
-                checkpoint_file=str(self.params.get("checkpoint_file", "checkpoint.json")),
-            )
-            fc_data = tdep_engine.run(mode=tdep_mode, num_samples=tdep_samples,
-                                      md_steps=tdep_steps, stride=tdep_stride)
+            report_progress("phonon_tdep")
+            # Cover both the reference FC2 and all stochastic fitting rounds.
+            with reuse_force_workers(self.potential):
+                tdep_engine = TDEPEngine(
+                    primitive=self.primitive,
+                    potential=self.potential,
+                    supercell_matrix=self.supercell_matrix,
+                    temperature_k=tdep_temp,
+                    asr_mode=self.asr_type,
+                    ridge_alpha=ridge_alpha,
+                    dt_fs=tdep_dt,
+                    equilibration_steps=self.params.get("tdep_equilibration_steps"),
+                    random_seed=self.params.get("tdep_random_seed", 42),
+                    max_iterations=self.params.get("tdep_max_iterations", 1),
+                    convergence_tol=self.params.get("tdep_convergence_tol", 1e-3),
+                    mixing=self.params.get("tdep_mixing", .5),
+                    stochastic_sampling=self.params.get("tdep_sampling_method", "canonical"),
+                    quantum_sampling=self.params.get("tdep_quantum_sampling", False),
+                    symmetrize=self.params.get("tdep_symmetrize", False),
+                    displacement_symmetry=self.params["displacement_symmetry"],
+                    symmetry_check=self.params["symmetry_check"],
+                    symmetry_prec=self.params.get("symmetry_prec", 1e-5),
+                    finite_disp=self.finite_disp,
+                    resume_calc=bool(self.params.get("resume_calc", False)),
+                    checkpoint_file=str(self.params.get("checkpoint_file", "checkpoint.json")),
+                    auto_plot=self.params.get("auto_plot", True),
+                    **current_execution(self.params),
+                )
+                fc_data = tdep_engine.run(mode=tdep_mode, num_samples=tdep_samples,
+                                          md_steps=tdep_steps, stride=tdep_stride)
             self.tdep_diagnostics = tdep_engine.diagnostics
 
         # =====================================================================
@@ -633,12 +575,8 @@ class PhononEngine:
             m_full = np.diag(m_arr) if m_arr.ndim == 1 else m_arr
             sc_atoms = prim.num_atoms * abs(int(round(np.linalg.det(m_full))))
             sys.stdout.write(
-                f"\n>>> [PhononEngine] EXTRACTING IFC VIA FINITE DISPLACEMENT METHOD:\n"
-                f"    Displacement Amplitude: +/-{self.finite_disp:.4f} Å\n"
-                f"    Supercell Matrix      : {m_diag} ({sc_atoms} atoms)...\n"
+                f"\n>>> [PhononEngine] IFC2: {m_diag} ({sc_atoms} atoms)\n"
             )
-            sys.stdout.flush()
-
             runner = DisplacementRunner(
                 primitive=prim,
                 potential=self.potential,
@@ -650,15 +588,16 @@ class PhononEngine:
                     self.params.get("checkpoint_file", "checkpoint.json")
                 ),
             )
-            runner.execution_params = {
-                key: self.params[key] for key in
-                ('cpu_threads', 'num_workers', 'inference_batch')
-                if key in self.params
-            }
+            runner.execution_params = current_execution(self.params)
+            runner.atomic_masses = self.params.get("atomic_masses")
             runner.displacement_symmetry = self.params["displacement_symmetry"]
             runner.symmetry_check = self.params["symmetry_check"]
             runner.symmetry_prec = self.params.get("symmetry_prec", 1e-5)
+            runner.derivative_method = self.params.get(
+                "derivative_method", "finite_difference"
+            )
             fc_data = runner.run()
+            method = runner.actual_method
 
         elapsed = time.time() - start_time
         sys.stdout.write(
@@ -681,6 +620,8 @@ class PhononEngine:
             )
 
         b_recip = self.primitive.reciprocal_lattice
+        if getattr(self, "params", {}).get("nac_sheet_file"):
+            b_recip = SheetNAC.reciprocal(self.primitive)
         q_frac_list: List[np.ndarray] = []
         q_cart_list: List[np.ndarray] = []
         q_dist_list: List[float] = []
@@ -826,7 +767,15 @@ class PhononEngine:
             positions = solver.fc.primitive.cartesian_coords
             previous_vectors = None
 
+        # Break markers have no eigenproblem. Band connections, including
+        # resets at discontinuities, still follow the original path order.
+        solutions = ordered_q_map(
+            solver.solve_eigenvalues,
+            (point for point in q_coords_cart if not np.isnan(point[0])),
+            getattr(solver, "_execution_params", None),
+        )
         for i in range(num_q):
+            report_progress("phonon_dispersion", completed_rows=i, total_rows=num_q)
             if np.isnan(q_coords_cart[i, 0]):
                 bands[i, :] = np.nan
                 eigvecs[i, :, :] = np.nan
@@ -838,7 +787,7 @@ class PhononEngine:
                 continue
 
             q_cart = q_coords_cart[i]
-            freqs, evecs = solver.solve_eigenvalues(q_cart)
+            freqs, evecs = next(solutions)
             if sort_bands:
                 # Compare in Phonopy's atomic-position gauge, but export the
                 # original CANVAS eigenvectors for symmetry and displacements.
@@ -871,6 +820,9 @@ class PhononEngine:
                 )
                 velocities[i, :, :] = v_ms
 
+        # Finalize the generator here so the path pool cannot outlive this pass.
+        solutions.close()
+        report_progress("phonon_dispersion", completed_rows=num_q, total_rows=num_q)
         return (
             q_path_dist,
             q_coords_frac,
@@ -1013,6 +965,7 @@ class PhononEngine:
             atom_groups=self.atom_groups if self.atom_groups else None,
         )
         # Retain the response bound to this eigenproblem for downstream modes.
+        result.derivative_method = getattr(fc_data, "derivative_method", None)
         result.nac = solver.nac
         mass_override = self.params.get("atomic_masses")
         if mass_override is not None:
@@ -1053,6 +1006,7 @@ class PhononEngine:
         ) = self.solve_dispersion(solver, path_definition=path_definition)
 
         if self.calculate_dos:
+            report_progress("phonon_dos")
             sys.stdout.write(
                 f">>> [PhononEngine] Integrating physical DOS on "
                 f"{self.mesh[0]}x{self.mesh[1]}x{self.mesh[2]} grid...\n"
@@ -1107,6 +1061,7 @@ class PhononEngine:
         # Preserve isotope identity for downstream ADP and quantum sampling
         # without adding a dataclass constructor argument.
         # Retain the response bound to this eigenproblem for downstream modes.
+        result.derivative_method = getattr(fc_data, "derivative_method", None)
         result.nac = solver.nac
         mass_override = self.params.get("atomic_masses")
         if mass_override is not None:
@@ -1127,6 +1082,7 @@ class PhononEngine:
         )
 
         if (self.params["calculate_ir"] or self.params["raman_file"]
+                or self.params.get("raman_steps") is not None
                 or self.params["scattering_qpoints"] is not None):
             from canvas.phonon.response import analyze_response
 
@@ -1142,7 +1098,7 @@ class PhononEngine:
             export_localization(result, p, self.params.get("auto_plot", True))
         if any(self.params.get(key) for key in (
             "calculate_gruneisen", "calculate_polarization", "track_soft_modes",
-            "freeze_soft_mode", "relax_soft_mode", "soft_mode",
+            "freeze_soft_mode", "relax_soft_mode", "soft_mode", "layer_ids",
         )):
             from canvas.phonon.mode_workflow import analyze_modes
 
@@ -1184,7 +1140,14 @@ class PhononEngine:
                     ">>> [PhononEngine] Evaluating harmonic lattice thermodynamics (Cv, F, S, U)...\n"
                 )
                 sys.stdout.flush()
-                result.save_thermo_dat(thermo_dat_file)
+                if report_file:
+                    from io import StringIO
+
+                    table = StringIO()
+                    result._write_thermo_dat(table)
+                    Path(thermo_dat_file).write_text(table.getvalue(), encoding="utf-8")
+                else:
+                    result.save_thermo_dat(thermo_dat_file)
                 if auto_plot:
                     result.plot_thermal_properties(thermo_plot_file)
             else:
@@ -1199,10 +1162,11 @@ class PhononEngine:
 
         if report_file:
             report_path = Path(report_file).expanduser().resolve()
-            content = Path(modes_txt_file).read_text(encoding="utf-8")
-            if self.calculate_dos and result.is_dynamically_stable:
-                content += "\n" + Path(thermo_dat_file).read_text(encoding="utf-8")
-            report_path.write_text(content, encoding="utf-8")
+            with report_path.open("w", encoding="utf-8") as report:
+                result._write_modes_txt(report)
+                if self.calculate_dos and result.is_dynamically_stable:
+                    report.write("\n")
+                    report.write(table.getvalue())
 
         if self.calculate_adp:
             adp_txt_file = f"{p}phonon_adp.txt"

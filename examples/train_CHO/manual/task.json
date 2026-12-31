@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "train"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "compute_device": "cpu",
+    "tensor_dtype": "float32",
+    "potential_path": null
+  },
+  "train": {
+    "train_file": "../solvent_mace_small1_train.xyz",
+    "auto_split": true,
+    "valid_fraction": 0.15,
+    "random_seed": 42,
+    "total_epochs": 25,
+    "batch_size": 8,
+    "learning_rate": 0.005,
+    "optimizer_type": "adamw",
+    "energy_weight": 10.0,
+    "forces_weight": 200.0,
+    "compute_stress": false,
+    "stress_weight": 0.0,
+    "cutoff_radius": 5.0,
+    "interaction_layers": 2,
+    "channel_width": 64,
+    "max_harmonic_l": 1,
+    "correlation_order": 3,
+    "reference_energies": "{1: -10.707211383396714, 6: -48.847445262804705, 8: -102.57117256025786}",
+    "output_dir": "results",
+    "output_prefix": "MACE_Model"
+  },
+  "execution": {
+    "cpu_threads": null,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "plot.in"
+  }
+}

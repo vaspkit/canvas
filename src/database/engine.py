@@ -141,6 +141,24 @@ class MaterialDatabase:
 def run_database(params):
     """Publish matching records and optionally a separate replay manifest."""
     p = resolve_database_params(params)
+    receipt_index = p.pop("receipt_index_file")
+    filters = json.loads(p.pop("receipt_filters"))
+    if receipt_index:
+        from canvas.database.receipts import query_receipts
+
+        prefix = p.pop("output_prefix")
+        if p.pop("max_hull_ev_atom") != -1.0:
+            raise ValueError("Hull filtering requires campaign database records")
+        p.pop("database_file")
+        for key, value in p.items():
+            if value and key in filters and filters[key] != value:
+                raise ValueError(f"Conflicting receipt filter {key}")
+            if value:
+                filters[key] = value
+        results = query_receipts(receipt_index, **filters)
+        output = dict(count=len(results), records=results)
+        atomic_write(f"{prefix}_database.json", output)
+        return output
     db = MaterialDatabase(p.pop("database_file"))
     prefix = p.pop("output_prefix")
     results = db.search(**p)

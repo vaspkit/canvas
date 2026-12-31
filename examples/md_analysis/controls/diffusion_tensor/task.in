@@ -1,0 +1,9 @@
+[request]
+name = md.diffusion_tensor
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+reference = "initial_cell"
+selection = "all"
+fit_lags = [1, 3]

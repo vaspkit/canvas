@@ -6,7 +6,9 @@ import numpy as np
 from scipy.constants import Boltzmann, elementary_charge
 from scipy.integrate import cumulative_trapezoid
 
-from canvas.md.transport import _dot_autocorrelation_sum
+from canvas.md.transport import (
+    _autocorrelation_block, _dot_autocorrelation_sum, _independent_columns,
+)
 
 
 _MIN_WINDOW_POINTS = 5
@@ -26,9 +28,14 @@ def _integrate_acf(acf, dt_ps, factor):
     return cumulative_trapezoid(acf, dx=dt_ps, initial=0.) * factor
 
 
-def _current_integral(current, lag, dt_ps, factor):
+def _current_integral(current, lag, dt_ps, factor, *, parallel=False):
     origins = np.arange(len(current), len(current) - lag - 1, -1)
-    acf = _dot_autocorrelation_sum(current, lag) / origins
+    if parallel:
+        # Split Cartesian components only after summing signed ionic currents.
+        raw = _independent_columns(_autocorrelation_block, current)
+        acf = raw[:lag + 1].sum(axis=1) / origins
+    else:
+        acf = _dot_autocorrelation_sum(current, lag) / origins
     integral = _integrate_acf(acf, dt_ps, factor)
     return acf, integral
 
@@ -174,7 +181,7 @@ def green_kubo_conductivity(
 
     factor = _conductivity_prefactor(volume, temperature_k, len(axes))
     current = 1000 * np.einsum("a,tad->td", charges, velocities[:, :, axes])
-    acf, cumulative = _current_integral(current, lag, dt_ps, factor)
+    acf, cumulative = _current_integral(current, lag, dt_ps, factor, parallel=True)
     time = np.arange(lag + 1) * dt_ps
     first, last = _cutoff_indices(time, n, integration_window_ps)
     cutoffs = cumulative[first:last + 1]
@@ -230,3 +237,57 @@ def green_kubo_conductivity(
             "min_signal_to_block_standard_error": 2.,
         },
     }
+
+
+
+def shear_viscosity(pressure_gpa, dt_ps, volume_a3, temperature_k,
+                    max_lag=None, integration_window_ps=None, block_frames=None):
+    """Green–Kubo viscosity of an isotropic bulk fluid in Pa s.
+
+    Full microscopic pressure includes the kinetic and virial terms.
+    Average xy, xz and yz after taking their separate correlations.
+    Volume in Å³ times GPa² times ps gives the SI factor 1e-24.
+    """
+    pressure = np.asarray(pressure_gpa, float)
+    if (pressure.ndim != 3 or pressure.shape[1:] != (3, 3) or len(pressure) < 3
+            or not np.isfinite(pressure).all()
+            or not np.allclose(pressure, pressure.transpose(0, 2, 1),
+                               atol=1e-10, rtol=1e-7)):
+        raise ValueError("Need complete symmetric microscopic pressure tensors in GPa.")
+    if any(not np.isfinite(x) or x <= 0 for x in (temperature_k, dt_ps, volume_a3)):
+        raise ValueError("Temperature, volume and sample spacing must be positive.")
+    n = len(pressure)
+    lag = n // 2 if max_lag is None else max_lag
+    if type(lag) is not int or not 1 <= lag < n:
+        raise ValueError("Require 1 <= max_lag < number of pressure samples.")
+    shear = pressure[:, [0, 0, 1], [1, 2, 2]]
+    scale = volume_a3 * 1e-24 / (Boltzmann * temperature_k)
+    components = [_current_integral(shear[:, k:k+1], lag, dt_ps, scale)
+                  for k in range(3)]
+    acf, curves = np.transpose(components, (1, 2, 0))
+    time = np.arange(lag+1)*dt_ps
+    first, last = _cutoff_indices(time, n, integration_window_ps)
+    window = slice(first, last+1)
+    values = curves[window].mean(axis=1)
+    mean = float(values.mean())
+    blocks = _block_uncertainty(shear, first, last, dt_ps, scale/3, block_frames)
+    blocks = {key.replace("_s_m", "_pa_s"): value for key, value in blocks.items()}
+    se = blocks["standard_error_pa_s"]
+    variance = acf[0].sum()
+    reasons = []
+    if len(values) < _MIN_WINDOW_POINTS:
+        reasons.append("too_few_cutoffs")
+    if variance <= 0 or np.sum(shear.mean(axis=0)**2) > _MAX_MEAN_CURRENT_FRACTION*variance:
+        reasons.append("nonzero_mean_or_absent_shear")
+    if np.abs(acf[window]).mean(axis=0).sum() > _MAX_TAIL_CORRELATION*variance:
+        reasons.append("persistent_correlation")
+    if mean <= 0 or np.ptp(values) > _MAX_PLATEAU_SPREAD*mean:
+        reasons.append("cutoff_sensitive")
+    if se is None or mean <= 2*se:
+        reasons.append("unresolved_block_estimate")
+    return dict(time_ps=time, components=["xy", "xz", "yz"], acf_gpa2=acf,
+                cumulative_pa_s=curves, cutoff_window_ps=time[[first, last]],
+                block_uncertainty=blocks, apparent_pa_s=mean,
+                viscosity_pa_s=None if reasons else mean, reasons=reasons,
+                status="not_identified" if reasons else "candidate",
+                temperature_k=temperature_k, volume_a3=volume_a3)

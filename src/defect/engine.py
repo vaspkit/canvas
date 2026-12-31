@@ -7,7 +7,7 @@ import numpy as np
 from canvas.core.structure import write_extxyz
 from canvas.defect.binding import binding_energy, isolated_structures
 from canvas.defect.elastic import elastic_dipole, formation_volume, relaxation_volume
-from canvas.defect.formation import composition_change, formation_energy
+from canvas.defect.formation import composition_change, formation_energy, formation_terms
 from canvas.defect.generator import DefectGenerator
 from canvas.defect.result import DefectResult
 from canvas.defect.thermodynamics import dilute_fraction
@@ -92,6 +92,10 @@ class DefectEngine:
             directory = root / f"{index:04d}"
             directory.mkdir(exist_ok=True)
             write_extxyz(directory / "initial.extxyz", [candidate.structure])
+            fixed = None
+            if p["relax_atoms"]:
+                _, fixed, _ = evaluate_fixed_cell(candidate.structure.copy(), self.potential,
+                                                  dict(p, relax_atoms=False))
             target, energy, sigma = self.evaluate(candidate.structure)
             write_extxyz(directory / "final.extxyz", [target], [energy])
             if kind == "schottky" and not mu:
@@ -108,6 +112,14 @@ class DefectEngine:
                 delta_atoms=delta,
                 energy_ev=energy,
                 formation_ev=formation,
+                formation_terms=formation_terms(
+                    bulk, energy if fixed is None else fixed, energy, delta,
+                    mu or {k: bulk / host.num_atoms for k in delta},
+                    reference=("perfect.extxyz and bulk formula-unit exchange"
+                               if kind == "schottky" and not mu
+                               else "perfect.extxyz and chemical_potentials"),
+                    direct_ev=formation,
+                ),
             )
             if kind in ("cluster", "divacancy", "frenkel", "schottky"):
                 isolated = []

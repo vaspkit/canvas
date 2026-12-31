@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "research_report"
+payload = {"records": [{"task": "shear_response", "observable": "viscosity", "value": 0.01, "unit": "Pa s", "formula": "stress / shear rate", "error": 0, "conditions": {"temperature_k": 300}, "limitations": "Analytic shear profile", "evidence": "../shear_response/task.json"}]}

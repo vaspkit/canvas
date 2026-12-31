@@ -1,0 +1,36 @@
+{
+  "analysis_version": 1,
+  "tool": "wigner_conductivity",
+  "payload": {
+    "angular_frequency": [
+      [
+        10000000000000.0
+      ]
+    ],
+    "linewidth": [
+      [
+        1000000000000.0
+      ]
+    ],
+    "heat_j_k": [
+      [
+        1e-23
+      ]
+    ],
+    "velocity_m_s": [
+      [
+        [
+          [
+            1000.0,
+            0,
+            0
+          ]
+        ]
+      ]
+    ],
+    "q_weights": [
+      1.0
+    ],
+    "volume_a3": 10.0
+  }
+}

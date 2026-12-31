@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "debye_cluster"
+payload = {"cartesian_a": [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]], "q_inv_a": [0.0, 1.5707963267948966], "scattering_lengths_fm": [2.0, 1.0], "occupancies": [0.5, 0.5]}

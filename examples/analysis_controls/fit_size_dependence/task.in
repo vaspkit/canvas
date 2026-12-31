@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "fit_size_dependence"
+payload = {"length_a": [10.0, 20.0, 40.0], "diffusion_cm2_s": [1.2e-05, 1.6e-05, 1.8e-05]}

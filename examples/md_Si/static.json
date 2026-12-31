@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "single_point",
+    "input_structure": "initial.extxyz",
+    "lattice_dim": "3D"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../models/mace-mh-1.model",
+    "dataset_type": "omat_pbe",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "single_point": {}
+}

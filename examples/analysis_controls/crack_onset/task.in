@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "crack_onset"
+payload = {"specimens": [{"width_a": 1600.0, "history": [{"half_length_a": 200.0, "ahead_a": [1.0, 4.0, 9.0, 16.0, 50.0], "opening_gpa": [0.0, 15.95769121605731, 10.638460810704872, 7.978845608028655, 0.2]}, {"half_length_a": 203.0}]}, {"width_a": 1600.0, "history": [{"half_length_a": 300.0, "ahead_a": [1.0, 4.0, 9.0, 16.0, 50.0], "opening_gpa": [0.0, 15.95769121605731, 10.638460810704872, 7.978845608028655, 0.2]}, {"half_length_a": 303.0}]}, {"width_a": 2400.0, "history": [{"half_length_a": 200.0, "ahead_a": [1.0, 4.0, 9.0, 16.0, 50.0], "opening_gpa": [0.0, 15.95769121605731, 10.638460810704872, 7.978845608028655, 0.2]}, {"half_length_a": 203.0}]}, {"width_a": 2400.0, "history": [{"half_length_a": 300.0, "ahead_a": [1.0, 4.0, 9.0, 16.0, 50.0], "opening_gpa": [0.0, 15.95769121605731, 10.638460810704872, 7.978845608028655, 0.2]}, {"half_length_a": 303.0}]}], "growth_a": 2.0, "process_zone_a": 3.0, "relative_tol": 0.01}

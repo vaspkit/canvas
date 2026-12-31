@@ -19,8 +19,10 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from canvas.core.structure import Structure
+from canvas.md.barostat import periodic_load_geometry
 from canvas.md.base import BaseIntegrator, copy_md_structure
 from canvas.potentials.capabilities import check_applicability
+from canvas.core.progress import report_progress
 from canvas.md.checkpoint import MDCheckpoint, THERMO_FIELDS, TRAJECTORY_FIELDS
 from canvas.md.initialization import thermalize_velocities
 from canvas.md.nph import ParrinelloRahmanNPH
@@ -58,7 +60,11 @@ class MDEngine:
             potential, self.structure, forces=True,
             stress=self.params["ensemble_type"].startswith(("npt", "nph")),
             heat=self.params["calculate_thermal_conductivity"],
+            heat_response=self.params["heat_response"],
         )
+        if (self.params["calculate_thermal_conductivity"]
+                and not np.all(self.structure.selective_mask)):
+            raise ValueError("Heat-current temperature requires unconstrained atoms")
         notice = check_applicability(potential, "md")
         if notice and self.potential_info is not None:
             self.potential_info["applicability_warning"] = notice
@@ -85,6 +91,18 @@ class MDEngine:
         """Instantiates the specific ensemble propagator based on the sanitized parameter configuration."""
         p = self.params
         ens = p["ensemble_type"]
+        target = p["pressure_gpa"]
+        if p["cell_mode"] in ("in_plane", "axial"):
+            # Preserve the integrators' GPa API. V/S stays constant because
+            # only periodic rows dilate, so p_eff V = load * S at every step.
+            _, scale = periodic_load_geometry(
+                self.structure.lattice, self.structure.pbc, p["cell_mode"]
+            )
+            key = "target_pressure_2d" if p["cell_mode"] == "in_plane" else "target_force_1d"
+            target = p[key] / scale
+        self._target_pressure_gpa = target
+        if p["zero_angular_momentum"] and not np.all(self.structure.selective_mask):
+            raise ValueError("Rigid rotation removal with fixed sites is unsupported.")
 
         # Initialize velocities if temperature is requested
         if p["temperature_k"] > 0 and getattr(self.structure, "velocities", None) is None:
@@ -110,11 +128,18 @@ class MDEngine:
         elif ens == "nvt_andersen":
             return AndersenNVT(self.structure, self.potential, p["timestep_fs"], p["temperature_k"], p["collision_prob"], p["fix_com"], p["seed"])
         elif ens == "npt_mtk":
-            return IsotropicMTKNPT(self.structure, self.potential, p["timestep_fs"], p["temperature_k"], p["pressure_gpa"], p["taut_fs"], p["taup_fs"], p["chain_length"], p["fix_com"], num_subcycles=p["num_subcycles"], cell_mode=p["cell_mode"])
+            return IsotropicMTKNPT(
+                self.structure, self.potential, p["timestep_fs"], p["temperature_k"],
+                target, p["taut_fs"], p["taup_fs"], p["chain_length"], p["fix_com"],
+                num_subcycles=p["num_subcycles"], cell_mode=p["cell_mode"],
+            )
         elif ens == "npt_berendsen":
             return BerendsenNPT(self.structure, self.potential, p["timestep_fs"], p["temperature_k"], p["pressure_gpa"], p["taut_fs"], p["taup_fs"], fix_com=p["fix_com"])
         elif ens == "nph_pr":
-            return ParrinelloRahmanNPH(self.structure, self.potential, p["timestep_fs"], p["pressure_gpa"], p["taup_fs"], p["temperature_k"], p["fix_com"], cell_mode=p["cell_mode"])
+            return ParrinelloRahmanNPH(
+                self.structure, self.potential, p["timestep_fs"], target, p["taup_fs"],
+                p["temperature_k"], p["fix_com"], cell_mode=p["cell_mode"],
+            )
         else:
             raise ValueError(f"Ensemble '{ens}' not implemented in factory.")
 
@@ -132,6 +157,11 @@ class MDEngine:
 
         for name in (*THERMO_FIELDS, *TRAJECTORY_FIELDS):
             getattr(self, name).clear()
+        monitor = getattr(self.potential, "_deployment_monitor", None)
+        if "risk_action" in p:
+            from canvas.validation.monitor import RiskMonitor
+
+            monitor = RiskMonitor(self.potential, p, "md")
         checkpoint = MDCheckpoint(self, self._initial_structure)
         resume = p.get("resume_calc", False)
         if resume:
@@ -151,10 +181,49 @@ class MDEngine:
         if not resume:
             # Publish an empty observation boundary before reusing the journal.
             checkpoint.save(origin)
+
+        def check_geometry():
+            state = self.integrator
+            pressure = {}
+            if p.get("risk_pressure_abs_gpa") or getattr(monitor, "check_pressure", False):
+                if not all(state.structure.pbc):
+                    raise ValueError("Hydrostatic risk limits require 3D periodicity")
+                pressure["pressure_gpa"] = state.get_pressure_gpa()
+            from canvas.validation.monitor import RiskPause
+
+            try:
+                monitor.observe(
+                    state.structure, state.step_count, time_fs=state.time_fs,
+                    temperature_k=state.get_temperature(), checkpoint=str(checkpoint.path),
+                    **pressure,
+                )
+            except RiskPause:
+                if getattr(self.potential, "_deployment_monitor", None) is monitor:
+                    checkpoint.save(origin)
+                raise
+
+        if monitor:
+            check_geometry()
+
+        def save_on_stop():
+            checkpoint.save(origin)
+            return {"checkpoint_step": checkpoint.last_step}
+
+        def progress(stage, target):
+            report_progress(
+                stage, step=self.integrator.step_count, target_step=target,
+                checkpoint_file=str(checkpoint.path),
+                checkpoint_step=checkpoint.last_step, on_cancel=save_on_stop,
+            )
+
         if self.integrator.step_count < origin:
+            progress("md_equilibration", origin)
             for _ in self.integrator.irun(origin - self.integrator.step_count):
+                if monitor:
+                    check_geometry()
                 if self.integrator.step_count % interval == 0:
                     checkpoint.save(origin)
+                progress("md_equilibration", origin)
         self._equilibrated = True
 
         # Define 80-character fixed-width table formatting borders and column headers
@@ -162,29 +231,35 @@ class MDEngine:
         table_hdr = f"| {'Step':^6} | {'Time (fs)':^9} | {'Temp (K)':^8} | {'E_pot (eV)':^13} | {'Press (GPa)':^12} | {'H_cons (eV)':^13} |"
 
         def record_observer(integ: BaseIntegrator) -> None:
-            state = integ.get_state()
-            self.time_history.append(state.time_fs)
-            self.epot_history.append(state.potential_energy)
-            self.ekin_history.append(state.kinetic_energy)
-            self.temp_history.append(state.temperature_k)
-            self.press_history.append(state.pressure_gpa)
-            self.pressure_tensor_history.append(state.pressure_tensor_gpa.copy())
-            self.vol_history.append(integ.get_volume())
-            self.conserved_history.append(state.conserved_energy)
+            # Read the synchronous integrator state directly. Only sampled
+            # frames need independent (N, 3) snapshots. Do not cache across
+            # kicks or thermostat/barostat updates.
+            kinetic = integ.get_kinetic_energy()
+            volume = integ.get_volume()
+            temperature = integ._temperature(kinetic)
+            pressure = integ._pressure_gpa(kinetic, volume)
+            conserved = integ.get_conserved_quantity()
+            self.time_history.append(integ.time_fs)
+            self.epot_history.append(integ.potential_energy)
+            self.ekin_history.append(kinetic)
+            self.temp_history.append(temperature)
+            self.press_history.append(pressure)
+            self.pressure_tensor_history.append(integ._record_pressure_tensor(volume))
+            self.vol_history.append(volume)
+            self.conserved_history.append(conserved)
 
-            # Record trajectory positions, cells, and forces at specified sampling intervals[cite: 12]
             if (integ.step_count - origin) % traj_interval == 0:
-                self.traj_coords.append(state.positions.copy())
-                self.traj_cells.append(state.cell.copy())
-                self.traj_forces.append(state.forces.copy())
-                self.traj_velocities.append(state.velocities.copy())
-                self.traj_times.append(state.time_fs)
+                self.traj_coords.append(integ.positions.copy())
+                self.traj_cells.append(integ.cell.copy())
+                self.traj_forces.append(integ.forces.copy())
+                self.traj_velocities.append(integ.velocities.copy())
+                self.traj_times.append(integ.time_fs)
 
-            # Output telemetry record formatted to exactly 80 columns
             if integ.step_count % log_interval == 0:
                 print(
-                    f"| {integ.step_count:6d} | {state.time_fs:9.1f} | {state.temperature_k:8.1f} | "
-                    f"{state.potential_energy:13.4f} | {state.pressure_gpa:12.3f} | {state.conserved_energy:13.4f} |"
+                    f"| {integ.step_count:6d} | {integ.time_fs:9.1f} | "
+                    f"{temperature:8.1f} | {integ.potential_energy:13.4f} | "
+                    f"{pressure:12.3f} | {conserved:13.4f} |"
                 )
 
         if not self.time_history:
@@ -201,10 +276,16 @@ class MDEngine:
         self.integrator.attach(record_observer, interval=1)
         try:
             checkpoint.save(origin)
+            progress("md_production", final_step)
             for _ in self.integrator.irun(final_step - self.integrator.step_count):
+                if monitor:
+                    check_geometry()
                 if self.integrator.step_count % interval == 0:
                     checkpoint.save(origin)
+                if self.integrator.step_count < final_step:
+                    progress("md_production", final_step)
             checkpoint.save(origin)
+            progress("md_production", final_step)
         finally:
             self.integrator._observers = [
                 (cb, n) for cb, n in self.integrator._observers if cb is not record_observer
@@ -235,7 +316,7 @@ class MDEngine:
             ),
             velocity_unit="m/s",
             trajectory_times_fs=np.array(self.traj_times, dtype=np.float64),
-            target_pressure_gpa=p["target_pressure"],
+            target_pressure_gpa=self._target_pressure_gpa,
             target_temperature_k=p["temperature_k"],
             pbc=tuple(self.structure.pbc),
             cell_mode=p["cell_mode"],
@@ -244,8 +325,15 @@ class MDEngine:
             final_structure=final_struct,
         )
 
+        self.result = result
+        return self._publish(result, p)
+
+    def _publish(self, result, p):
+        """Export completed trajectory data independently of integration."""
         prefix = p["output_prefix"]
         result.save_ascii_summary(f"{prefix}_summary.txt")
+        if result.cell_mode in ("in_plane", "axial"):
+            result.save_periodic_load(f"{prefix}_periodic_load.dat")
         result.export_extxyz(f"{prefix}_trajectory.extxyz")
 
         # Selected analysis outputs share the native result and plotting settings.

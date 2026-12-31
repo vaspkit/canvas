@@ -1,0 +1,36 @@
+{
+  "analysis_version": 1,
+  "tool": "defect_chemistry",
+  "payload": {
+    "defects": [
+      {
+        "charge": 1,
+        "density_cm3": 1e+19,
+        "intercept_ev": 0.2,
+        "pressure_coeff": 0.5,
+        "correction_source": "synthetic"
+      },
+      {
+        "charge": -1,
+        "density_cm3": 1e+19,
+        "intercept_ev": 1.2,
+        "pressure_coeff": 0,
+        "correction_source": "synthetic"
+      }
+    ],
+    "temperatures_k": [
+      900
+    ],
+    "pressures_relative": [
+      1.0,
+      4.0
+    ],
+    "gap_ev": 1.0,
+    "nc": [
+      1e+16
+    ],
+    "nv": [
+      1e+16
+    ]
+  }
+}

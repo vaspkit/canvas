@@ -1,0 +1,7 @@
+[request]
+name = md.trajectory_quality
+analysis_output = "out.json"
+trajectories = ["segment_a_identified.extxyz"]
+
+[analysis_params]
+block_frames = 2

@@ -1,0 +1,13 @@
+[system]
+task_type = single_point
+input_structure = frames.extxyz
+output_prefix = ar
+
+[potential]
+potential_type = lj
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[single_point]
+all_frames = .true.

@@ -25,7 +25,7 @@ CONFIG = {
     "system": {
         "task_type": "soec",
         "input_structure": "initial.POSCAR",
-        "pbc_dimension": 2,
+        "lattice_dim": "2D",
         "resume_calc": False,
     },
     "potential": {
@@ -36,7 +36,6 @@ CONFIG = {
         "tensor_dtype": "float64",
     },
     "soec": {
-        "lattice_dim": "2d",
         "soec_method": "stress",
         "strain_range": 0.01,
         "num_points": 5,

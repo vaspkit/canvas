@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "phonon",
+    "lattice_dim": "3D",
+    "output_prefix": "result",
+    "input_structure": "initial.POSCAR"
+  },
+  "phonon": {
+    "auto_relax": false,
+    "supercell_matrix": [
+      2,
+      2,
+      2
+    ],
+    "qpoint_mesh": [
+      3,
+      3,
+      3
+    ],
+    "qpath_spacing": 0.22,
+    "phonon_method": "tdep",
+    "tdep_mode": "md",
+    "temperature_k": 15.0,
+    "tdep_samples": 16,
+    "tdep_md_steps": 24,
+    "tdep_stride": 1,
+    "tdep_equilibration_steps": 4,
+    "tdep_max_iterations": 2,
+    "tdep_timestep_fs": 0.5
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

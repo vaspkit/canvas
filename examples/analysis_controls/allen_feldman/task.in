@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "allen_feldman"
+payload = {"angular_frequency": [10000000000000.0, 10100000000000.0], "heat_j_k": [1e-23, 1e-23], "current_over_hbar": [[[0.0, 0.0, 0.0], [1000000000000000.0, 0.0, 0.0]], [[1000000000000000.0, 0.0, 0.0], [0.0, 0.0, 0.0]]], "sigma_rad_s": 100000000000.0, "volume_a3": 100.0}

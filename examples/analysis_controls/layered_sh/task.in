@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "layered_sh"
+payload = {"substrate": {"shear_gpa": 32.0, "density_kg_m3": 2000.0}, "layers": [{"shear_gpa": 8.0, "density_kg_m3": 2000.0, "thickness_m": 2.5e-07}], "wavelength_m": 1e-06, "speeds_m_s": [2000.0, 4000.0, 5000.0], "electrode_kg_m2": 0.0001}

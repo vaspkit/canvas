@@ -72,6 +72,39 @@ class RoundTests(unittest.TestCase):
         return import_labels(self.selection, self.labels, self.provenance,
                              *self.splits, self.dataset)
 
+    def test_force_only_and_solver_identity(self):
+        structure = self.structure(2.)
+        structure.add_site_property("REF_forces", np.zeros((2, 3)))
+        with ExtXYZWriter(self.labels) as writer:
+            writer.write_frame(structure, candidate_id="a")
+        provenance = json.loads(self.provenance.read_text())
+        provenance["units"] = {"forces": "eV/Angstrom"}
+        calc = provenance["calculations"]["a"]
+        calc["solver_to_candidate"] = [1, 1]
+        self.provenance.write_text(json.dumps(provenance))
+        with self.assertRaisesRegex(ValueError, "permutation"):
+            self.import_batch()
+        calc["solver_to_candidate"] = [1, 0]
+        calc["calculation_record"] = {"electronic_converged": False}
+        self.provenance.write_text(json.dumps(provenance))
+        with self.assertRaisesRegex(ValueError, "Conflicting"):
+            self.import_batch()
+        calc["calculation_record"]["electronic_converged"] = True
+        self.provenance.write_text(json.dumps(provenance))
+        self.import_batch()
+        manifest = verify_dataset(self.dataset)
+        receipt = manifest["label_provenance"]["a"]
+        self.assertEqual(receipt["available"], dict(
+            energy=False, forces=True, stress=False, polarization=False))
+        self.assertIsNone(receipt["electric_branch"])
+        from canvas.io.extxyz import read_frames
+
+        last = list(read_frames(self.dataset / "train.extxyz"))[-1]
+        self.assertNotIn("REF_energy", last["info"])
+        self.assertNotIn("REF_stress", last["info"])
+        with self.assertRaisesRegex(ValueError, "requires energy"):
+            train_committee(self.dataset, self.root / "train", {})
+
     def test_idempotent_label_import_and_checksum(self):
         path = self.import_batch()
         self.assertEqual(path, self.import_batch())

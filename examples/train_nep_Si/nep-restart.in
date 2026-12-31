@@ -1,0 +1,23 @@
+[SYSTEM]
+task_type = 'train'
+
+[POTENTIAL]
+potential_type = 'nep'
+compute_device = 'cpu'
+
+[TRAIN]
+train_file = 'train.extxyz'
+valid_file = 'validation.extxyz'
+compute_stress = false
+output_dir = 'out'
+optimizer_type = 'snes'
+population_size = 4
+generations = 4
+batch_size = 1
+random_seed = 42
+cutoff = [5, 4]
+n_max = [2, 2]
+basis_size = [3, 3]
+l_max = [4, 2, 1]
+neurons = 8
+resume_calc = true

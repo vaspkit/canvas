@@ -1,0 +1,8 @@
+[request]
+name = active_learning.label-vasp
+
+[parameters]
+selection = "selection"
+output = "results/vasp_new"
+resume = false
+settings = {"executable": "vasp/vasp_std", "incar": "vasp/INCAR", "kpoints": "vasp/KPOINTS", "potcar": "vasp/POTCAR", "timeout_seconds": 120}

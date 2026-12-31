@@ -94,14 +94,8 @@ class CrystorResult:
         vol_total = float(struct.volume)
         return "Vol(A^3/at)", vol_total / num_atoms
 
-    def save_summary_txt(self, filename: Union[str, Path]) -> Path:
-        """
-        Generates and formats an ASCII thermodynamic and crystallographic report
-        strictly aligned to an exact 80-column terminal budget.
-        """
-        out_path = Path(filename).resolve()
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-
+    def summary(self) -> str:
+        """Render the ranking independently of file publication."""
         w = 80
         sep_double = "=" * w
         sep_single = "-" * w
@@ -234,7 +228,18 @@ class CrystorResult:
             lines.append("Low-dimensional PBC is preserved in ExtXYZ; POSCAR requires explicit boundary settings.")
             lines.append("Low-dimensional group labels denote initial symmetry; relaxed groups are not certified.")
         lines.append(sep_double)
-        out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return "\n".join(lines) + "\n"
+
+    def save_summary_txt(self, filename: Union[str, Path]) -> Path:
+        """
+        Generates and formats an ASCII thermodynamic and crystallographic report
+        strictly aligned to an exact 80-column terminal budget.
+        """
+        out_path = Path(filename).resolve()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+
+
+        out_path.write_text(self.summary(), encoding="utf-8")
 
         sys.stdout.write(f">>> [CrystorResult] Standard 80-column report saved to: '{out_path}'\n")
         sys.stdout.flush()

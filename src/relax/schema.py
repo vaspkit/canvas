@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from canvas.io.logger import resolve_output_logfile
+from canvas.io.risk import resolve_risk, risk_specs
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
@@ -52,6 +53,9 @@ TASK_DESCRIPTION: str = "Atomic coordinate and flexible cell geometry optimizati
 # ==============================================================================
 
 RELAX_SPECS: List[ParamSpec] = [
+    *risk_specs("RELAX"),
+    ParamSpec("checkpoint_file", None, str, section="RELAX", is_path=True,
+              description="Recovery journal for risk pauses (checkpoint.json)."),
     # --------------------------------------------------------------------------
     # Category 1: Optimization Solver & Preconditioning Algorithms
     # --------------------------------------------------------------------------
@@ -542,6 +546,15 @@ def resolve_relax_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[s
             resolved["output_prefix"] if "output_prefix" in provided_keys else None
         ),
     })
+    resolve_risk(resolved)
+    if "resume_calc" not in resolved and "resume" in resolved:
+        resolved["resume_calc"] = resolved["resume"]
+    if resolved["checkpoint_file"] is None:
+        resolved.pop("checkpoint_file")
+        if resolved.get("risk_action") == "pause" or (
+            "risk_action" in resolved and resolved.get("resume_calc")
+        ):
+            resolved["checkpoint_file"] = "checkpoint.json"
     return resolved
 
 

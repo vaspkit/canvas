@@ -1,0 +1,15 @@
+[system]
+task_type = ferroelectricity
+input_structure = polar.vasp
+output_prefix = mechanical
+
+[potential]
+potential_type = mace
+potential_file = ../../models/mace-mh-1.model
+dataset_type = omat_pbe
+tensor_dtype = float64
+
+[ferroelectricity]
+polar_reference = reference.vasp
+path_extent = 1.5
+path_points = 31

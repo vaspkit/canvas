@@ -46,6 +46,19 @@ import numpy as np
 from canvas.core.structure import Structure
 
 
+def format_kj(energy_ev):
+    """Preserve the customary precision except for sub-centikJ energies."""
+    value = energy_ev * 96.485
+    return f"{value:.5e}" if 0 < abs(value) < 0.01 else f"{value:.2f}"
+
+
+def format_observable(value, width, decimals):
+    """Keep micro-eV barriers and small force residuals visible in fixed columns."""
+    if 0 < abs(value) < 1.0e-4:
+        return f"{value:{width}.{decimals}e}"
+    return f"{value:{width}.{decimals}f}"
+
+
 @dataclass
 class NEBResult:
     """
@@ -67,6 +80,44 @@ class NEBResult:
     reaction_energy: float = 0.0
     fmax: float = 0.03
     is_converged: bool = False
+
+    enthalpies: Optional[np.ndarray] = None
+    stresses: Optional[np.ndarray] = None
+    volumes: Optional[np.ndarray] = None
+    cell_residuals: Optional[np.ndarray] = None
+    cell_residual_unit: Optional[str] = None
+    cell_tolerance: Optional[float] = None
+    target_pressure: float = 0.0
+    enthalpy_slopes: Optional[np.ndarray] = None
+    preparation: Optional[Dict[str, Any]] = field(default=None, init=False)
+    saddle_check: Optional[Dict[str, Any]] = field(default=None, init=False)
+
+    insertions: Optional[List[dict]] = field(default=None, init=False)
+    saddle_candidates: Optional[List[dict]] = field(default=None, init=False)
+
+    multi_ci: Optional[dict] = field(default=None, init=False)
+
+    def sample_kmc(self, state, temperature, rng):
+        """Sample (next basin image index, waiting time in s) on this path."""
+        from .multici import sample_path
+
+        return sample_path(self.multi_ci, state, temperature, rng)
+
+    def find_saddles(self, prominence=0.0):
+        """Return discrete peaks and adjacent basin barriers in eV per cell."""
+        from .autoneb import candidates
+
+        return candidates(self, prominence)
+
+    @property
+    def forward_enthalpy_barrier(self):
+        if self.enthalpies is not None:
+            return float(max(self.enthalpies) - self.enthalpies[0])
+
+    @property
+    def reverse_enthalpy_barrier(self):
+        if self.enthalpies is not None:
+            return float(max(self.enthalpies) - self.enthalpies[-1])
 
     def __post_init__(self) -> None:
         """Ensures climbing_index points to the peak intermediate image if unset."""
@@ -114,6 +165,9 @@ class NEBResult:
         - For regular intermediate images   : max_i ||F_{k, i}^perp||_2
         Falls back to projected_forces if perp_forces is not populated.
         """
+        # Split springs must equilibrate even on a straight fixed-cell band.
+        if self.enthalpies is not None or self.saddle_candidates is not None:
+            return self.get_max_projected_force_per_image()
         if not self.perp_forces or len(self.perp_forces) != len(self.projected_forces):
             return self.get_max_projected_force_per_image()
 
@@ -141,19 +195,20 @@ class NEBResult:
         out_path = Path(filename).expanduser().resolve()
         conv_forces = self.get_max_convergence_force_per_image()
         proj_forces = self.get_max_projected_force_per_image()
+        force_label = "MaxF_perp" if self.saddle_candidates is None else "MaxF_conv"
 
         with open(out_path, "w", encoding="utf-8") as f:
             f.write("# ==========================================================================================\n")
             f.write(f"# CANVAS Minimum Energy Path Profile: {out_path.stem}\n")
-            f.write(f"# Forward Barrier  E_a^f : {self.forward_barrier:14.6f} eV\n")
-            f.write(f"# Reverse Barrier  E_a^r : {self.reverse_barrier:14.6f} eV\n")
-            f.write(f"# Reaction Energy  dE    : {self.reaction_energy:14.6f} eV\n")
+            f.write(f"# Forward Barrier  E_a^f : {format_observable(self.forward_barrier, 14, 6)} eV\n")
+            f.write(f"# Reverse Barrier  E_a^r : {format_observable(self.reverse_barrier, 14, 6)} eV\n")
+            f.write(f"# Reaction Energy  dE    : {format_observable(self.reaction_energy, 14, 6)} eV\n")
             f.write(f"# Climbing Image   Index : #{self.climbing_index}\n")
             f.write(f"# Convergence      Status: {'CONVERGED' if self.is_converged else 'UNCONVERGED'}\n")
             f.write("# ==========================================================================================\n")
             f.write(
                 f"# {'Image':>5}  {'RxnCoord (A)':>14}  {'Energy (eV)':>16}  "
-                f"{'Delta_E (eV)':>14}  {'MaxF_perp (eV/A)':>18}  {'MaxF_proj (eV/A)':>18}\n"
+                f"{'Delta_E (eV)':>14}  {(force_label + ' (eV/A)'):>18}  {'MaxF_proj (eV/A)':>18}\n"
             )
 
             for k in range(self.num_images):
@@ -164,7 +219,7 @@ class NEBResult:
                 fp_k = float(proj_forces[k])
                 f.write(
                     f"  {k:5d}  {s_k:14.6f}  {e_k:16.6f}  "
-                    f"{de_k:14.6f}  {fc_k:18.6f}  {fp_k:18.6f}\n"
+                    f"{format_observable(de_k, 14, 6)}  {format_observable(fc_k, 18, 6)}  {format_observable(fp_k, 18, 6)}\n"
                 )
 
         print(f">>> [NEBResult] MEP profile table serialized to: '{out_path}'")
@@ -184,24 +239,51 @@ class NEBResult:
             f.write(f"{'CANVAS NUDGED ELASTIC BAND DIAGNOSTIC REPORT':^80}\n")
             f.write(f"{sep}\n")
             f.write(f"  Convergence Status       : {'CONVERGED' if self.is_converged else 'FAILED / UNCONVERGED'}\n")
-            f.write(f"  Force Tolerance (fmax)   : {self.fmax:.4f} eV/Å\n")
+            f.write(f"  Force Tolerance (fmax)   : {self.fmax:.6g} eV/Å\n")
             f.write(f"  Total Images in Chain    : {self.num_images} (Intermediate: {self.num_images - 2})\n")
             f.write(f"  Climbing Image (TS)      : #{self.climbing_index}\n")
             f.write(f"{sub_sep}\n")
             f.write(f"{'THERMODYNAMIC & KINETIC ENERGETICS':^80}\n")
             f.write(f"{sub_sep}\n")
+            if self.preparation:
+                for key, value in self.preparation.items():
+                    f.write(f"  {key}: {value}\n")
+            if self.insertions is not None:
+                f.write(f"  AutoNEB insertions: {len(self.insertions)}\n")
+            if self.multi_ci is not None:
+                f.write(f"  Multi-CI: {self.multi_ci['status']}\n")
+            if self.saddle_candidates:
+                for peak in self.saddle_candidates:
+                    f.write(f"  Peak #{peak['image']} ({peak['status']}) "
+                            f"forward {peak['forward_eV']:.8g} eV, "
+                            f"reverse {peak['reverse_eV']:.8g} eV\n")
+                    if "rate_status" in peak:
+                        f.write(f"    HTST: {peak['rate_status']}\n")
+                    for row in peak.get("rates", []):
+                        f.write(f"    {row['temperature_K']:g} K   "
+                                f"k+ {row['forward_s_inv']} s^-1   "
+                                f"k- {row['reverse_s_inv']} s^-1\n")
+            if self.saddle_check:
+                f.write(f"  Joint curvature check: {self.saddle_check['status']}\n")
+            if self.enthalpies is not None:
+                f.write(f"  SSNEB pressure (GPa)     : {self.target_pressure:g}\n")
+                f.write(f"  Forward ΔH (eV)          : {self.forward_enthalpy_barrier:.9f}\n")
+                f.write(f"  Reverse ΔH (eV)          : {self.reverse_enthalpy_barrier:.9f}\n")
+                f.write(f"  Max cell residual        : {max(self.cell_residuals):.6g}"
+                        f" {self.cell_residual_unit} (tol {self.cell_tolerance:g})\n")
             f.write(f"  Initial State Energy     : {self.energies[0]:14.6f} eV\n")
             f.write(f"  Final State Energy       : {self.energies[-1]:14.6f} eV\n")
             f.write(f"  Transition State Energy  : {self.energies[self.climbing_index]:14.6f} eV\n")
-            f.write(f"  Forward Barrier (E_a^f)  : {self.forward_barrier:14.6f} eV ({self.forward_barrier * 96.485:.2f} kJ/mol)\n")
-            f.write(f"  Reverse Barrier (E_a^r)  : {self.reverse_barrier:14.6f} eV ({self.reverse_barrier * 96.485:.2f} kJ/mol)\n")
-            f.write(f"  Reaction Energy (dE_rxn) : {self.reaction_energy:14.6f} eV ({self.reaction_energy * 96.485:.2f} kJ/mol)\n")
+            f.write(f"  Forward Barrier (E_a^f)  : {format_observable(self.forward_barrier, 14, 6)} eV ({format_kj(self.forward_barrier)} kJ/mol)\n")
+            f.write(f"  Reverse Barrier (E_a^r)  : {format_observable(self.reverse_barrier, 14, 6)} eV ({format_kj(self.reverse_barrier)} kJ/mol)\n")
+            f.write(f"  Reaction Energy (dE_rxn) : {format_observable(self.reaction_energy, 14, 6)} eV ({format_kj(self.reaction_energy)} kJ/mol)\n")
             f.write(f"{sub_sep}\n")
+            label = "Max |F_perp|" if self.saddle_candidates is None else "Max |F_conv|"
             f.write(f"{'DISCRETIZED PATH CONFIGURATIONS':^80}\n")
             f.write(f"{sub_sep}\n")
             f.write(
                 f" {'Img':>4} | {'RxnCoord (Å)':^14} | {'Energy (eV)':^16} | "
-                f"{'Delta E (eV)':^14} | {'Max |F_perp| (eV/Å)':^20}\n"
+                f"{'Delta E (eV)':^14} | {(label + ' (eV/Å)'):^20}\n"
             )
             f.write(f"{sub_sep}\n")
 
@@ -220,7 +302,7 @@ class NEBResult:
                 f_k = float(conv_forces[k])
                 f.write(
                     f" {k:4d} | {s_k:14.5f} | {e_k:16.5f} | "
-                    f"{de_k:14.5f} | {f_k:15.5f}{role:<5}\n"
+                    f"{format_observable(de_k, 14, 5)} | {format_observable(f_k, 15, 5)}{role:<5}\n"
                 )
 
             f.write(f"{sep}\n")

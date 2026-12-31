@@ -65,6 +65,7 @@ class SOECResult:
     compliance_matrix: np.ndarray
     eigenvalues: np.ndarray
     is_stable: bool
+    input_crystal_system: Optional[str] = field(default=None, init=False, repr=False, compare=False)
 
     # 3D Polycrystalline Elastic Moduli (Voigt-Reuss-Hill Homogenization)
     bulk_modulus_vrh: Tuple[float, float, float] = (0.0, 0.0, 0.0)    # (B_V, B_R, B_H) in GPa
@@ -294,12 +295,8 @@ class SOECResult:
             density_si=density, lattice=getattr(self, "reference_lattice", None),
         )
 
-    def _export(self, reference, params, prefix, report, tensors, fits):
-        """Write the same static and thermal outputs with one plot snapshot."""
-        from canvas.io.plot_config import load_plot_config
-        from canvas.io.plot_runtime import plot_config_context
-        from canvas.soec.plotter import SOECPlotter
-
+    def _prepare_directional(self, reference, params):
+        """Attach physical properties before any output is attempted."""
         self.reference_lattice = reference.lattice.copy()
         if self.is_2d:
             area = np.linalg.norm(np.cross(*reference.lattice[:2]))
@@ -308,6 +305,13 @@ class SOECResult:
         if params["directional_analysis"] and self.is_stable and not self.is_1d:
             analysis = self.directional
             self.directional_extrema = analysis.extrema()
+        return analysis
+
+    def _export(self, analysis, params, prefix, report, tensors, fits):
+        """Write the same static and thermal outputs with one plot snapshot."""
+        from canvas.io.plot_config import load_plot_config
+        from canvas.io.plot_runtime import plot_config_context
+        from canvas.soec.plotter import SOECPlotter
 
         self.save_txt(report)
         self.save_dat(tensors)
@@ -319,7 +323,7 @@ class SOECResult:
                     plotter=SOECPlotter(self) if config["auto_plot"] else None,
                 )
                 print(f">>> [SOEC] Directional results: {prefix}_directional/")
-            if config["auto_plot"]:
+            if config["auto_plot"] and self.raw_curve_data:
                 self.plot(fits)
 
     def summary(self) -> str:
@@ -344,6 +348,8 @@ class SOECResult:
 
         lines.append(f"{title:^{w}}")
         lines.append(sep)
+        if getattr(self, "derivative_method", "") == "autodiff":
+            lines.append("Derivatives            : automatic differentiation")
         lines.append(f"Methodology            : {self.method.upper()}-STRAIN FORMULATION")
         lines.append(
             f"Internal Relaxations   : {'ENABLED (Relaxed-ion)' if self.relaxed else 'DISABLED (Clamped-ion)'}"

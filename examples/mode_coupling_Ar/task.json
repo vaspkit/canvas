@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "system": {"task_type": "mode_coupling", "input_structure": "POSCAR", "output_prefix": "ar"},
+  "potential": {"potential_type": "lj", "compute_device": "cpu"},
+  "mode_coupling": {"modes_file": "modes.json"}
+}

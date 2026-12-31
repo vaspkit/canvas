@@ -1,0 +1,104 @@
+{
+  "initial_00": {
+    "energy_ev": -10.53199849,
+    "max_force_ev_per_angstrom": 3.402939905434711e-07,
+    "vasprun_sha256": "5a69a9f74fb787228f13d685b60422c06aa66971a7e9548c8f14708a7763186d",
+    "outcar_sha256": "ebcdeb69650a6d96f2a543079bd7b657f1e53a4b55ce13b61d7fa8693318954c"
+  },
+  "initial_01": {
+    "energy_ev": -10.64166295,
+    "max_force_ev_per_angstrom": 4.3692104549906954e-07,
+    "vasprun_sha256": "64d519499ccb4dc72c192dd731a109e2de260bc4ffe1e821d279353f67465e5f",
+    "outcar_sha256": "d615d5302a7dc43b897022b1b2b80c0ff8369806978ddb618f2cde14ea44cf47"
+  },
+  "initial_02": {
+    "energy_ev": -10.6563819,
+    "max_force_ev_per_angstrom": 6.513831437794503e-07,
+    "vasprun_sha256": "d02a32d8fbfd97747393d0c221b4ff6ae05821758878469a23a43f6c06c90aac",
+    "outcar_sha256": "a88921c6e5ce3225807c90ba8f01b2e63d8ffdc47b1a8bf455d58031a4794568"
+  },
+  "initial_03": {
+    "energy_ev": -10.56317005,
+    "max_force_ev_per_angstrom": 1.048678820000062,
+    "vasprun_sha256": "e1f2b6c4aeb51680e25445a919d379fcaf1cfee8656982850662f4834127a19c",
+    "outcar_sha256": "f3db561189f3bf7ee2806bf05c75edda49e6ae69058dccd7bf36c0190c156aa5"
+  },
+  "initial_04": {
+    "energy_ev": -10.63899289,
+    "max_force_ev_per_angstrom": 0.7733402700001201,
+    "vasprun_sha256": "11be20cd51ff33cc54d00e2ccfd4e38fa6106758384573b0d505b8a4025e2b2b",
+    "outcar_sha256": "bf5435f135c26a98d1d636987f83f38478f5d782f334b58e9f6d8c2627a3899c"
+  },
+  "initial_05": {
+    "energy_ev": -10.57447426,
+    "max_force_ev_per_angstrom": 1.3430854600000648,
+    "vasprun_sha256": "15d74986059ed38ae84e362338f5ed324ac6f31d51d00921128d0fa424cdbf67",
+    "outcar_sha256": "80d74dc61d33c3e36b6718356b0c98b803368b14a85c17fb476ad2b1c44e6bc1"
+  },
+  "pool_00": {
+    "energy_ev": -10.46082486,
+    "max_force_ev_per_angstrom": 2.513358927450038,
+    "vasprun_sha256": "3f49a7916ba700250abbe7bf9385b1606658f569b377e00154e2d66fe9ee9165",
+    "outcar_sha256": "8f9011ff38cbb9336b24c75d3ecf7b84e5117402aed8ad4dedf15b9f5742a412"
+  },
+  "pool_01": {
+    "energy_ev": -10.61020537,
+    "max_force_ev_per_angstrom": 1.229500624747328,
+    "vasprun_sha256": "4986ecb2815c364a1f0708e5daf61dd29a8bef28619f469be6b0e83145843849",
+    "outcar_sha256": "2698698f52caa7a6dad088d42b7cc57578929f0acd11fd3f24c885eba275df27"
+  },
+  "pool_02": {
+    "energy_ev": -10.64374169,
+    "max_force_ev_per_angstrom": 0.5709507744684861,
+    "vasprun_sha256": "c0f6bac90f7d69115d386e345935c8cf2488bfe7eaaaf61f135673bc48b52ae8",
+    "outcar_sha256": "a5f3927896e1224178ad35d0b3b4caec8b3005825b90f85265885a5447ca8c61"
+  },
+  "pool_03": {
+    "energy_ev": -10.58065215,
+    "max_force_ev_per_angstrom": 1.1078971538332525,
+    "vasprun_sha256": "06297c452652575d02bf287bbd3b91296c3368b8b2a7f25a26dc53607513a15c",
+    "outcar_sha256": "328861399c37a32b8121e0dad7c9904791d73dd3b43274c0282e695f56c774f1"
+  },
+  "pool_04": {
+    "energy_ev": -10.51124114,
+    "max_force_ev_per_angstrom": 1.5503688045793653,
+    "vasprun_sha256": "92c57d6eda85f6f99d0ff3b8426c7356e060f548b73c42512c440c34f27958b7",
+    "outcar_sha256": "bd9233e958bb193e8d5342f447750a7300263ea1d9cf882fdd46af3566d37335"
+  },
+  "validation_00": {
+    "energy_ev": -10.63935962,
+    "max_force_ev_per_angstrom": 0.3494837988916243,
+    "vasprun_sha256": "71053cc752d6991fd221f42f165eb46e38ee989822544b4c97612ae46115b7b9",
+    "outcar_sha256": "e98d545e7694b74f613cc1e0a7fcb8f0df6d06eb3fd4aee14788097dfa23cc9c"
+  },
+  "validation_01": {
+    "energy_ev": -10.64301466,
+    "max_force_ev_per_angstrom": 0.46800217051012416,
+    "vasprun_sha256": "aa0960c209d0f2538fe90991754718f874827b35fcb8539a3980b1c28f123d22",
+    "outcar_sha256": "13830b49687af5de63f18b874575eb818b3fc2bf704ff1e4bd682193824e63f7"
+  },
+  "validation_02": {
+    "energy_ev": -10.61519907,
+    "max_force_ev_per_angstrom": 0.6884434368580382,
+    "vasprun_sha256": "6d33f94033d30fc4bd95fc5c0a49e324ebb0e061f5d50fb2566a08c77d0b6c7b",
+    "outcar_sha256": "a3a5ce902fdc94739b49ec058011c4afd22dfe845410b9e18bd4b031f98fc04d"
+  },
+  "test_00": {
+    "energy_ev": -10.61827251,
+    "max_force_ev_per_angstrom": 0.4401842887498374,
+    "vasprun_sha256": "22e467a72870f1a76ff2f4140f854b3123e2d625f845a4b8916d23f46c33783d",
+    "outcar_sha256": "ab2da981e0878fd6e85eec3e6b2799bde45c593775629c9f6af051d56df2ecc7"
+  },
+  "test_01": {
+    "energy_ev": -10.63327564,
+    "max_force_ev_per_angstrom": 0.44505965990594126,
+    "vasprun_sha256": "a03be9afbed532751185cfebe1ef6b31242cb40f86decb9ab6d0788052ed7aa0",
+    "outcar_sha256": "90f9976b4ded12c2444ada96d356a0c8ef2607d75c214fa5e20c57aa51f58b34"
+  },
+  "test_02": {
+    "energy_ev": -10.60898421,
+    "max_force_ev_per_angstrom": 0.36497192742135665,
+    "vasprun_sha256": "e767894923eb5f677a1140e72818c0f3981bd8dd8cd3dbb4537b1f345b6a0a22",
+    "outcar_sha256": "5b4a0337e8f8fca48bc3f0b015653569e9cfc23cc75ce9ee4c030cac5bed8cb3"
+  }
+}

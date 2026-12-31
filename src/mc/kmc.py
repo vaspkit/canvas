@@ -61,13 +61,36 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 import numpy as np
 
 from canvas.constants import KB_EV_PER_KELVIN as BOLTZMANN_EV_PER_K
-from canvas.core.geometry import minimum_image
+from canvas.mc.neighbors import site_edges
 from canvas.mc.occupancy import _physical_atoms
 from canvas.core.structure import Structure
 from canvas.mc.result import MCResult
 from canvas.mc.schema import MCParams, resolve_mc_params
 from canvas.mc.sro import MultiShellSROAnalyzer
 from canvas.potentials.base import BasePotential
+
+
+def sample_log_rates(events, log_rates, rng):
+    """Draw an event and residence time in s from natural log rates in s^-1."""
+    log_rates = np.asarray(log_rates, dtype=float)
+    if not len(events) or log_rates.shape != (len(events),):
+        raise ValueError("Expected one log rate per available event")
+    if not np.isfinite(log_rates).all():
+        raise FloatingPointError("KMC log rates must be finite")
+    maximum = float(np.max(log_rates))
+    weights = np.exp(log_rates - maximum)
+    total = float(weights.sum())
+    log_total = maximum + math.log(total)
+    uniform = max(float(rng.random()), np.nextafter(0.0, 1.0))
+    log_wait = math.log(-math.log(uniform)) - log_total
+    if log_wait > math.log(np.finfo(float).max):
+        raise FloatingPointError("KMC event time exceeds floating-point range")
+    waiting_time = math.exp(log_wait)
+    if waiting_time == 0.0:
+        raise FloatingPointError("KMC event time is below floating-point range")
+    threshold = float(rng.random()) * total
+    index = np.searchsorted(np.cumsum(weights), threshold, side="right")
+    return events[min(int(index), len(events) - 1)], waiting_time
 
 
 @dataclass
@@ -166,25 +189,17 @@ class KMCEngine:
         their periodic minimum-image Cartesian jump vectors under PBC.
         """
         cutoff = float(self.params.neighbor_cutoff)
-        frac = self.initial_structure.frac_coords
-        lattice = self.initial_structure.lattice
-
-        # Vectorized fractional displacements
-        d_frac = frac[:, np.newaxis, :] - frac[np.newaxis, :, :]
-        d_cart = minimum_image(d_frac @ lattice, lattice, self.initial_structure.pbc)
-        dist_mat = np.linalg.norm(d_cart, axis=-1)
-
-        self.neighbor_pairs = []
+        structure = self.initial_structure
+        pairs, vectors, distances = site_edges(
+            structure, structure.pbc, cutoff, fractional_roundtrip=False
+        )
+        keep = (distances > 1e-4) & (distances <= cutoff)
+        self.neighbor_pairs = [tuple(pair) for pair in pairs[keep].tolist()]
         self.neighbor_vectors = {}
-
-        for i in range(self.num_atoms):
-            for j in range(i + 1, self.num_atoms):
-                if 1e-4 < dist_mat[i, j] <= cutoff:
-                    self.neighbor_pairs.append((i, j))
-                    # Vector pointing from site i to site j
-                    v_ij = -d_cart[i, j].copy()
-                    self.neighbor_vectors[(i, j)] = v_ij
-                    self.neighbor_vectors[(j, i)] = -v_ij
+        for (i, j), vector in zip(self.neighbor_pairs, vectors[keep]):
+            # Preserve the original orientation even at a half-cell tie.
+            self.neighbor_vectors[i, j] = -vector
+            self.neighbor_vectors[j, i] = vector.copy()
 
     def _evaluate_energy(self, target_struct: Structure) -> float:
         """
@@ -227,79 +242,40 @@ class KMCEngine:
         Returns:
             List[KMCEvent]: Array of available kinetic transitions with forward rates.
         """
-        events: List[KMCEvent] = []
         elements = self.current_structure.elements
-
+        # Keep the historical vacancy-major order so the same uniform draw
+        # selects the same event. No site is changed until all rates exist.
         if self.kmc_mode == "vacancy":
-            # Identify all active vacancy sites
-            vac_sites = [i for i, el in enumerate(elements) if el == self._vacancy_element]
-            if not vac_sites:
-                return events
-
-            for vac_idx in vac_sites:
-                for (i, j) in self.neighbor_pairs:
-                    partner_idx = None
-                    if i == vac_idx and elements[j] != self._vacancy_element:
-                        partner_idx = j
-                    elif j == vac_idx and elements[i] != self._vacancy_element:
-                        partner_idx = i
-
-                    if partner_idx is not None:
-                        elem_atom = elements[partner_idx]
-
-                        # Trial configuration with atom hopping into vacancy
-                        trial_struct = self.current_structure.copy()
-                        trial_elems = list(trial_struct.elements)
-                        trial_elems[vac_idx], trial_elems[partner_idx] = (
-                            trial_elems[partner_idx],
-                            trial_elems[vac_idx],
-                        )
-                        trial_struct.elements = trial_elems
-
-                        trial_energy = self._evaluate_energy(trial_struct)
-                        delta_e = trial_energy - self.current_energy
-                        barrier, rate = self._compute_event_rate(delta_e)
-
-                        hop_vec = self.neighbor_vectors[(partner_idx, vac_idx)]
-                        events.append(
-                            KMCEvent(
-                                site_from=partner_idx,
-                                site_to=vac_idx,
-                                elem_from=elem_atom,
-                                elem_to=self._vacancy_element,
-                                delta_e=delta_e,
-                                barrier=barrier,
-                                rate=rate,
-                                hop_vector=hop_vec,
-                            )
-                        )
+            pairs = []
+            for v, symbol in enumerate(elements):
+                if symbol != self._vacancy_element:
+                    continue
+                for a, b in self.neighbor_pairs:
+                    if v in (a, b) and elements[a] != elements[b]:
+                        pairs.append((b if v == a else a, v))
         else:
-            # Direct pair-exchange mode across all heterogeneous nearest neighbors
-            for (i, j) in self.neighbor_pairs:
-                if elements[i] != elements[j]:
-                    trial_struct = self.current_structure.copy()
-                    trial_elems = list(trial_struct.elements)
-                    trial_elems[i], trial_elems[j] = trial_elems[j], trial_elems[i]
-                    trial_struct.elements = trial_elems
+            pairs = [(i, j) for i, j in self.neighbor_pairs if elements[i] != elements[j]]
 
-                    trial_energy = self._evaluate_energy(trial_struct)
-                    delta_e = trial_energy - self.current_energy
-                    barrier, rate = self._compute_event_rate(delta_e)
+        def candidates():
+            for i, j in pairs:
+                trial = self.current_structure.copy()
+                names = list(elements)
+                names[i], names[j] = names[j], names[i]
+                trial.elements = names
+                yield trial
 
-                    hop_vec = self.neighbor_vectors[(i, j)]
-                    events.append(
-                        KMCEvent(
-                            site_from=i,
-                            site_to=j,
-                            elem_from=elements[i],
-                            elem_to=elements[j],
-                            delta_e=delta_e,
-                            barrier=barrier,
-                            rate=rate,
-                            hop_vector=hop_vec,
-                        )
-                    )
-
+        if hasattr(self, "_energy_map"):
+            energies = self._energy_map(
+                _physical_atoms(s, self._vacancy_element) for s in candidates()
+            )
+        else:
+            energies = map(self._evaluate_energy, candidates())
+        events = []
+        for (i, j), energy in zip(pairs, energies, strict=True):
+            delta = energy-self.current_energy
+            barrier, rate = self._compute_event_rate(delta)
+            events.append(KMCEvent(i, j, elements[i], elements[j], delta,
+                                   barrier, rate, self.neighbor_vectors[i, j]))
         return events
 
     def _execute_selected_event(self, event: KMCEvent) -> None:
@@ -338,22 +314,7 @@ class KMCEngine:
                 for event in events
             ]
         )
-        if not np.isfinite(log_rates).all():
-            raise FloatingPointError("KMC log rates must be finite")
-        maximum = float(np.max(log_rates))
-        weights = np.exp(log_rates - maximum)
-        total = float(weights.sum())
-        log_total = maximum + math.log(total)
-        uniform = max(float(self.rng.random()), np.nextafter(0.0, 1.0))
-        log_wait = math.log(-math.log(uniform)) - log_total
-        if log_wait > math.log(np.finfo(float).max):
-            raise FloatingPointError("KMC event time exceeds floating-point range")
-        waiting_time = math.exp(log_wait)
-        if waiting_time == 0.0:
-            raise FloatingPointError("KMC event time is below floating-point range")
-        threshold = float(self.rng.random()) * total
-        index = np.searchsorted(np.cumsum(weights), threshold, side="right")
-        return events[min(int(index), len(events) - 1)], waiting_time
+        return sample_log_rates(events, log_rates, self.rng)
 
     def _compute_current_msd(self) -> float:
         """
@@ -455,19 +416,27 @@ class KMCEngine:
         sys.stdout.flush()
 
         # Open real-time streaming file buffers
-        f_traj = open(traj_dat_path, "w", encoding="utf-8")
-        f_movie = open(movie_xyz_path, "w", encoding="utf-8")
+        from .checkpoint import RunState
 
-        f_traj.write(
-            f"# {'Step':>8} {'Time_s':>16} {'Energy_eV':>18} {'R_tot_s1':>16} "
-            f"{'MSD_A2':>14} {'D_est_cm2s':>16} {'Status':>10}\n"
+        state = RunState(
+            self,
+            "rng current_structure lowest_structure current_energy "
+            "lowest_energy unwrapped_displacements ",
+            traj_dat_path, movie_xyz_path,
         )
-        f_traj.flush()
+        f_traj, f_movie = state.streams()
+        if not state.old:
+            f_traj.write(
+                f"# {'Step':>8} {'Time_s':>16} {'Energy_eV':>18} {'R_tot_s1':>16} "
+                f"{'MSD_A2':>14} {'D_est_cm2s':>16} {'Status':>10}\n"
+            )
+            f_traj.flush()
 
         # Step 0: Reference baseline record
         physical_time = 0.0
         current_msd = 0.0
-        self._append_movie_frame(f_movie, self.current_structure, 0, physical_time, self.current_energy, "INITIAL")
+        if not state.old:
+            self._append_movie_frame(f_movie, self.current_structure, 0, physical_time, self.current_energy, "INITIAL")
 
         sys.stdout.write(
             f"{0:6d} | {physical_time:12.4e} | {self.current_energy:14.6f} | "
@@ -485,6 +454,10 @@ class KMCEngine:
         step = 0
         movie_step = 0
         t0_wall = time.perf_counter()
+        (physical_time, current_msd, movie_step, steps_rec, energy_rec, rates_rec, sro_steps, sro_matrices) = state.recover(
+            physical_time, current_msd, movie_step, steps_rec, energy_rec, rates_rec, sro_steps, sro_matrices,
+        )
+        step = state.step
         interrupted = False
 
         try:
@@ -549,6 +522,9 @@ class KMCEngine:
                         f"{r_tot:13.4e} | {current_msd:11.4f} | {status_tag:^8}\n"
                     )
                     sys.stdout.flush()
+
+                state.save(step, physical_time, current_msd, movie_step, steps_rec, energy_rec, rates_rec, sro_steps, sro_matrices,
+                           streams=(f_traj, f_movie), final=terminal)
 
         except KeyboardInterrupt:
             interrupted = True

@@ -1,0 +1,121 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "Si_properties",
+  "inputs": {
+    "structure": {
+      "file": "initial.POSCAR",
+      "lattice_dim": "3D"
+    }
+  },
+  "output_directory": "properties_results",
+  "defaults": {
+    "potential": {
+      "potential_type": "mace",
+      "potential_file": "mace-mh-1.model",
+      "dataset_type": "omat_pbe",
+      "tensor_dtype": "float64",
+      "compute_device": "cpu"
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "task_type": "relax",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "relax_mode": "positions",
+        "force_tol": 0.01,
+        "relax_steps": 40
+      }
+    },
+    {
+      "id": "dft",
+      "task_type": "relax",
+      "inputs": {
+        "structure": "@start.structure"
+      },
+      "potential": {
+        "potential_type": "vasp",
+        "vasp_binary": "vasp_std",
+        "incar_file": "INCAR",
+        "kpoints_file": "KPOINTS",
+        "potcar_file": "POTCAR",
+        "vasp_timeout_seconds": 1800
+      },
+      "parameters": {
+        "relax_mode": "both",
+        "relax_steps": 40,
+        "force_tol": 0.01,
+        "stress_tol": 0.1
+      }
+    },
+    {
+      "id": "eos",
+      "task_type": "eos",
+      "parameters": {
+        "eos_model": "bm3",
+        "strain_range": 0.08,
+        "num_points": 7,
+        "relax_atoms": false,
+        "pressure_eval_gpa": [
+          0.0,
+          2.0
+        ]
+      },
+      "inputs": {
+        "structure": "@dft.structure"
+      },
+      "potential": {
+        "potential_type": "vasp",
+        "vasp_binary": "vasp_std",
+        "incar_file": "INCAR",
+        "kpoints_file": "KPOINTS",
+        "potcar_file": "POTCAR",
+        "vasp_timeout_seconds": 1800
+      }
+    },
+    {
+      "id": "phonon",
+      "task_type": "phonon",
+      "parameters": {
+        "supercell_matrix": [
+          2,
+          2,
+          2
+        ],
+        "finite_disp": 0.01,
+        "asr_type": "simple",
+        "qpoint_mesh": [
+          6,
+          6,
+          6
+        ],
+        "smearing_method": "tetrahedron",
+        "auto_relax": false,
+        "hermitian_tol": 0.05,
+        "qpath_spacing": 0.12,
+        "calculate_velocity": false,
+        "displacement_symmetry": true
+      },
+      "inputs": {
+        "structure": "@dft.structure"
+      },
+      "potential": {
+        "potential_type": "vasp",
+        "vasp_binary": "vasp_std",
+        "incar_file": "INCAR",
+        "kpoints_file": "KPOINTS.supercell",
+        "potcar_file": "POTCAR",
+        "vasp_timeout_seconds": 1800
+      }
+    }
+  ],
+  "outputs": {
+    "eos": "@eos.eos_result",
+    "phonon": "@phonon.phonon_result"
+  },
+  "max_workers": 2,
+  "cpu_budget": 2
+}

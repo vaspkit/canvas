@@ -1,0 +1,18 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "crystallinity",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "cutoff": 3.4,
+    "correlation_threshold": 0.7,
+    "min_solid_bonds": 4
+  },
+  "analysis_output": "crystallinity_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

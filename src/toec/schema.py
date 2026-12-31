@@ -26,6 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from canvas.potentials.derivatives import derivative_spec, requested_method
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
@@ -42,6 +43,7 @@ TASK_DESCRIPTION: str = "Third-order nonlinear elastic constants (TOEC) tensor p
 # ==============================================================================
 
 TOEC_SPECS: List[ParamSpec] = [
+    derivative_spec(TASK_NAME),
     # --------------------------------------------------------------------------
     # Category 1: Continuum Dimensionality & Calculation Formalism
     # --------------------------------------------------------------------------
@@ -228,6 +230,8 @@ def resolve_toec_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[st
             resolved[canonical] = val
 
     # Backward compatibility bridge for elasticity tensor solvers
+    if resolved["lattice_dim"] is not None:
+        resolved["lattice_dim"] = str(resolved["lattice_dim"]).lower()
     resolved["dimension"] = resolved["lattice_dim"]
     axis = str(resolved['periodic_axis']).lower()
     if axis not in ('x', 'y', 'z'):
@@ -245,6 +249,7 @@ def resolve_toec_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[st
     resolved["temperature"] = resolved.get("temperature_k", 0.0)
     resolved["temp"] = resolved.get("temperature_k", 0.0)
 
+    resolved["derivative_method"] = requested_method(resolved)
     return resolved
 
 

@@ -1,0 +1,60 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "piezoelectricity_ZnO",
+  "output_directory": "workflow_output",
+  "max_workers": 1,
+  "cpu_budget": 1,
+  "inputs": {
+    "structure": {
+      "file": "POSCAR",
+      "lattice_dim": "3D"
+    }
+  },
+  "defaults": {
+    "potential": {
+      "potential_type": "mace_field",
+      "potential_file": "../../models/MACEField-MH-1.model",
+      "dataset_type": "pt_head",
+      "tensor_dtype": "float64",
+      "compute_device": "cpu"
+    }
+  },
+  "nodes": [
+    {
+      "id": "relaxed",
+      "task_type": "relax",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "relax_mode": "both",
+        "force_tol": 1e-06,
+        "stress_tol": 0.0001,
+        "grad_tol": 1e-12
+      },
+      "plot": {
+        "auto_plot": false
+      }
+    },
+    {
+      "id": "response",
+      "task_type": "piezoelectricity",
+      "inputs": {
+        "structure": "@relaxed.structure"
+      },
+      "parameters": {
+        "auto_relax": false,
+        "calculate_relaxed": false,
+        "calculate_born": false,
+        "calculate_elastic": false,
+        "strain_points": 3,
+        "symmetry_reduce": true,
+        "force_tol": 1e-06,
+        "stress_tol": 0.0001
+      },
+      "plot": {
+        "auto_plot": false
+      }
+    }
+  ]
+}

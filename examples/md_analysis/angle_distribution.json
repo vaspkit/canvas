@@ -1,0 +1,20 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "angle_distribution",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "center_selection": "Ag",
+    "neighbor_selection": "I",
+    "r_cut": 3.4,
+    "n_bins": 90,
+    "stride": 2
+  },
+  "analysis_output": "angle_distribution_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

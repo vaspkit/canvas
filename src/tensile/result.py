@@ -57,6 +57,9 @@ class TensileResult:
     unwrap_positions: bool = False
     dimension: int = 3
     cross_section_area: float = 0.0
+    stability: Optional[np.ndarray] = None
+    stability_imag_tol: Optional[float] = None
+    relax_shear: bool = False
 
     def __post_init__(self) -> None:
         """Synchronizes legacy is_2d flag with explicit continuum dimension."""
@@ -64,6 +67,14 @@ class TensileResult:
             self.dimension = 2
         elif self.dimension == 2 and not self.is_2d:
             self.is_2d = True
+
+    @property
+    def _first_unstable_sample(self) -> Optional[np.ndarray]:
+        """Return the first flagged row in loading order, without interpolation."""
+        if self.stability is None:
+            return None
+        indices = np.flatnonzero(self.stability[:, -1] == 1)
+        return self.stability[indices[0]] if indices.size else None
 
     @property
     def is_shear(self) -> bool:
@@ -138,27 +149,48 @@ class TensileResult:
         return float(stresses[max_idx]), float(self.engineering_strains[max_idx])
 
     @property
-    def youngs_modulus(self) -> float:
-        """
-        Calculates 3D elastic modulus (Young's modulus E or Shear modulus G in GPa)
-        via linear regression within the small-strain elastic regime (strain <= 0.015).
-        """
-        if len(self.engineering_strains) < 2:
-            return 0.0
+    def _uniaxial_relaxed(self) -> bool:
+        """Only a transversely relaxed uniaxial path probes Young's modulus."""
+        return (
+            self.relax_transverse and self.tensile_mode == "uniaxial"
+            and not self.is_shear
+        )
 
-        mask = self.engineering_strains <= 0.015
+    @property
+    def _endpoint_maximum(self) -> bool:
+        """A maximum at the edge of the scan does not establish failure."""
+        values = self.tensile_stresses
+        return len(values) < 3 or max(values[0], values[-1]) == np.max(values)
+
+    @property
+    def _has_initial_slope(self) -> bool:
+        """Check that the fit window contains distinct strain samples."""
+        x = self.engineering_strains
+        return np.unique(x[x <= 0.015 + 1e-12]).size >= 2
+
+    def _elastic_fit(self, stresses: np.ndarray) -> Tuple[float, float]:
+        """Fit the initial slope and intercept in the supplied stress units."""
+        if len(self.engineering_strains) < 2:
+            return 0.0, 0.0
+
+        mask = self.engineering_strains <= 0.015 + 1e-12
         if np.sum(mask) < 2:
             mask = np.zeros(len(self.engineering_strains), dtype=bool)
             mask[: min(4, len(self.engineering_strains))] = True
 
         x = self.engineering_strains[mask]
-        y = self.tensile_stresses[mask]
+        y = stresses[mask]
 
         if len(x) < 2 or np.allclose(x, x[0]):
-            return 0.0
+            return 0.0, 0.0
 
-        slope, _ = np.polyfit(x, y, deg=1)
-        return float(max(0.0, slope))
+        slope, intercept = np.polyfit(x, y, deg=1)
+        return float(max(0.0, slope)), float(intercept)
+
+    @property
+    def youngs_modulus(self) -> float:
+        """Return the loading slope in GPa, retaining the legacy property name."""
+        return self._elastic_fit(self.tensile_stresses)[0]
 
     @property
     def shear_modulus(self) -> float:
@@ -242,6 +274,8 @@ class TensileResult:
             f"# {'Engineering_Strain':<18} {'True_Strain':<16} {stress_col:<18} "
             f"{'Energy(eV)':<18} {'Volume(A^3)':<16} {'Transverse_Strain':<16}"
         )
+        if self.relax_shear:
+            header += " Transverse_Strain_2"
         lines = [header]
 
         for i in range(len(self.engineering_strains)):
@@ -258,6 +292,8 @@ class TensileResult:
                 f"{self.volumes[i]:16.8e} "
                 f"{float(trans_1):16.8e}"
             )
+            if self.relax_shear:
+                row += f" {self.transverse_strains[i, 1]:16.8e}"
             lines.append(row)
 
         filepath.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -291,6 +327,13 @@ class TensileResult:
             else "CANVAS QUASI-STATIC TENSILE MECHANICAL REPORT"
         )
         mod_label = "Shear Modulus (G_3D)" if self.is_shear else "Young's Modulus (E_3D)"
+        if not self.is_shear and not self._uniaxial_relaxed:
+            mod_label = "Loading slope (3D)"
+        poisson = f"{nu_val:.4f}" if self._uniaxial_relaxed else "N/A"
+        modulus = f"{e_mod_3d:14.4f} GPa"
+        if self.dimension == 3 and not self._has_initial_slope:
+            modulus = "N/A (Insufficient small-strain data)"
+            poisson = "N/A"
         strength_label_3d = "Ideal Shear Strength (3D)" if self.is_shear else "Ultimate Strength (UTS_3D)"
 
         lines = [
@@ -300,12 +343,14 @@ class TensileResult:
             f"  * Loading Mode / Axis        : {self.tensile_axis.upper()} ({self.tensile_mode.capitalize()})",
             f"  * Material Class             : {dim_desc}",
             f"  * Transverse Relaxation      : {'Active (Poisson Contracted)' if self.relax_transverse else 'Clamped (Locked)'}",
+            *(["  * Cell shear relaxation     : Active (fixed loading vector)"]
+              if self.relax_shear else []),
             f"  * Total Evaluated Stages     : {len(self.engineering_strains)}",
             sub_sep,
             f"{'CALCULATED CONSTITUTIVE MECHANICAL PARAMETERS':^{w}}",
             sub_sep,
-            f"  * {mod_label:<26} : {e_mod_3d:14.4f} GPa",
-            f"  * Poisson's Ratio (nu)       : {nu_val:14.4f}",
+            f"  * {mod_label:<26} : {modulus}",
+            f"  * Poisson's Ratio (nu)       : {poisson:>14}",
         ]
 
         if self.dimension == 2:
@@ -330,10 +375,31 @@ class TensileResult:
             ])
         else:
             lines.extend([
-                f"  * {strength_label_3d:<26} : {uts_val_3d:14.4f} GPa",
-                f"  * Critical Failure Strain    : {uts_strain * 100.0:14.2f} %",
-                f"  * Modulus of Toughness       : {tough:14.4f} MJ/m³",
+                f"  * Sampled maximum stress     : {uts_val_3d:14.4f} GPa",
+                f"  * Strain at maximum          : {uts_strain * 100.0:14.2f} %",
+                f"  * Stress-strain integral     : {tough:14.4f} MJ/m³",
+                "  * Failure strain             : Not established in this scan",
             ])
+            if not self._endpoint_maximum:
+                final_stress = float(self.tensile_stresses[-1])
+                lines.append(f"  * Final stress               : {final_stress:14.4f} GPa")
+
+        if self.stability is not None:
+            data = self.stability
+            if getattr(self, "derivative_method", "") == "autodiff":
+                lines.append("  Stability derivatives: autodiff")
+            lines.extend([sub_sep, "  Fixed-cell stability (sampled strains and q only)"])
+            for col, name in [(2, "Gamma Hessian (eV/Angstrom^2)"),
+                              (3, "Gamma frequency (THz)"), (4, "Finite-q frequency (THz)")]:
+                if np.isfinite(data[:, col]).any():
+                    lines.append(f"  * Minimum {name}: {np.nanmin(data[:, col]):.8g}")
+            first = self._first_unstable_sample
+            if first is not None:
+                lines.append(f"  * First sampled instability at strain {first[1]:.8g}")
+            elif not np.isfinite(data[:, -1]).any():
+                lines.append("  * No internal Gamma modes to test")
+            else:
+                lines.append("  * No sampled mode below the imaginary-frequency threshold")
 
         init_vol = float(self.volumes[0]) if len(self.volumes) > 0 else 0.0
         final_strain = float(self.engineering_strains[-1]) * 100.0 if len(self.engineering_strains) > 0 else 0.0

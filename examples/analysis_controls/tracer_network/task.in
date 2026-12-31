@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "tracer_network"
+payload = {"lattice_a": [[2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]], "elements": ["Li", "Li"], "fractional": [[0, 0, 0], [0.25, 0, 0]], "pbc": [true, true, true], "hops": [[1, 2, 0, 0, 0, 0.0, 0.0, 3.0], [2, 1, 1, 0, 0, 0.0, 0.0, 3.0]], "temperature_k": 300.0}

@@ -1,0 +1,52 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "Si_static",
+  "inputs": {
+    "structure": {
+      "file": "initial.POSCAR",
+      "lattice_dim": "3D"
+    }
+  },
+  "output_directory": "static_results",
+  "defaults": {
+    "potential": {
+      "potential_type": "mace",
+      "potential_file": "mace-mh-1.model",
+      "dataset_type": "omat_pbe",
+      "tensor_dtype": "float64",
+      "compute_device": "cpu"
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "task_type": "relax",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "relax_mode": "positions",
+        "force_tol": 0.01,
+        "relax_steps": 40
+      }
+    },
+    {
+      "id": "check",
+      "task_type": "single_point",
+      "inputs": {
+        "structure": "@start.structure"
+      },
+      "potential": {
+        "potential_type": "vasp",
+        "vasp_binary": "vasp_std",
+        "incar_file": "INCAR",
+        "kpoints_file": "KPOINTS",
+        "potcar_file": "POTCAR",
+        "vasp_timeout_seconds": 1800
+      }
+    }
+  ],
+  "outputs": {
+    "result": "@check.single_point_result"
+  }
+}

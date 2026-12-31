@@ -1,0 +1,23 @@
+[system]
+task_type = piezoelectricity
+input_structure = POSCAR
+lattice_dim = 3D
+output_prefix = si
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+compute_device = cpu
+
+[piezoelectricity]
+auto_relax = true
+strain_amplitude = 0.005
+strain_points = 5
+symmetry_reduce = true
+force_tol = 1e-06
+stress_tol = 0.0001
+verify_response = true
+calculate_converse = false
+calculate_dielectric = false

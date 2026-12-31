@@ -49,6 +49,7 @@ from canvas.constants import (
     EV_PER_ANGSTROM_CUBED_TO_GPA,
 )
 from canvas.core.structure import Structure
+from canvas.md.constraints import fixed_cell_motion
 
 
 class _TrajectoryStructure(Structure):
@@ -145,8 +146,12 @@ class BaseIntegrator(ABC):
         self.potential_energy = 0.0
         self.stress_tensor_ev_per_ang3 = np.zeros((3, 3), dtype=np.float64)
 
-        # Degrees of freedom: 3N - 3 if center of mass is fixed, else 3N
+        self._motion = fixed_cell_motion(structure)
         self.ndof = 3 * structure.num_atoms - (3 if fix_com else 0)
+        if self._motion is not None:
+            self.ndof = self._motion.degrees(fix_com)
+            if self.ndof <= 0:
+                raise ValueError("No unconstrained degrees of freedom for MD.")
         if self.ndof <= 0:
             raise ValueError("MD requires positive degrees of freedom; disable fix_com for a single atom.")
         if self.masses.shape != (structure.num_atoms, 1) or not np.all(np.isfinite(self.masses)) or np.any(self.masses <= 0):
@@ -154,7 +159,9 @@ class BaseIntegrator(ABC):
         self._validate_geometry()
         if self.velocities.shape != self.positions.shape or not np.all(np.isfinite(self.velocities)):
             raise ValueError("Velocities must be a finite (N, 3) array.")
-        if self.fix_com:
+        if self._motion is not None:
+            self.velocities = self._motion.velocities(self.velocities, self.fix_com)
+        elif self.fix_com:
             self.remove_com_velocity()
         self._initialized = False
         self._requires_stress = False
@@ -221,8 +228,10 @@ class BaseIntegrator(ABC):
         if not np.isfinite(temperature) or temperature < 0 or not np.isfinite(damping) or damping <= 0:
             raise ValueError("Bath temperature must be nonnegative and damping positive, both finite.")
 
-    def _enable_pressure_control(self) -> None:
-        if not all(self.structure.pbc):
+    def _enable_pressure_control(self, cell_mode="isotropic") -> None:
+        if self._motion is not None:
+            raise ValueError("Variable-cell MD requires freely moving atoms.")
+        if cell_mode not in ("in_plane", "axial") and not all(self.structure.pbc):
             raise ValueError("Isotropic pressure control requires three periodic directions.")
         self._requires_stress = True
 
@@ -232,7 +241,9 @@ class BaseIntegrator(ABC):
 
     def get_temperature(self) -> float:
         """Evaluates instantaneous temperature: T = 2 * E_kin / (N_dof * k_B) in Kelvin."""
-        e_kin = self.get_kinetic_energy()
+        return self._temperature(self.get_kinetic_energy())
+
+    def _temperature(self, e_kin: float) -> float:
         return (2.0 * e_kin) / (self.ndof * BOLTZMANN_CONSTANT_EV_K)
 
     def get_volume(self) -> float:
@@ -244,14 +255,26 @@ class BaseIntegrator(ABC):
         Calculates instantaneous scalar hydrostatic pressure:
             P = (2 * E_kin - Tr(Virial)) / (3 * V) in GPa
         """
-        vol = self.get_volume()
+        return self._pressure_gpa(self.get_kinetic_energy(), self.get_volume())
+
+    def _pressure_gpa(self, e_kin: float, vol: float) -> float:
         if not np.isfinite(vol) or vol < 1e-10:
             raise ValueError("Pressure requires a finite nonzero cell volume.")
-        e_kin = self.get_kinetic_energy()
         # The potential returns configurational Cauchy stress; add kinetic pressure here.
         tr_virial = np.trace(self.stress_tensor_ev_per_ang3) * vol
         p_ev_ang3 = (2.0 * e_kin / 3.0 - tr_virial / 3.0) / vol
         return float(p_ev_ang3 * EV_PER_ANGSTROM_CUBED_TO_GPA)
+
+    def _record_pressure_tensor(self, volume: float) -> np.ndarray:
+        """Instantaneous 3x3 pressure in GPa, including kinetic momentum flux.
+
+        The recorder preserves NaN stress for fixed-cell models without a
+        virial. Pressure control has its own stricter symmetry checks.
+        """
+        kinetic = self.velocities.T @ (self.masses * self.velocities)
+        return (kinetic / volume - self.stress_tensor_ev_per_ang3) * (
+            EV_PER_ANGSTROM_CUBED_TO_GPA
+        )
 
     def get_pressure_tensor_ev_ang3(self) -> np.ndarray:
         """Kinetic plus configurational pressure, compression positive."""
@@ -265,10 +288,34 @@ class BaseIntegrator(ABC):
 
     def remove_com_velocity(self) -> None:
         """Zeroes the net translational center-of-mass momentum."""
+        if self._motion is not None:
+            self.velocities[:] = self._motion.velocities(self.velocities, True)
+            return
         total_mass = np.sum(self.masses)
         if total_mass > 0:
             p_com = np.sum(self.masses * self.velocities, axis=0)
             self.velocities -= (p_com / total_mass)
+
+    def _project_kick(self) -> None:
+        """Project velocities after a kick; retain full forces in eV/angstrom."""
+        if self._motion is not None:
+            self.velocities[:] = self._motion.velocities(self.velocities, self.fix_com)
+
+    def _fixed_verlet(self) -> None:
+        """Fixed-cell kick, drift, kick. Apply constraints before each drift.
+
+        v_half = v + dt F/(2m), x_new = x + dt v_half, then use F(x_new).
+        Internal [N,3] positions and velocities are in angstrom and angstrom/fs.
+        Thermostats surround this physical update with their own bath steps.
+        """
+        self.velocities += 0.5 * self.dt * (self.forces / self.masses)
+        self._project_kick()
+        self.positions += self.dt * self.velocities
+        if self._motion is not None:
+            self.positions[:] = self._motion.anchor(self.positions)
+        self.compute_forces()
+        self.velocities += 0.5 * self.dt * (self.forces / self.masses)
+        self._project_kick()
 
     def get_state(self) -> MDState:
         """Extracts an immutable current physical state snapshot."""
@@ -286,8 +333,7 @@ class BaseIntegrator(ABC):
             pressure_gpa=self.get_pressure_gpa(),
             stress_gpa=stress_gpa.copy(),
             conserved_energy=self.get_conserved_quantity(),
-            pressure_tensor_gpa=(self.velocities.T @ (self.masses * self.velocities) / self.get_volume()
-                                 - self.stress_tensor_ev_per_ang3) * EV_PER_ANGSTROM_CUBED_TO_GPA,
+            pressure_tensor_gpa=self._record_pressure_tensor(self.get_volume()),
         )
 
     @abstractmethod

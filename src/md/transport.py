@@ -48,10 +48,14 @@ from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple, Union
 
+import math
+
 import numpy as np
 from scipy.fft import dct
 from scipy.constants import Boltzmann as KB, elementary_charge as E
 
+from canvas.core import _native
+from canvas.core.execution import _ordered_blocks, current_execution, ordered_map
 from canvas.md._geometry import min_image, selection, validate_trajectory
 
 
@@ -95,22 +99,75 @@ def compute_msd(
     return time_ps, msd_total
 
 
+def _power_spectrum(transformed):
+    """Use owned FFT storage for the power spectrum, before inverse FFT."""
+    native = _native.select("power", transformed.size >= 524288)
+    if native and transformed.dtype == np.complex128 and transformed.flags.writeable:
+        flat = transformed.ravel(order="K")
+        if np.shares_memory(flat, transformed):
+            native(flat.size, flat)
+            return transformed
+    return transformed * transformed.conj()
+
+
+def _linear_correlation(samples, axis, fft_len):
+    """Zero padding to at least 2N-1 prevents circular time-origin wraparound."""
+    spectrum = np.fft.rfft(samples, n=fft_len, axis=axis)
+    return np.fft.irfft(_power_spectrum(spectrum), n=fft_len, axis=axis)
+
+
+def _autocorrelation_block(block):
+    """Return unnormalized nonnegative-lag correlations along the full time axis."""
+    nfft = 1 << (2 * len(block) - 1).bit_length()
+    return _linear_correlation(block, 0, nfft)[:len(block)]
+
+
+def _independent_columns(function, samples):
+    """Split only non-temporal columns. Keep every cross-frame time origin."""
+    workers = min(current_execution()["num_workers"], samples.shape[1])
+    if workers <= 1:
+        return function(samples)
+    chunks = np.array_split(samples, workers, axis=1)
+    # Direct MSD has O(frames² * columns) work. For a padded FFT bound the
+    # number of real samples instead (2**19 doubles = 4 MiB per work array).
+    n = len(samples)
+    if function is _direct_msd_block:
+        small = n * samples.size < 65536
+    else:
+        nfft = 1 << (2 * n - 1).bit_length()
+        small = nfft * (samples.size // n) <= 2**19
+    return np.concatenate(_ordered_blocks(function, chunks, small=small), axis=1)
+
+
+def _direct_msd_block(block):
+    """Return lag and atom resolved mean squared displacements in Å²."""
+    return _msd_components(block, "direct", per_atom=True)
+
+
 def _msd_components(sel, method, *, per_atom=False):
     """Compute multi-origin Cartesian MSD, optionally retaining the atom axis."""
+    if (method == "direct" and sel.shape[1] > 1
+            and current_execution()["num_workers"] > 1):
+        parts = _independent_columns(_direct_msd_block, sel)
+        return parts if per_atom else parts.mean(axis=1)
     # FFT multi-origin estimator; remove a constant offset to avoid cancellation.
     sel = sel - sel[0:1]
     n = len(sel)
     if method == "direct":
         msd_components = np.zeros(sel.shape if per_atom else (n, 3))
+        native = _native.select("msd", n * sel.size >= 65536)
+        if (native and sel.ndim == 3 and sel.shape[2] == 3 and sel.shape[1]
+                and sel.dtype == np.float64):
+            native(n, sel.shape[1], int(per_atom), np.ascontiguousarray(sel),
+                   msd_components)
+            return msd_components
         average_axes = 0 if per_atom else (0, 1)
         for lag in range(1, n):
             msd_components[lag] = np.mean((sel[lag:] - sel[:-lag])**2,
                                          axis=average_axes)
     elif method == "fft":
-        nfft = 1 << (2 * n - 1).bit_length()
-        transformed = np.fft.rfft(sel, n=nfft, axis=0)
         lag = np.arange(n)
-        corr = np.fft.irfft(transformed * transformed.conj(), n=nfft, axis=0)[:n]
+        corr = _independent_columns(_autocorrelation_block, sel)
         if per_atom:
             squares = sel**2
             counts = (n - lag)[:, None, None]
@@ -288,23 +345,48 @@ def compute_vacf(velocities, selection_indices, dt_fs):
     v = np.asarray(velocities, dtype=float)[:, selection_indices, :]
     if v.ndim != 3 or not len(v) or not len(selection_indices) or not np.all(np.isfinite(v)) or not np.isfinite(dt_fs) or dt_fs <= 0:
         raise ValueError("VACF needs finite velocities, nonempty selection and positive frame spacing.")
-    n = len(v); nfft = 1 << (2*n-1).bit_length()
-    transformed = np.fft.rfft(v, n=nfft, axis=0)
-    corr = np.fft.irfft(transformed*transformed.conj(), n=nfft, axis=0)[:n].sum(axis=(1,2))
+    n = len(v)
+    corr = _dot_autocorrelation_sum(v, n - 1, parallel=True)
     corr /= np.arange(n,0,-1)*v.shape[1]*3
     if corr[0] <= 0:
         raise ValueError("VACF is undefined for zero velocities.")
     return np.arange(n)*dt_fs/1000., corr/corr[0]
 
 
-def _displacement_statistics(coords, q, max_lag):
-    n=len(coords); self_msd=np.empty(max_lag+1); charge_msd=np.empty(max_lag+1)
-    for lag in range(max_lag+1):
-        dr=coords[lag:]-coords[:n-lag] if lag else np.zeros_like(coords)
-        self_msd[lag]=np.mean(np.sum(np.sum(dr**2,axis=-1)*(q[None,:]**2),axis=1))
-        cd=np.einsum('tad,a->td',dr,q)
-        charge_msd[lag]=np.mean(np.sum(cd**2,axis=-1))
-    return self_msd,charge_msd
+def _origin_sums(item):
+    """Sum self and collective charge MSD over owned origins only.
+
+    Each block contains all ions and a right halo of up to max_lag frames.
+    Squaring sum_i q_i dr_i *after* summing ions retains signed cross terms.
+    Curves have units e² Å² for charges in e and Cartesian coordinates in Å.
+    """
+    coords, q, owned, max_lag = item
+    sums = np.zeros((2, max_lag + 1))
+    for lag in range(1, max_lag + 1):
+        count = min(owned, len(coords) - lag)
+        if count <= 0:
+            break
+        dr = coords[lag:lag + count] - coords[:count]
+        sums[0, lag] = np.sum(np.sum(np.sum(dr**2, axis=-1) * q[None, :]**2, axis=1))
+        cd = np.einsum("tad,a->td", dr, q)
+        sums[1, lag] = np.sum(np.sum(cd**2, axis=-1))
+    return sums
+
+
+def _displacement_statistics(coords, q, max_lag, *, parallel=False):
+    """Normalize once by all N−lag origins after ordered block accumulation."""
+    n = len(coords)
+    workers = current_execution()["num_workers"] if parallel else 1
+    if workers == 1:
+        sums = _origin_sums((coords, q, n, max_lag))
+    else:
+        # Bound overlap and memory even for a long requested lag window.
+        width = max(max_lag, (n + workers - 1) // workers, 1)
+        jobs = ((coords[start:start + width + max_lag], q, width, max_lag)
+                for start in range(0, n, width))
+        sums = sum(ordered_map(_origin_sums, jobs))
+    self_msd, charge_msd = sums / np.arange(n, n - max_lag - 1, -1)
+    return self_msd, charge_msd
 
 
 _CONDUCTIVITY_FIT_RANGE = (0.3, 0.8)
@@ -349,7 +431,7 @@ def compute_ionic_conductivity(
     n=len(x); m=n//2 if max_lag is None else int(max_lag)
     if not 2<=m<n: raise ValueError('max_lag must be 2..nframes-1')
     tt=np.arange(m+1)*dt_fs*1e-15
-    selfw,collective=_displacement_statistics(x,q,m)
+    selfw, collective = _displacement_statistics(x, q, m, parallel=True)
     i0=max(1,int(m*fit_range[0]));i1=min(m+1,max(i0+2,int(m*fit_range[1])+1))
     if fit_lags is not None:
         i0, last = fit_lags
@@ -374,11 +456,22 @@ def compute_ionic_conductivity(
             )}
 
 
-def compute_arrhenius_analysis(temperature_k,diffusion_cm2_s,weights=None):
+def compute_arrhenius_analysis(temperature_k,diffusion_cm2_s,weights=None,phases=None):
     """Fit D=D0 exp(-Ea/(kB T)); temperatures K, D cm^2/s, Ea eV."""
     T=np.asarray(temperature_k,float);D=np.asarray(diffusion_cm2_s,float)
     if T.ndim!=1 or T.shape!=D.shape or len(T)<3 or np.any(T<=0) or np.any(D<=0) or not np.all(np.isfinite(T+D)):
         raise ValueError('At least three positive finite diffusion measurements are required')
+    if phases is not None:
+        labels = np.asarray(phases)
+        if (labels.shape != T.shape or labels.dtype.kind not in "US"
+                or any(not label.strip() for label in labels)):
+            raise ValueError("Provide one nonempty phase name per observation.")
+        if weights is not None and np.shape(weights) != T.shape:
+            raise ValueError("Weights must match all temperature observations.")
+        return {"phase_fits": {
+            name: compute_arrhenius_analysis(T[labels == name], D[labels == name],
+                None if weights is None else np.asarray(weights)[labels == name])
+            for name in dict.fromkeys(labels.tolist())}}
     if len(np.unique(T))<3: raise ValueError('At least three distinct temperatures required')
     x=1/T; y=np.log(D)
     w=np.ones_like(x) if weights is None else np.asarray(weights,float)
@@ -421,8 +514,44 @@ def _stable_assignments(ids,min_dwell):
     return a
 
 
+def _hopping_sequence(labels, ions, events, dt_fs, return_window_frames):
+    """Record same-sample hop groups and censored site visits by ion.
+
+    A short return is the next resolved hop to the immediately preceding
+    site by the requested lag. Exclude right-censored unresolved outcomes.
+    """
+    groups = {}
+    for atom, frame, before, after in sorted(events, key=lambda row: row[1]):
+        groups.setdefault(frame, []).append([atom, before, after])
+    visits, returns, eligible = [], 0, 0
+    for k, atom in enumerate(ions):
+        row = labels[:, k]
+        for start, end, site in _runs(row):
+            if site < 0:
+                continue
+            left = not start or row[start-1] < 0
+            right = end == len(row) or row[end] < 0
+            duration = int(end - start - int(right))
+            visits.append(dict(atom=int(atom), site=int(site), frame=int(start),
+                               left_censored=bool(left), right_censored=bool(right),
+                               observed_fs=duration*dt_fs))
+            if not left and (not right or duration >= return_window_frames):
+                eligible += 1
+                if (not right and duration <= return_window_frames
+                        and row[end] == row[start-1]):
+                    returns += 1
+    return dict(
+        hop_groups=[dict(frame=frame, time_fs=frame*dt_fs, transitions=items,
+                         coincident=len(items) > 1) for frame, items in groups.items()],
+        site_visits=visits, return_window_frames=return_window_frames,
+        eligible_hops=eligible, short_returns=returns,
+        short_return_probability=returns/eligible if eligible else None,
+    )
+
+
 def compute_ion_hopping(coords,cells,ion_indices,site_fractional,max_site_distance=1.5,
-                        min_dwell_frames=2,dt_fs=1.,pbc=(True,True,True),dwell_mode="retrospective"):
+                        min_dwell_frames=2,dt_fs=1.,pbc=(True,True,True),dwell_mode="retrospective",
+                        return_window_frames=None):
     """Assign each selected ion to nearest static fractional site per frame.
 
     Sites assumed lattice-fixed; return site labels -1 outside capture radius.
@@ -436,6 +565,10 @@ def compute_ion_hopping(coords,cells,ion_indices,site_fractional,max_site_distan
         raise ValueError('site_fractional must be (Nsite>=1,3)')
     if max_site_distance<=0 or min_dwell_frames<1 or dt_fs<=0:
         raise ValueError('Positive capture radius, dwell and timestep required')
+    if return_window_frames is None:
+        return_window_frames = int(min_dwell_frames)
+    if type(return_window_frames) is not int or return_window_frames <= 0:
+        raise ValueError("return_window_frames must be a positive integer.")
     nsite=len(sites);labels=np.full((len(x),len(ions)),-1,int)
     for t in range(len(x)):
         cart=sites@h[t];d=min_image(x[t,ions,None,:]-cart[None,:,:],h[t],pbc)
@@ -476,7 +609,8 @@ def compute_ion_hopping(coords,cells,ion_indices,site_fractional,max_site_distan
     exposure = np.bincount(exposed[exposed>=0],minlength=nsite)
     rates = np.divide(counts,exposure[:,None]*dt_fs/1000.,
                       out=np.zeros_like(counts,float),where=exposure[:,None]>0)
-    return {'assignments':labels,'occupancy':occupancy,'events':np.array(events,dtype=int).reshape(-1,4),
+    return {**_hopping_sequence(labels, ions, events, dt_fs, return_window_frames),
+            'assignments':labels,'occupancy':occupancy,'events':np.array(events,dtype=int).reshape(-1,4),
             'hop_counts':counts,'transition_probability':transitions,
             'rates_per_ps':rates,'event_time_fs':np.asarray([e[1]*dt_fs for e in events]),
             'unassigned_fraction':float(np.mean(labels<0))}
@@ -578,12 +712,35 @@ def diffusion_tensor(coords, timestep_fs, dimension, fit_lags, block_frames):
                 block_tensors_cm2_s=blocks, block_sd_cm2_s=blocks.std(axis=0,ddof=1) if len(blocks)>1 else None)
 
 
-def _dot_autocorrelation_sum(samples, lag):
-    """Sum a zero-padded dot-product autocorrelation over all time origins."""
-    fft_len = 1 << (2 * len(samples) - 1).bit_length()
-    transformed = np.fft.rfft(samples, n=fft_len, axis=0)
-    correlation = np.fft.irfft(transformed.conj() * transformed, n=fft_len, axis=0)
-    return correlation[:lag + 1].sum(axis=tuple(range(1, samples.ndim)))
+def _summed_correlations(samples):
+    """Reduce non-temporal columns in bounded blocks, preserving all origins."""
+    n = len(samples)
+    fft_len = 1 << (2 * n - 1).bit_length()
+    # Limit each padded float64 work array to about 2 MiB or one atom.
+    width = max(1, (2**18) // (fft_len * max(1, math.prod(samples.shape[2:]))))
+    result = np.zeros(n)
+    for start in range(0, samples.shape[1], width):
+        block = samples[:, start:start + width]
+        # Invert each channel before summing. At the last lag just one
+        # origin remains, so spectral reduction can amplify roundoff.
+        channels = np.ascontiguousarray(np.moveaxis(block, 0, -1))
+        corr = _linear_correlation(channels, -1, fft_len)
+        result += corr[..., :n].sum(axis=tuple(range(samples.ndim - 1)))
+    return result
+
+
+def _dot_autocorrelation_sum(samples, lag, *, parallel=False):
+    """Sum zero-padded dot correlations over all origins and components."""
+    if samples.ndim == 2:
+        return _autocorrelation_block(samples)[:lag + 1].sum(axis=1)
+    if parallel and current_execution()["num_workers"] > 1:
+        # The execution helper partitions atoms and keeps the time axis intact.
+        workers = min(current_execution()["num_workers"], samples.shape[1])
+        chunks = np.array_split(samples, workers, axis=1)
+        fft_len = 1 << (2 * len(samples) - 1).bit_length()
+        small = fft_len * (samples.size // len(samples)) <= 2**19
+        return sum(_ordered_blocks(_summed_correlations, chunks, small=small))[:lag + 1]
+    return _summed_correlations(samples)[:lag + 1]
 
 
 def velocity_correlation(velocities_a_fs, timestep_fs, max_lag=None):
@@ -607,3 +764,46 @@ def velocity_correlation(velocities_a_fs, timestep_fs, max_lag=None):
     return dict(time_fs=indices*timestep_fs, vacf_a2_ps2=vacf,
                 normalized_vacf=vacf/vacf[0] if vacf[0]>0 else np.zeros_like(vacf),
                 frequency_thz=frequency, spectrum=spectrum)
+
+
+def hopping_channels(assignments, site_fractional, cell_a, pbc, dt_fs, lags_fs):
+    """Fit single/coincident site-hop moments including terminal residence.
+
+    Input labels (frames, ions) are zero-based. Only complete assignments
+    in a fixed cell are comparable. Site-center displacements use the
+    unique shortest image. A coincident sample is not proof of interaction.
+    """
+    from canvas.core.geometry import image_translations
+    from canvas.diffusion.transport import decompose_channels
+
+    labels, sites = np.asarray(assignments), np.asarray(site_fractional, float)
+    cell = np.asarray(cell_a, float)
+    if (labels.ndim != 2 or labels.dtype.kind not in "iu" or not labels.size
+            or sites.ndim != 2 or sites.shape[1] != 3 or not np.isfinite(sites).all()
+            or labels.min() < 0 or labels.max() >= len(sites)
+            or cell.shape != (3, 3) or not np.isfinite(cell).all()
+            or np.linalg.matrix_rank(cell) != 3 or np.shape(pbc) != (3,)
+            or not 0 < dt_fs < np.inf):
+        raise ValueError("Require complete assignments, positive spacing and a fixed cell.")
+    events, sequence, vectors = [], [], {}
+    for frame, (previous, current) in enumerate(zip(labels, labels[1:]), 1):
+        moving = np.flatnonzero(previous != current)
+        for k in moving:
+            pair = (previous[k], current[k])
+            if pair not in vectors:
+                dx = min_image((sites[pair[1]]-sites[pair[0]]) @ cell, cell, pbc)
+                d = np.linalg.norm(dx)
+                # Other shortest images differ by a translation of length <= 2d.
+                shifts = image_translations(cell, pbc, 2*d+1e-10)
+                ties = np.abs(np.linalg.norm(dx+shifts @ cell, axis=1)-d) <= 1e-10
+                if d <= 1e-10 or np.count_nonzero(ties) != 1:
+                    raise ValueError("Ambiguous periodic jump. Use labelled KMC images.")
+                vectors[pair] = dx
+            events.append([frame*dt_fs*1e-15, k+1, current[k]+1, *vectors[pair]])
+            sequence.append("single" if len(moving) == 1 else "coincident")
+    if not events:
+        raise ValueError("No site changes to classify.")
+    end = (len(labels)-1)*dt_fs*1e-15
+    data = decompose_channels(events, labels.shape[1], np.asarray(lags_fs)*1e-15,
+                              sequence, duration_s=end)
+    return dict(events=events, event_channels=sequence, observation_s=end, **data)

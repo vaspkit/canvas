@@ -7,8 +7,8 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from canvas.potentials import get_potential
-from canvas.potentials.ml import _orb_precision
-from canvas.potentials.native_ml import GPA_TO_EV_A3
+from canvas.potentials.mlip.ml import _orb_precision
+from canvas.potentials.mlip.native_ml import GPA_TO_EV_A3
 from canvas.train.result import TrainResult
 
 
@@ -43,7 +43,7 @@ def _predict(kind, adapter, model, cell, stress):
             sigma = (raw + raw.T) * (0.5 * GPA_TO_EV_A3)
         return result["total_energy"].squeeze(), result["forces"], sigma
     if kind == "sevennet":
-        import canvas.potentials.networks.sevenn._keys as keys
+        import canvas.potentials.mlip.networks.sevenn._keys as keys
 
         result = model(graph)
         energy = result[keys.PRED_TOTAL_ENERGY]
@@ -70,8 +70,8 @@ def _save(kind, model, source, target):
     if kind == "chgnet":
         payload = {"model": model.as_dict()}
     elif kind == "sevennet":
-        from canvas.potentials.networks import sevenn
-        from canvas.potentials.networks.sevenn.util import load_checkpoint
+        from canvas.potentials.mlip.networks import sevenn
+        from canvas.potentials.mlip.networks.sevenn.util import load_checkpoint
 
         # The loaded network already includes SevenNet's old-layout patches.
         # Mark the converted weights so loading does not apply them twice.
@@ -92,10 +92,14 @@ def _save(kind, model, source, target):
 class _TrainingFrames:
     """Validate one native training frame at a time on demand."""
 
-    def __init__(self, engine, potential, path):
+    def __init__(self, engine, potential, path, *, head=None):
         from canvas.train.dataset import FrameIndex
 
-        self.frames = FrameIndex(path)
+        self.head = head
+
+        self.frames = FrameIndex(
+            path, preserve_cartesian=bool(engine.params.get("foundation_head"))
+        )
         self.params = engine.params
         self.potential = potential
 
@@ -103,9 +107,16 @@ class _TrainingFrames:
         return len(self.frames)
 
     def __getitem__(self, index):
-        return _checked(
-            self.frames[index], self.potential, self.params, self.frames.path
-        )
+        from canvas.train.dataset import STRESS_KEYS
+
+        frame = self.frames[index]
+        params = self.params
+        if self.head == 0 and not any(key in frame[0].info for key in STRESS_KEYS):
+            # Replay may lack stress. Never mask a provided but invalid tensor.
+            params = dict(params, compute_stress=False)
+            frame = (*frame[:3], None)
+        sample = _checked(frame, self.potential, params, self.frames.path)
+        return sample if self.head is None else (*sample, self.head)
 
 
 def _samples(engine, potential, path):

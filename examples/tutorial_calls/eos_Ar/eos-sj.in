@@ -1,0 +1,28 @@
+[SYSTEM]
+task_type = 'eos'
+input_structure = 'initial.POSCAR'
+pbc_dimension = 3
+resume_calc = false
+output_prefix = 'result'
+
+[POTENTIAL]
+potential_type = 'lj'
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[EOS]
+eos_model = 'sj'
+strain_range = 0.1
+num_points = 7
+relax_atoms = false
+pressure_eval_gpa = [0.0, 0.01]
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'PLOT.json'
+auto_plot = false

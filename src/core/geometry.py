@@ -33,9 +33,18 @@ def minimum_image(displacements, lattice, pbc=(True, True, True)):
     if np.allclose(r, np.diag(np.diag(r)), atol=1e-13, rtol=1e-13):
         shifts = np.rint(projected / np.diag(r))
         return (flat - shifts @ basis).reshape(vectors.shape)
+    return _closest_images(flat, basis, q, r, projected).reshape(vectors.shape)
+
+
+def _closest_images(flat, basis, q, r, projected=None):
+    """Search the QR sphere using the caller's original tie and rounding rules."""
+    legacy = projected is None
+    slack = 1e-24 if legacy else 0.0
+    tolerance = 1e-22 if legacy else 1e-13
     result = np.empty_like(flat)
     dimension = len(basis)
-    for row, (vector, target) in enumerate(zip(flat, projected)):
+    for row, vector in enumerate(flat):
+        target = vector @ q if legacy else projected[row]
         candidate = np.zeros(dimension, dtype=int)
         for index in range(dimension - 1, -1, -1):
             candidate[index] = round(
@@ -49,25 +58,30 @@ def minimum_image(displacements, lattice, pbc=(True, True, True)):
         def search(index, partial):
             nonlocal best, best_norm
             if index < 0:
-                if partial < best_norm:
+                if partial < best_norm - slack:
                     best_norm, best = partial, candidate.copy()
                 return
-            center = (
+            remaining = (
                 target[index] - r[index, index + 1 :] @ candidate[index + 1 :]
-            ) / r[index, index]
-            radius = np.sqrt(max(0.0, best_norm - partial)) / abs(r[index, index])
+            )
+            center = remaining / r[index, index]
+            radius = np.sqrt(max(0.0, best_norm - partial) + slack) / abs(r[index, index])
             low, high = int(np.ceil(center - radius - 1e-12)), int(
                 np.floor(center + radius + 1e-12)
             )
             for integer in sorted(range(low, high + 1), key=lambda n: abs(n - center)):
                 candidate[index] = integer
-                cost = partial + (r[index, index] * (integer - center)) ** 2
-                if cost <= best_norm + 1e-13:
+                if legacy:
+                    error = remaining - r[index, index] * integer
+                    cost = partial + error * error
+                else:
+                    cost = partial + (r[index, index] * (integer - center)) ** 2
+                if cost <= best_norm + tolerance:
                     search(index - 1, cost)
 
         search(dimension - 1, 0.0)
         result[row] = vector - best @ basis
-    return result.reshape(vectors.shape)
+    return result
 
 
 def image_translations(lattice, pbc, cutoff, extent=1.0):

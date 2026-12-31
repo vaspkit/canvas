@@ -72,8 +72,15 @@ ML_REQUIREMENTS = list(dict.fromkeys(
     for requirements in BACKEND_REQUIREMENTS.values()
     for requirement in requirements
 ))
-# DeePMD PyTorch extensions require an exact torch ABI match.
-DEEPMD_REQUIREMENTS = ["deepmd-kit[torch]==3.0.2"]
+# PyPI wheels are built against different PyTorch ABIs by platform.
+# DeePMD 3.0.2 uses torch 2.2.2 on Intel macOS and 2.6.0 elsewhere.
+# The other supported wheels for 3.0.1 use torch 2.5.x, within our range.
+DEEPMD_REQUIREMENTS = [
+    "deepmd-kit[torch]==3.0.2; "
+    "platform_system == 'Darwin' and platform_machine == 'x86_64'",
+    "deepmd-kit[torch]==3.0.1; "
+    "platform_system != 'Darwin' or platform_machine != 'x86_64'",
+]
 VALIDATION_REQUIREMENTS = ["psutil>=5.9"]
 
 
@@ -95,12 +102,17 @@ setup(
     packages=all_packages,
     package_dir=package_dir,
     package_data={
+        "canvas.validation": ["materials.json"],
         "canvas.crystor": ["data/*.json"],
-        "canvas.potentials": ["_lj_kernel.c"],
-        "canvas.potentials.mace_core": ["LICENSE.md", "README.md"],
+        "canvas.core": ["_omp.h"],
+        "canvas.potentials.empirical": ["_lj_kernel.c", "_interactions.c"],
+        "canvas.phonon": ["_lattice.c"],
+        "canvas.md": ["_analysis.c"],
+        "canvas.potentials.mlip": ["_mace.c"],
+        "canvas.potentials.mlip.mace_core": ["LICENSE.md", "README.md"],
         "canvas.geometry": ["README.md"],
         **{
-            f"canvas.potentials.networks.{provider}": ["LICENSE.txt"]
+            f"canvas.potentials.mlip.networks.{provider}": ["LICENSE.txt"]
             for provider in ("chgnet", "sevenn", "mattersim", "orb_models")
         },
     },
@@ -114,6 +126,7 @@ setup(
     install_requires=CORE_REQUIREMENTS + ML_REQUIREMENTS,
     extras_require={
         **BACKEND_REQUIREMENTS,
+        "mpi": ["mpi4py>=4.0"],
         "validation": VALIDATION_REQUIREMENTS,
         "deepmd": DEEPMD_REQUIREMENTS,
         "all": DEEPMD_REQUIREMENTS + VALIDATION_REQUIREMENTS,

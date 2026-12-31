@@ -1,9 +1,19 @@
 """Spatial mesh orbits with IFC covariance certification and safe PDOS fallback."""
 
+from functools import partial
+
 import numpy as np
 
 from canvas.constants import EV_AMU_ANG2_TO_THZ
+from canvas.core.execution import ordered_q_map
 from canvas.phonon.displacement_symmetry import symmetry_operations
+
+
+def _reference_solution(solver, point):
+    """Return the reference matrix for covariance checks and its spectrum."""
+    matrix = solver.dynamical_matrix(point)
+    values, vectors = solver._diagonalize_at_q(point, matrix, solver.num_prim > 1)
+    return matrix, values, vectors
 
 
 class MeshSymmetry:
@@ -131,10 +141,13 @@ class MeshSymmetry:
                     raise ValueError("Unnormalized mesh eigenvectors")
                 weights[index] = atomic / norms[:, None]
 
-        for source in self.representatives:
-            source = int(source)
-            reference = solver.dynamical_matrix(q_points[source])
-            values, vectors = solver._diagonalize(reference, atoms > 1)
+        solutions = ordered_q_map(
+            partial(_reference_solution, solver),
+            (q_points[source] for source in self.representatives),
+            getattr(solver, "_execution_params", None),
+        )
+        for index, (reference, values, vectors) in enumerate(solutions):
+            source = int(self.representatives[index])
             store(source, values, vectors)
             info["eigensolutions"] += 1
             eigenvalues = np.sign(values) * (values / EV_AMU_ANG2_TO_THZ) ** 2
@@ -174,15 +187,15 @@ class MeshSymmetry:
                         info["reused"] += 1
                     else:
                         matrix = matrices[local]
-                        values_target, vectors_target = solver._diagonalize(
-                            matrix, atoms > 1
+                        values_target, vectors_target = solver._diagonalize_at_q(
+                            q_points[target], matrix, atoms > 1
                         )
                         if batched and solver._serial_gauge_mask(
                             values_target[None], matrix[None], atoms > 1,
                             imaginary_tol,
                         )[0]:
-                            values_target, vectors_target = solver._diagonalize(
-                                solver.dynamical_matrix(q_points[target]), atoms > 1
+                            values_target, vectors_target = solver._diagonalize_at_q(
+                                q_points[target], solver.dynamical_matrix(q_points[target]), atoms > 1
                             )
                         store(target, values_target, vectors_target)
                         info["eigensolutions"] += 1

@@ -1,0 +1,7 @@
+[request]
+name = md.whole_molecules
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+bonds = [[0, 1], [0, 2]]

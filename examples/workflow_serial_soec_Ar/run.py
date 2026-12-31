@@ -22,7 +22,7 @@ CONFIG = {
             "lj_cutoff": 5.0,
         }
     },
-    "inputs": {"structure": {"file": "initial.POSCAR", "pbc_dimension": 3}},
+    "inputs": {"structure": {"file": "initial.POSCAR", "lattice_dim": "3D"}},
     "nodes": [
         {
             "id": "relax",
@@ -43,7 +43,6 @@ CONFIG = {
             "inputs": {"structure": "@relax.structure"},
             "parameters": {
                 "soec_method": "stress",
-                "lattice_dim": "3d",
                 "strain_range": 0.005,
                 "num_points": 4,
                 "relax_atoms": True,

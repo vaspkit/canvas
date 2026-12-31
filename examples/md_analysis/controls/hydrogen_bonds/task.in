@@ -1,0 +1,9 @@
+[request]
+name = md.hydrogen_bonds
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+donors = [0]
+hydrogens = [1]
+acceptors = [3]

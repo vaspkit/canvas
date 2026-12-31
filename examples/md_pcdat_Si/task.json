@@ -1,0 +1,11 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "pcdat",
+  "trajectories": [],
+  "trajectory_options": {},
+  "analysis_params": {
+    "filename": "PCDAT"
+  },
+  "analysis_output": "result.json",
+  "plot": true
+}

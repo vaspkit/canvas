@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "fatigue_series"
+payload = {"samples": [{"sample": "8-0", "size": 8, "cycles": [0, 1, 2], "defect_ids": [[0], [1, 2], [1, 2]]}, {"sample": "8-1", "size": 8, "cycles": [0, 1, 2], "defect_ids": [[0], [1, 2], [1, 2, 3, 4]]}, {"sample": "16-0", "size": 16, "cycles": [0, 1, 2], "defect_ids": [[0], [1, 2], [1, 2]]}, {"sample": "16-1", "size": 16, "cycles": [0, 1, 2], "defect_ids": [[0], [1, 2], [1, 2, 3, 4]]}]}

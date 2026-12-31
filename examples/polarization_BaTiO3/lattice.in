@@ -1,0 +1,16 @@
+[system]
+task_type = polarization
+input_structure = polar.vasp
+output_prefix = BaTiO3_lattice
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+electric_field = [0, 0, 0]
+
+[polarization]
+polar_reference = reference.vasp
+response_mode = lattice
+export_born = true

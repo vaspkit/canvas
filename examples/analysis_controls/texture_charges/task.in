@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "texture_charges"
+payload = {"p_grid": [[[1.0, 0, 1.0], [0, -1.0, 1.0]], [[0, 1.0, 1.0], [-1.0, 0, 1.0]]], "floor_c_m2": 0.01, "periodic": false}

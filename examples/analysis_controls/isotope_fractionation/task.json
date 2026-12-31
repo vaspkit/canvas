@@ -1,0 +1,35 @@
+{
+  "analysis_version": 1,
+  "tool": "isotope_fractionation",
+  "payload": {
+    "masses_amu": [
+      1.0,
+      2.0
+    ],
+    "beads": [
+      4,
+      8
+    ],
+    "kinetic_a_ev": [
+      [
+        0.03,
+        0.02
+      ],
+      [
+        0.04,
+        0.03
+      ]
+    ],
+    "kinetic_b_ev": [
+      [
+        0.02,
+        0.01
+      ],
+      [
+        0.03,
+        0.02
+      ]
+    ],
+    "temperature_k": 350
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "reference_method": {
+    "code": "VASP",
+    "input_sha256": {
+      "incar": "5d36421a4050e78acb638180306d9b2f836fd7ecda488986f6b7515d97e47b05",
+      "kpoints": "4acff69b4210c8a884c9fc966fbbc868085e712597a87489432e3ccf6097b1cf",
+      "potcar": "79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb",
+      "executable": "38ff55878e4438c46927e1de339e224ac0d11cac65fb32e61f46750a03b34110"
+    },
+    "energy_field": "e_fr_energy"
+  },
+  "require_stress": false,
+  "files": {
+    "train": "7e1f2a3b5e38416363410915c65e989621e842c74774531070e86c0c4da82819",
+    "validation": "a3533f788391a4dfd725202d89043cac80742c87032db17a306b8690a8a4c88d",
+    "test": "aec0a161bb54a21676c174cc2297ea0db59877a88e1752c968ae50a3f12a8e43"
+  },
+  "units": {
+    "energy": "eV",
+    "forces": "eV/Angstrom"
+  }
+}

@@ -48,6 +48,18 @@ PRESETS = {
         'global_font_size': 10.0, 'label_font_size': 11.0,
         'title_font_size': 12.0, 'legend_font_size': 9.0,
     },
+    'paper_single': {
+        'figure_width': 3.5, 'figure_height': 2.6, 'figure_dpi': 600,
+        'global_font_size': 8.0, 'label_font_size': 9.0,
+        'legend_font_size': 7.5, 'tick_font_size': 8.0,
+        'color_palette': 'colorblind', 'save_bbox': None,
+    },
+    'paper_double': {
+        'figure_width': 7.2, 'figure_height': 3.8, 'figure_dpi': 600,
+        'global_font_size': 10.0, 'label_font_size': 11.0,
+        'legend_font_size': 9.0, 'tick_font_size': 9.0,
+        'color_palette': 'colorblind', 'save_bbox': None,
+    },
     'presentation': {
         'figure_width': 10.0, 'figure_height': 6.0, 'figure_dpi': 200,
         'global_font_size': 16.0, 'label_font_size': 18.0,
@@ -563,6 +575,8 @@ class PlotConfig:
             'figure.dpi': self['figure_dpi'],
             'savefig.dpi': self['figure_dpi'],
         }
+        if self['plot_preset'] in {'paper_single', 'paper_double'}:
+            renderer_defaults['pdf.fonttype'] = 42
         with (
             plt.style.context(self['figure_style']),
             plt.rc_context(renderer_defaults),

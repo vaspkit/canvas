@@ -9,7 +9,7 @@ example_version = '1.0'
 [job.relax.system]
 task_type = 'relax'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.relax.potential]
@@ -37,7 +37,7 @@ structure_from = 'relax'
 [job.phonon.system]
 task_type = 'phonon'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.phonon.potential]

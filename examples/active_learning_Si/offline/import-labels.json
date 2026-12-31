@@ -1,0 +1,13 @@
+{
+  "active_learning_version": 2,
+  "command": "import-labels",
+  "parameters": {
+    "selection": "selection",
+    "labels": "vasp/labels.extxyz",
+    "provenance": "vasp/provenance.json",
+    "train": "import-input/train.extxyz",
+    "validation": "bootstrap/validation.extxyz",
+    "test": "bootstrap/test.extxyz",
+    "output": "results/dataset"
+  }
+}

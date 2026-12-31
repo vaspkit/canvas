@@ -46,7 +46,7 @@ python compare.py "$model" ../../benchmark/segregation/ni_long --gb --free --ni-
 The first run uses 500 steps and 1e-4 eV/Å. The second uses 3e-5 eV/Å.
 The third keeps 1e-4 eV/Å and allows 2000 steps. These switches belong
 to the comparison script. The accepted energy difference is below 1e-6 eV
-in all three runs. See the [per-site results and solver details](../../benchmark/interface_segregation_20261212/README.md).
+in all three runs. See the per-site results and solver details (local archive `benchmark/interface_segregation_20261212/README.md`).
 
 ## External comparison
 
@@ -65,7 +65,7 @@ runs with 500 and 2000 CANVAS steps. They exit nonzero if any case fails.
 The script uses [FCC Cu](../interface/Cu.vasp) to build CANVAS cells and
 independent ASE coordinates to build LAMMPS cells. It matches sites by
 position. See the [module guide](../../src/segregation/README.md) and
-[comparison records](../../benchmark/segregation/README.md).
+comparison records (local archive `benchmark/segregation/README.md`).
 
 To diagnose the three total-energy outliers from the extended free vacancy
 run, repeat sites 61, 91 and 3 with reference 31 and a tighter CANVAS

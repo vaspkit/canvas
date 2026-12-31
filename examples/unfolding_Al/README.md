@@ -10,7 +10,7 @@ Use a separate 2×2×2 cell to sample periodic force constants with 0.004 Å cen
 
 ## Reproduce
 
-The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
+The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `models/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
 
 Use this directory as the working directory for the three companion decks.
 Outputs go to separate benchmark directories.
@@ -48,9 +48,9 @@ the quantities and tolerance windows listed below.
 - Sorted primitive bands from projected frequencies passed. Maximum difference 1.04715e-07 THz.
 - Weighted residual to phonopy bands measured 1.017369e-08 to 7.821198e-08 THz. The maximum difference was 7.8212e-08 THz against a 0.002 THz tolerance.
 
-- [Execution receipt](../../benchmark/example_outputs/unfolding_Al/small_mace_20261124_r2/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/unfolding_Al/small_mace_20261124_r2/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/unfolding_Al/small_mace_20261124_r2/publication/unfolded_dispersion.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/unfolding_Al/small_mace_20261124_r2/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/unfolding_Al/small_mace_20261124_r2/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/unfolding_Al/small_mace_20261124_r2/publication/unfolded_dispersion.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

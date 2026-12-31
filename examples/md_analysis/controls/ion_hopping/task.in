@@ -1,0 +1,10 @@
+[request]
+name = md.ion_hopping
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+site_fractional = [[0.1, 0.1, 0.1], [0.5, 0.1, 0.1]]
+selection = "all"
+min_dwell_frames = 1
+return_window_frames = 1

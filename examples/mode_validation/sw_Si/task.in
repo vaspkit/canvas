@@ -1,0 +1,7 @@
+[system]
+task_type = single_point
+input_structure = POSCAR
+
+[potential]
+potential_type = sw
+potential_file = Si.sw

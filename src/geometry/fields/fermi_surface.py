@@ -2868,16 +2868,22 @@ def plot_all_fermi_anisotropy(
         fermi_shift=fermi_shift, interp_data=interp_data, interp_spacing=interp_spacing,
         interp_zoom=interp_zoom, interp_grid=interp_grid, show=show)
     """
-    from tools.atomkit.fermi_surface_plotter import plot_all_fermi_anisotropy
+    # The external plotter imports a different FermiSurfaceData class.
+    # Keep the CANVAS analysis owner and supply interpolation controls when
+    # the host requests a mesh for each band crossing the shifted Fermi level.
+    class _BandPlotAnalysis(FermiSurfaceAnalysis):
+        def extract_isosurface(self, **kwargs):
+            kwargs.update(
+                interp_data=interp_data or kwargs.get("interp_data", False),
+                interp_spacing=interp_spacing,
+                interp_grid=interp_grid,
+            )
+            return super().extract_isosurface(**kwargs)
 
-    return plot_all_fermi_anisotropy(
-        fs_data=fs_data,
+    return _BandPlotAnalysis(fs_data).plot_all_fermi_anisotropy(
         bz_mode=bz_mode,
         colormap=colormap,
         fermi_shift=fermi_shift,
-        interp_data=interp_data,
-        interp_spacing=interp_spacing,
         interp_zoom=interp_zoom,
-        interp_grid=interp_grid,
         show=show,
     )

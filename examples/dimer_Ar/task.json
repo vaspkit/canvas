@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "dimer",
+    "input_structure": "POSCAR",
+    "lattice_dim": "3D"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_sigma": 1.0,
+    "lj_epsilon": 0.2,
+    "lj_cutoff": 3.0
+  },
+  "dimer": {
+    "direction": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "force_tol": 1e-05,
+    "max_iters": 300
+  }
+}

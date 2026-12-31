@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "composition_equilibrium"
+payload = {"phases": [{"name": "Li", "composition": {"Li": 1}, "energy_ev": 0}, {"name": "Si", "composition": {"Si": 1}, "energy_ev": 0}, {"name": "C", "composition": {"C": 1}, "energy_ev": 0}, {"name": "LiSi", "composition": {"Li": 1, "Si": 1}, "energy_ev": -2}], "target": {"Li": 0.2, "Si": 0.5, "C": 0.3}, "missing_phases": [], "reservoir": "Li"}

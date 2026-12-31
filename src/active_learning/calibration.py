@@ -63,9 +63,89 @@ def _recommend_lower_threshold(bin_edges, counts, failures, minimum, max_risk):
     }
 
 
+def property_calibration(models, refs, metadata, limits, minimum, scores):
+    """Report low-spread misses by domain in physical, property-specific units."""
+    from collections import Counter, defaultdict
+
+    import numpy as np
+
+    units = {"forces": "eV/Angstrom", "energy_difference": "eV/atom",
+             "stress": "eV/Angstrom^3"}
+    groups = defaultdict(list)
+    pairs = defaultdict(list)
+
+    def add(prop, domain, indices, spread, error):
+        if not np.isfinite([spread, error]).all():
+            raise ValueError(f"Invalid {prop} calibration statistics")
+        low, high = limits[prop]
+        groups[prop, domain].append(dict(frames=indices, spread=float(spread),
+                                         error=float(error), low=bool(spread < low),
+                                         high=bool(error >= high)))
+
+    for index, (ref, info, force) in enumerate(zip(refs, metadata, scores)):
+        domain = info.get("domain", "unknown")
+        if domain not in ("in_domain", "out_of_domain", "unknown"):
+            raise ValueError("Use in_domain, out_of_domain or unknown")
+        add("forces", domain, [index], force["disagreement_ev_per_angstrom"],
+            force["force_rmse_ev_per_angstrom"])
+        stress = "stress" in limits and ref.stress is not None
+        pair = info.get("energy_pair") if "energy_difference" in limits else None
+        if pair is not None and ref.energy is None:
+            raise ValueError("An energy pair requires both reference energies")
+        if not stress and pair is None:
+            continue
+        predictions = [model.compute(ref.structure.copy(), compute_forces=False,
+                                     compute_stress=stress) for model in models]
+        if stress:
+            tensor = np.asarray([row[2] for row in predictions], dtype=float)
+            if tensor.shape != (len(models), 3, 3) or not np.isfinite(tensor).all():
+                raise ValueError("Expected finite stress tensors for calibration")
+            add("stress", domain, [index], np.sqrt(np.mean(tensor.var(axis=0))),
+                np.sqrt(np.mean((tensor.mean(axis=0) - ref.stress)**2)))
+        if pair is not None:
+            pairs[str(pair)].append((index, domain, ref, np.array([p[0] for p in predictions])))
+
+    for label, pair in pairs.items():
+        if len(pair) != 2:
+            raise ValueError(f"energy_pair {label} needs exactly two frames")
+        (i, domain, a, first), (j, other, b, second) = pair
+        if (domain != other or Counter(a.structure.elements) != Counter(b.structure.elements)
+                or tuple(a.structure.pbc) != tuple(b.structure.pbc)):
+            raise ValueError(f"Incompatible energy_pair {label}")
+        values = (second - first) / len(a.structure)
+        target = (b.energy - a.energy) / len(a.structure)
+        add("energy_difference", domain, [i, j], values.std(), abs(values.mean()-target))
+    result = {}
+    for prop, threshold in limits.items():
+        rows = {}
+        for domain in ("in_domain", "out_of_domain", "unknown"):
+            items = groups[prop, domain]
+            misses = [r["frames"] for r in items if r["low"] and r["high"]]
+            rows[domain] = {
+                "observations": items, "count": len(items), "missed_frames": misses,
+                "miss_fraction_of_high_errors": _bin_summary(
+                    sum(r["high"] for r in items), len(misses), minimum),
+                "risk_among_low_spread": _bin_summary(
+                    sum(r["low"] for r in items), len(misses), minimum),
+            }
+        result[prop] = dict(unit=units[prop], thresholds=threshold, domains=rows)
+    return result
+
+
+def check_property_limits(limits):
+    """Validate [low spread, high error] thresholds in property units."""
+    if not isinstance(limits, dict) or limits.keys() - {"energy_difference", "stress"}:
+        raise ValueError("property_limits accepts energy_difference and stress")
+    for bounds in limits.values():
+        if (not isinstance(bounds, (tuple, list)) or len(bounds) != 2 or any(
+            type(x) not in (float, int) or not math.isfinite(x) or x <= 0 for x in bounds
+        )):
+            raise ValueError("Use positive [low spread, high error] thresholds")
+
+
 def calibrate_disagreement(committee_path, reference_path, output_file, *, bin_edges,
                            force_error_threshold, min_count, device="cpu", dtype="float64",
-                           max_low_disagreement_risk=None):
+                           max_low_disagreement_risk=None, property_limits=None):
     """Evaluate independent labeled frames and summarize empirical exceedance rates.
 
     Edges are positive in eV/Angstrom. Intervals are left-closed and right-open.
@@ -88,6 +168,8 @@ def calibrate_disagreement(committee_path, reference_path, output_file, *, bin_e
         type(risk) not in (int, float) or not math.isfinite(risk) or not 0 < risk < 1
     ):
         raise ValueError("max_low_disagreement_risk must be strictly between 0 and 1")
+    if property_limits is not None:
+        check_property_limits(property_limits)
     output = Path(output_file).resolve()
     if output.exists():
         raise FileExistsError(f"Calibration output already exists: {output}")
@@ -136,6 +218,17 @@ def calibrate_disagreement(committee_path, reference_path, output_file, *, bin_e
         "inference": options, "force_error_threshold_ev_per_angstrom": force_error_threshold,
         "min_count": min_count, "bins": bins, "frames": frames,
     }
+    if property_limits:
+        from canvas.io.extxyz import read_frames
+
+        metadata = [f["info"] for f in read_frames(reference_path)]
+        if digest_file(reference_path) != reference_hash:
+            raise ValueError("Calibration metadata changed during evaluation")
+        report["properties"] = property_calibration(
+            models, refs, metadata,
+            dict(property_limits, forces=[bin_edges[0], force_error_threshold]),
+            min_count, frames,
+        )
     if risk is not None:
         report["threshold_recommendation"] = _recommend_lower_threshold(
             bin_edges, counts, failures, min_count, risk

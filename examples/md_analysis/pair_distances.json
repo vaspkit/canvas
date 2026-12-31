@@ -1,0 +1,26 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "pair_distances",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "pairs": [
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        9
+      ]
+    ],
+    "cutoff": 3.4
+  },
+  "analysis_output": "pair_distances_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

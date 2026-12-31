@@ -1,0 +1,13 @@
+CANVAS Structure
+1.0
+3.85 0.0 0.0
+0.0 3.85 0.0
+0.0 0.0 3.85
+  Au  Cu
+2 2
+Selective dynamics
+Direct
+0.0 0.0 0.0 T T T
+0.0 0.5 0.5 T T T
+0.5 0.0 0.5 T T T
+0.5 0.5 0.0 T T T

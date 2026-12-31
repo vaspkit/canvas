@@ -26,6 +26,7 @@ from canvas.constants import (
     BOLTZMANN_CONSTANT_EV_K,
 )
 from canvas.core.structure import Structure
+from canvas.md.constraints import fixed_cell_motion
 
 
 def thermalize_velocities(
@@ -45,6 +46,9 @@ def thermalize_velocities(
         raise ValueError("Positive-temperature initialization requires unconstrained degrees of freedom.")
     if zero_angular_momentum and any(structure.pbc):
         raise ValueError("Rigid rotation removal applies only to isolated clusters.")
+    motion = fixed_cell_motion(structure)
+    if motion is not None and zero_angular_momentum:
+        raise ValueError("Rigid rotation removal with fixed sites is unsupported.")
     if temperature_k == 0:
         velocities = np.zeros((structure.num_atoms, 3), dtype=np.float64)
         structure.velocities = velocities
@@ -58,7 +62,11 @@ def thermalize_velocities(
     sigmas = np.sqrt(BOLTZMANN_CONSTANT_EV_K * temperature_k / masses_int)[:, None]
     velocities = rng.normal(0.0, 1.0, size=(structure.num_atoms, 3)) * sigmas
 
-    if zero_linear_momentum:
+    if motion is not None:
+        if motion.degrees(zero_linear_momentum) <= 0:
+            raise ValueError("No unconstrained degrees of freedom for initialization.")
+        velocities = motion.velocities(velocities, zero_linear_momentum)
+    elif zero_linear_momentum:
         velocities = remove_center_of_mass_drift(structure, velocities)
 
     if zero_angular_momentum:
@@ -73,6 +81,9 @@ def thermalize_velocities(
 
 def remove_center_of_mass_drift(structure: Structure, velocities: np.ndarray) -> np.ndarray:
     """Subtracts the center-of-mass velocity vector from atomic velocities."""
+    motion = fixed_cell_motion(structure)
+    if motion is not None:
+        return motion.velocities(velocities, True)
     masses = (np.asarray(structure.masses, dtype=np.float64) * AMU_TO_EV_FS2_PER_ANG2)[:, None]
     total_m = np.sum(masses)
     if total_m > 0:
@@ -83,6 +94,8 @@ def remove_center_of_mass_drift(structure: Structure, velocities: np.ndarray) ->
 
 def remove_rigid_rotation(structure: Structure, velocities: np.ndarray) -> np.ndarray:
     """Eliminates angular velocity around the center of mass using the inertia tensor."""
+    if fixed_cell_motion(structure) is not None:
+        raise ValueError("Rigid rotation removal with fixed sites is unsupported.")
     masses = (np.asarray(structure.masses, dtype=np.float64) * AMU_TO_EV_FS2_PER_ANG2)[:, None]
     total_m = np.sum(masses)
     com = np.sum(masses * structure.cartesian_coords, axis=0) / total_m
@@ -114,8 +127,12 @@ def scale_to_exact_temperature(
 ) -> np.ndarray:
     """Linearly scales velocities so instantaneous kinetic energy exactly matches target T."""
     masses = (np.asarray(structure.masses, dtype=np.float64) * AMU_TO_EV_FS2_PER_ANG2)[:, None]
-    curr_ekin = 0.5 * np.sum(masses * (velocities**2))
     ndof = 3 * structure.num_atoms - (3 if com_fixed else 0)
+    motion = fixed_cell_motion(structure)
+    if motion is not None:
+        velocities = motion.velocities(velocities, com_fixed)
+        ndof = motion.degrees(com_fixed)
+    curr_ekin = 0.5 * np.sum(masses * (velocities**2))
     if ndof <= 0 or not np.isfinite(temperature_k) or temperature_k < 0:
         raise ValueError("Exact temperature requires positive degrees of freedom and nonnegative finite temperature.")
     target_ekin = 0.5 * ndof * BOLTZMANN_CONSTANT_EV_K * temperature_k

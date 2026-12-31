@@ -30,6 +30,8 @@ class FrameAssessment:
     feedback_descriptor_distance: Optional[float] = None
     audit_strategy: Optional[str] = None
     feedback_strength: Optional[float] = None
+    stratum: Optional[Tuple[str, ...]] = None
+    target_property: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,27 @@ class ActiveLearningResult:
     structures: Tuple[Structure, ...]
     training_reference_sha256: Optional[str] = None
     error_feedback_sha256: Optional[str] = None
+
+    property_acquisition: Optional[dict] = None
+
+    def coverage(self, high_error):
+        """Count independently labeled events by path. Unknown labels stay unknown."""
+        selected = {row.candidate_id for row in self.selected}
+        if set(high_error) - {row.candidate_id for row in self.frames}:
+            raise ValueError("Unknown candidate in the independent labels")
+        paths = {}
+        for row in self.frames:
+            state = high_error.get(row.candidate_id)
+            if state is not None and type(state) is not bool:
+                raise ValueError("Use true, false or null for each high-error observation")
+            counts = paths.setdefault(row.trajectory, dict(
+                frames=0, selected=0, high_error=0, missed=0, unknown=0))
+            counts["frames"] += 1
+            counts["selected"] += row.candidate_id in selected
+            counts["unknown"] += state is None
+            counts["high_error"] += state is True
+            counts["missed"] += state is True and row.candidate_id not in selected
+        return paths
 
     def save(self, output_dir=None) -> Path:
         """Write a new output directory and commit its report after the ExtXYZ."""
@@ -64,7 +87,7 @@ class ActiveLearningResult:
         def frame_record(frame):
             row = asdict(frame)
             for key in ("training_descriptor_distance", "feedback_descriptor_distance",
-                        "audit_strategy", "feedback_strength"):
+                        "audit_strategy", "feedback_strength", "stratum", "target_property"):
                 if row[key] is None:
                     del row[key]
             return row
@@ -81,6 +104,8 @@ class ActiveLearningResult:
             "selected": [frame_record(frame) for frame in self.selected],
             "candidates_sha256": digest_file(candidates),
         }
+        if self.property_acquisition is not None:
+            payload["property_acquisition"] = self.property_acquisition
         if self.training_reference_sha256 is not None:
             payload["training_reference_sha256"] = self.training_reference_sha256
         if self.error_feedback_sha256 is not None:
@@ -90,3 +115,39 @@ class ActiveLearningResult:
         json.dumps(payload, default=sanitize_for_json, allow_nan=False)
         atomic_dump_json(payload, report)
         return report.resolve()
+
+
+def compare_selections(pool, selections, high_error):
+    """Compare labelled misses by path and stratum at the same call budget.
+
+    Each ID represents one ordered frame. An unavailable reference remains
+    unknown even if the frame was selected. A failed label is never a hit.
+    """
+    ids = {row["candidate_id"] for row in pool}
+    if len(ids) != len(pool) or not ids or set(high_error) - ids:
+        raise ValueError("Provide unique frame IDs and matching labels")
+    if len(selections) < 2 or len({len(ids) for ids in selections.values()}) != 1:
+        raise ValueError("Equal budgets required for all selection arms")
+    reports = {}
+    for policy, choices in selections.items():
+        picked = set(choices)
+        if not picked or len(picked) != len(choices) or picked - ids:
+            raise ValueError("Unknown or repeated selection")
+        groups = {}
+        for item in pool:
+            key = item["candidate_id"]
+            flag = high_error.get(key)
+            if flag is not None and type(flag) is not bool:
+                raise ValueError("Supply independent error flags as true/false/null")
+            group = (item["trajectory"], tuple(item.get("stratum") or ()))
+            row = groups.setdefault(group, dict(
+                path=group[0], stratum=list(group[1]), frames=0, selected=0,
+                unknown=0, high_error=0, missed=0, selected_unknown=0))
+            row["frames"] += 1
+            row["selected"] += key in picked
+            row["unknown"] += flag is None
+            row["selected_unknown"] += flag is None and key in picked
+            row["high_error"] += flag is True
+            row["missed"] += flag is True and key not in picked
+        reports[policy] = list(groups.values())
+    return reports

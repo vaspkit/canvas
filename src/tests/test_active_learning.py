@@ -160,6 +160,49 @@ class ActiveLearningTests(unittest.TestCase):
                             for frame in result.selected))
         self.assertEqual(len(result.selected), params["budget"])
 
+    def test_property_budget_and_unlabeled_events(self):
+        sources = ["strain", "neb", "wall"]
+        for i, name in enumerate(sources):
+            frames = [Structure(np.eye(3)*(11+i), [[0., 0., 0.], [d, 0., 0.]],
+                                ["Si", "Si"], coords_are_cartesian=True,
+                                info={"target_property": name})
+                      for d in (.2, 1.1, 2.9)]
+            write_extxyz(self.directory / name, frames)
+        params = dict(self.params, trajectories=sources, budget=4, audit_fraction=.25,
+                      random_audit_fraction=1., property_budget=dict.fromkeys(sources, 1))
+        with self.load:
+            result = ActiveLearningEngine(params, base_dir=self.directory).run()
+        self.assertEqual({row.target_property for row in result.selected[:3]}, set(sources))
+        self.assertEqual(result.selected[-1].audit_strategy, "random")
+        labels = {row.candidate_id: True for row in result.frames}
+        labels[result.frames[0].candidate_id] = None
+        report = result.coverage(labels)
+        self.assertEqual(sum(r["unknown"] for r in report.values()), 1)
+        self.assertEqual(sum(r["high_error"] for r in report.values()), 8)
+        with self.assertRaisesRegex(ValueError, "property_budget"):
+            ActiveLearningEngine(dict(params, budget=5), base_dir=self.directory)
+
+    def test_strata_cover_rare_channel_without_adjacent_frames(self):
+        records = []
+        for index, distance in enumerate([3.1, 2.5, 1.2, 3.05]):
+            records.append(Structure(
+                np.eye(3) * 12, [[0, 0, 0], [distance, 0, 0]], ["Si", "Si"],
+                coords_are_cartesian=True,
+                info=dict(defect_environment="vacancy", strain_bin="low",
+                          reaction_channel="rare" if index == 3 else "common")))
+        write_extxyz(self.directory / "tagged.extxyz", records)
+        params = dict(self.params, trajectories=["tagged.extxyz"], budget=2,
+                      audit_fraction=0., descriptor_bins=5,
+                      stratify_by=["defect_environment", "strain_bin", "reaction_channel"])
+        with self.load:
+            result = ActiveLearningEngine(params, base_dir=self.directory).run()
+        self.assertEqual([row.frame_index for row in result.selected], [0, 3])
+        self.assertEqual(result.selected[1].stratum, ("vacancy", "low", "rare"))
+        self.assertEqual(result.structures[1].info["reaction_channel"], "rare")
+        with self.assertRaisesRegex(ValueError, "stratify_by"):
+            ActiveLearningEngine(dict(params, stratify_by=["invalid"]),
+                                 base_dir=self.directory)
+
     def test_balancing_changes_coverage_at_equal_budget(self):
         for name, distances in (("a.extxyz", [3.1, 1.2]), ("b.extxyz", [3.05])):
             write_extxyz(self.directory / name, [

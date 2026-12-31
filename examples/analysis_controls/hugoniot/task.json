@@ -1,0 +1,30 @@
+{
+  "analysis_version": 1,
+  "tool": "hugoniot",
+  "payload": {
+    "reference": [
+      0.0,
+      10.0,
+      0.0
+    ],
+    "states": [
+      [
+        10.0,
+        8.0,
+        0.06241509125883258
+      ]
+    ],
+    "mass_amu": 27.0,
+    "tolerance_ev": 1e-07,
+    "front_time_ps": [
+      0,
+      1,
+      2
+    ],
+    "front_a": [
+      0,
+      10,
+      20
+    ]
+  }
+}

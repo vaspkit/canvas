@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "md",
+    "input_structure": "POSCAR",
+    "pbc_dimension": 3,
+    "output_prefix": "sample"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../../models/mace_model.model",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "md": {
+    "ensemble_type": "nvt_bussi",
+    "temperature_k": 650.0,
+    "random_seed": 29541,
+    "total_steps": 600,
+    "equil_steps": 200,
+    "timestep_fs": 5.0,
+    "traj_interval": 2,
+    "print_interval": 1000,
+    "checkpoint_interval": 1000,
+    "taut_fs": 200.0,
+    "auto_plot": false
+  },
+  "execution": {
+    "cpu_threads": 2,
+    "num_workers": 1
+  }
+}

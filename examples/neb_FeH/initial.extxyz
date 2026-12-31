@@ -1,0 +1,5 @@
+3
+Lattice="2.86 0.0 0.0 0.0 2.86 0.0 0.0 0.0 2.86" Properties=species:S:1:pos:R:3:selective_mask:L:3 pbc="T T T"
+Fe 0.0 0.0 0.0 F F F
+Fe 1.43 1.43 1.43 F F F
+H 1.43 0.715 0.0 T T T

@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "convergence",
+    "input_structure": "../phonon_Si/initial.POSCAR",
+    "output_prefix": "si_scan"
+  },
+  "potential": {
+    "potential_type": "sw",
+    "potential_file": "../atomistic/pressure/Si.sw",
+    "compute_device": "cpu"
+  },
+  "plot": {"auto_plot": false},
+  "convergence": {
+    "scan_task": "eos",
+    "scan_parameter": "num_points",
+    "scan_values": [5, 7, 9],
+    "observable": "b0_gpa",
+    "observable_unit": "GPa",
+    "fixed_parameters": {
+      "eos_model": "bm3", "strain_range": 0.04,
+      "compare_all": false, "relax_atoms": false
+    },
+    "stable_steps": 1,
+    "absolute_tolerance": 20.0,
+    "relative_tolerance": 0.0,
+    "scan_budget": 3,
+    "stop_when_stable": true
+  }
+}

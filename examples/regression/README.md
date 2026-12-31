@@ -39,7 +39,7 @@ flowchart TD
 ```
 
 A task passes only if **all** its rows pass. The command returns 1 on any
-missing reference, failure or discrepancy. The [Cu/Ni restart report](../../benchmark/regression/cuni_refine/README.md)
+missing reference, failure or discrepancy. The Cu/Ni restart report (local archive `benchmark/regression/cuni_refine/README.md`)
 retains the earlier discrepancy and the revised comparison. A force rejection followed by a successful restart
 is recorded separately from a failed accepted path.
 
@@ -85,7 +85,7 @@ or the primary defect, surface or fracture JSON against the Python result.
 Model copies are removed after each call. This checks delivery of identical
 inputs, independently of the scientific comparisons above.
 
-See the [recorded results](../../benchmark/regression/README.md).
+See the recorded results (local archive `benchmark/regression/README.md`).
 
 ## Cu/Ni adhesion and Cu Σ5 segregation
 
@@ -104,7 +104,7 @@ python examples/regression/contact_routes.py "$model" run/one_step segregation -
 Each task writes `routes.json` under its task directory. The regular check
 requires identical primary JSON across the five entry points. With
 `--one-step` each route must report an exhausted budget and leave no primary
-result. The [paired calculations](../../benchmark/interface_segregation_20261212/README.md)
+result. The paired calculations (local archive `benchmark/interface_segregation_20261212/README.md`)
 describe how to run the independent relaxations and then use
 [contact_singlepoints.py](contact_singlepoints.py) to verify saved structures.
 The single-point check requires LAMMPS in the same Python environment.

@@ -1,0 +1,20 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "rdf",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "center_selection": "Ag",
+    "neighbor_selection": "I",
+    "r_max": 3.5,
+    "bin_width": 0.05,
+    "stride": 1
+  },
+  "analysis_output": "rdf_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

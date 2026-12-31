@@ -13,7 +13,7 @@ from canvas.cli.module import add_json_cli_options, handle_module_cli
 from canvas.gsfe.engine import GSFEngine
 from canvas.io.config import read_input
 from canvas.core.structure import read_poscar
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 
 
 def main() -> None:

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "reference_method": {
+    "source": "Local VASP static silicon primitive-cell labels",
+    "code": "VASP 6.5.1",
+    "binary": "vasp_std",
+    "binary_sha256": "38ff55878e4438c46927e1de339e224ac0d11cac65fb32e61f46750a03b34110",
+    "functional": "PBE",
+    "potcar_sha256": "79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb",
+    "encut_ev": 400,
+    "kmesh": [
+      4,
+      4,
+      4
+    ],
+    "ediff_ev": 1e-07,
+    "sigma_ev": 0.05,
+    "energy_field": "e_fr_energy",
+    "receipts": "vasp_labels.json"
+  },
+  "require_stress": false,
+  "files": {
+    "train": "7e1f2a3b5e38416363410915c65e989621e842c74774531070e86c0c4da82819",
+    "validation": "a3533f788391a4dfd725202d89043cac80742c87032db17a306b8690a8a4c88d",
+    "test": "aec0a161bb54a21676c174cc2297ea0db59877a88e1752c968ae50a3f12a8e43"
+  },
+  "units": {
+    "energy": "eV",
+    "forces": "eV/Angstrom"
+  }
+}

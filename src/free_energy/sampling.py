@@ -80,14 +80,48 @@ def sample(p, kt):
         return np.interp(y, centers, bias)
 
     x = centers[len(centers) // 2]
-    for step in range(1, steps + 1):
+    start = 0
+    hills = []
+    gamma = p.get("bias_factor", 0.)
+    checkpoint = p.get("hill_checkpoint", "")
+    if checkpoint:
+        from canvas.io.checkpoint import (
+            atomic_dump_json, calculation_identity, load_checkpoint,
+            validate_checkpoint_identity,
+        )
+
+        controls = {k: v for k, v in p.items()
+                    if k not in ("hill_checkpoint", "resume_hills")}
+        identity = calculation_identity([], None, controls, "metadynamics")
+        if p["resume_hills"]:
+            state = load_checkpoint(checkpoint)
+            if not state:
+                raise ValueError("Missing hills checkpoint")
+            validate_checkpoint_identity(state, identity)
+            start, x, hills = state["step"], state["x"], state["hills"]
+            rng.bit_generator.state = state["rng"]
+            counts[:] = state["counts"]
+            bias[:] = state["bias"]
+    for step in range(start + 1, steps + 1):
         x = move(x, current)
         i = min(np.searchsorted(edges, x, side="right") - 1, len(centers) - 1)
         counts[i] += 1
         sums[i] += curve(x, 1)
         if step % pace == 0:
             if meta:
-                bias += height * np.exp(-0.5 * ((centers - x) / spread) ** 2)
+                # Delta T = (gamma - 1) T. Use the pre-deposition bias
+                # evaluated by the same grid interpolation as the MC walk.
+                weight = height
+                if gamma:
+                    weight *= np.exp(-current(x)/(kt*(gamma-1)))
+                hills.append([step, float(x), spread, float(weight)])
+                bias += weight * np.exp(-0.5 * ((centers - x) / spread) ** 2)
+                if checkpoint:
+                    atomic_dump_json(dict(
+                        calculation_identity=identity, step=step, x=float(x),
+                        rng=rng.bit_generator.state, hills=hills,
+                        counts=counts.tolist(), bias=bias.tolist(),
+                    ), checkpoint)
             else:
                 gradient = sums / np.maximum(counts, pace)
                 bias[:] = -cumulative_trapezoid(gradient, centers, initial=0)
@@ -96,7 +130,14 @@ def sample(p, kt):
             "Unsampled bins. Increase sampling_steps or adjust proposal_width."
         )
     pmf = -bias if meta else cumulative_trapezoid(sums / counts, centers, initial=0)
+    extra = {}
+    if meta:
+        if gamma:
+            pmf *= gamma/(gamma-1)
+        extra = dict(hills=hills, bias_factor=gamma,
+                     hill_fields=["step", "center", "width", "height_eV"])
     return dict(
+        **extra,
         bin_edges=edges.tolist(),
         counts=counts.tolist(),
         bias_ev=bias.tolist(),

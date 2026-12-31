@@ -1,0 +1,9 @@
+[request]
+name = md.current_spectrum
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+q_vectors = [[1.0, 0.0, 0.0]]
+window = "none"
+weights = [2.0]

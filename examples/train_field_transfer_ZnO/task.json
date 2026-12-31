@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "train"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_path": "../../models/MACEField-MH-1.model",
+    "tensor_dtype": "float64",
+    "compute_device": "cpu"
+  },
+  "train": {
+    "train_file": "train.extxyz",
+    "valid_file": "valid.extxyz",
+    "foundation_head": "MP-ferroelectric",
+    "total_epochs": 1,
+    "batch_size": 12,
+    "learning_rate": 0.0001,
+    "optimizer_type": "adamw",
+    "output_dir": "output",
+    "output_prefix": "transfer",
+    "piezo_weight": 1.0,
+    "born_weight": 1.0,
+    "dielectric_weight": 1.0,
+    "trend_weight": 1.0,
+    "field_balance": "gradient",
+    "unfreeze_layers": "last_product",
+    "multiheads_finetuning": true,
+    "additional_heads": {
+      "MP-Dielectric": {
+        "train_file": "electronic_train.extxyz",
+        "valid_file": "electronic_valid.extxyz"
+      }
+    },
+    "pt_train_file": "pt_train.extxyz",
+    "pt_valid_file": "pt_valid.extxyz",
+    "replay_weight": 1.0,
+    "test_file": "test.extxyz"
+  },
+  "execution": {
+    "cpu_threads": 1
+  }
+}

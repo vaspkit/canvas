@@ -25,7 +25,7 @@ CONFIG = {
     "system": {
         "task_type": "toec",
         "input_structure": "initial.POSCAR",
-        "pbc_dimension": 3,
+        "lattice_dim": "3D",
         "resume_calc": False,
     },
     "potential": {
@@ -36,7 +36,6 @@ CONFIG = {
         "dataset_type": "omat_pbe",
     },
     "toec": {
-        "lattice_dim": "3d",
         "toec_method": "stress",
         "strain_range": 0.02,
         "num_points": 7,

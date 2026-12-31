@@ -9,7 +9,7 @@ example_version = '1.0'
 [job.canonical.system]
 task_type = 'mc'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.canonical.potential]
@@ -40,7 +40,7 @@ inference_batch = 1
 [job.sgcmc.system]
 task_type = 'mc'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.sgcmc.potential]
@@ -72,7 +72,7 @@ inference_batch = 1
 [job.pt.system]
 task_type = 'mc'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.pt.potential]
@@ -106,7 +106,7 @@ inference_batch = 1
 [job.ga.system]
 task_type = 'mc'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.ga.potential]
@@ -141,7 +141,7 @@ inference_batch = 1
 [job.kmc.system]
 task_type = 'mc'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.kmc.potential]

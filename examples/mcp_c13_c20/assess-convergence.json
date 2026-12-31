@@ -1,0 +1,13 @@
+{
+  "name": "assess_convergence",
+  "arguments": {
+    "settings": [5, 7, 9],
+    "observations": [[100.0, 100.0], [100.01, 100.01], [100.02, 100.02]],
+    "observable": "bulk_modulus",
+    "unit": "GPa",
+    "minimum_replicas": 2,
+    "stable_steps": 2,
+    "absolute_tolerance": 0.05,
+    "relative_tolerance": 0.0
+  }
+}

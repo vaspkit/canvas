@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "single_point",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "tersoff",
+    "potential_file": "Si.tersoff"
+  }
+}

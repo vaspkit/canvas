@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "single_point",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "meam",
+    "potential_file": "SiC.meam",
+    "library_file": "library.meam",
+    "meam_elements": "Si C"
+  }
+}

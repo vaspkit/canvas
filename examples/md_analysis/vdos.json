@@ -1,0 +1,17 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "vdos",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "max_freq_thz": 30
+  },
+  "analysis_output": "vdos_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

@@ -1,0 +1,21 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "diffusion_tensor",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "fit_lags": [
+      20,
+      50
+    ],
+    "dimension": 3
+  },
+  "analysis_output": "diffusion_tensor_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

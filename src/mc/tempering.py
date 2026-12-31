@@ -226,41 +226,54 @@ class ParallelTempering:
         local_proposed = 0
         local_accepted = 0
 
+        from .checkpoint import RunState
+
+        state = RunState(
+            self,
+            "master_rng replica_rngs structures energies "
+            "global_lowest_structure global_lowest_energy "
+            "global_lowest_temperature walker_ids walker_direction "
+            "walker_round_trips interface_proposed interface_accepted ",
+        )
+        (local_proposed, local_accepted, steps_rec, energies_rec, temperatures_rec, acceptance_rec) = state.recover(
+            local_proposed, local_accepted, steps_rec, energies_rec, temperatures_rec, acceptance_rec,
+        )
+        if state.journal:
+            total_steps = state.journal.target
         try:
-            for step in range(1, total_steps + 1):
-                # 1. Advance each replica by 1 independent trial step
-                for r_idx in range(self.num_replicas):
-                    temp = self.temperatures[r_idx]
-                    rng = self.replica_rngs[r_idx]
-                    site_a, site_b = self._select_replica_swap_pair(r_idx)
-                    st = self.structures[r_idx]
-
+            for step in range(state.step+1, total_steps + 1):
+                # Each replica owns a random stream. Form all proposals before
+                # evaluation, then commit in temperature order at the barrier.
+                trials = []
+                for i, current in enumerate(self.structures):
+                    a, b = self._select_replica_swap_pair(i)
                     local_proposed += 1
-                    elem_a = st.elements[site_a]
-                    elem_b = st.elements[site_b]
-
-                    # Scheme A: Identity moves are trivially accepted without energy calculation
-                    if elem_a == elem_b:
+                    names = list(current.elements)
+                    if names[a] == names[b]:
                         local_accepted += 1
-                    if elem_a != elem_b:
-                        trial_st = st.copy()
-                        elems = list(trial_st.elements)
-                        elems[site_a], elems[site_b] = elems[site_b], elems[site_a]
-                        trial_st.elements = elems
+                        continue
+                    trial = current.copy()
+                    names[a], names[b] = names[b], names[a]
+                    trial.elements = names
+                    trials.append((i, trial))
 
-                        trial_e = self._worker_engine._evaluate_energy(trial_st)
-                        d_e = trial_e - self.energies[r_idx]
-
-                        beta = 1.0 / (BOLTZMANN_EV_PER_K * temp)
-                        if d_e <= 0.0 or rng.random() < math.exp(-d_e * beta):
-                            local_accepted += 1
-                            self.structures[r_idx] = trial_st
-                            self.energies[r_idx] = trial_e
-
-                            if trial_e < self.global_lowest_energy:
-                                self.global_lowest_energy = trial_e
-                                self.global_lowest_structure = trial_st.copy()
-                                self.global_lowest_temperature = float(temp)
+                if hasattr(self, "_energy_map"):
+                    from .occupancy import physical_atoms
+                    energies = self._energy_map(physical_atoms(s) for _, s in trials)
+                else:
+                    energies = (self._worker_engine._evaluate_energy(s) for _, s in trials)
+                for (i, trial), energy in zip(trials, energies, strict=True):
+                    temp = self.temperatures[i]
+                    delta = energy-self.energies[i]
+                    beta = 1.0/(BOLTZMANN_EV_PER_K * temp)
+                    if delta <= 0 or self.replica_rngs[i].random() < math.exp(-delta*beta):
+                        local_accepted += 1
+                        self.structures[i] = trial
+                        self.energies[i] = energy
+                        if energy < self.global_lowest_energy:
+                            self.global_lowest_energy = energy
+                            self.global_lowest_structure = trial.copy()
+                            self.global_lowest_temperature = float(temp)
 
                 # 2. Attempt adjacent replica exchanges at scheduled intervals
                 if step % self.swap_interval == 0:
@@ -288,6 +301,9 @@ class ParallelTempering:
                     )
                     sys.stdout.write(f"{row}\n")
                     sys.stdout.flush()
+
+                state.save(step, local_proposed, local_accepted, steps_rec, energies_rec, temperatures_rec, acceptance_rec,
+                           final=step == total_steps)
 
         except KeyboardInterrupt:
             interrupted = True
@@ -352,3 +368,106 @@ class ParallelTempering:
             pt_exchange_matrix=interface_rates,
             pt_temperature_ladder=self.temperatures,
         )
+
+class GrandCanonicalExchange:
+    """Replica configurations move between fixed (T, log z) slots.
+
+    For a swap i <-> j the configurational factorials cancel. The
+    log ratio is (beta_i-beta_j)(U_i-U_j) + (log z_i-log z_j).(N_j-N_i).
+    Potential and cell are shared. Velocities are refreshed on each HMC
+    proposal, so there are no carried momenta to scale.
+    """
+
+    def __init__(self, engine):
+        from dataclasses import replace
+
+        p = engine.p
+        self.slots = [engine]
+        self.history = []
+        for i, t in enumerate(p.tempering_temperatures[1:], 1):
+            seed = None if p.random_seed is None else p.random_seed+i
+            settings = replace(p, temperature_k=t, replica_exchange=False,
+                               random_seed=seed, widom_trials=0)
+            other = type(engine)(engine.original, engine.potential, settings)
+            self.slots.append(other)
+        # Each walker owns a disjoint subsequence of newly inserted IDs.
+        # Swap the cursor with the structure to avoid reusing an ID at a
+        # different temperature after configurations change slots.
+        self.walkers = list(range(len(self.slots)))
+        for i, r in enumerate(self.slots):
+            r.next_id += i
+            r.id_stride = len(self.slots)
+
+    @staticmethod
+    def ratio(a, b):
+        from collections import Counter
+
+        na = Counter(g[1] for g in a.guests)
+        nb = Counter(g[1] for g in b.guests)
+        return ((1/a.kt-1/b.kt)*(a.energy-b.energy)
+                + sum((a.logz[k]-b.logz[k])*(nb[k]-na[k]) for k in a.names))
+
+    def advance(self, step):
+        p = self.slots[0].p
+        for r in self.slots[1:]:
+            r.attempt()
+            if p.md_steps and step % p.md_interval == 0:
+                r.hybrid()
+        interval = p.tempering_swap_interval
+        if step % interval:
+            return
+        start = (step//interval-1) % 2 if len(self.slots) > 2 else 0
+        for i in range(start, len(self.slots)-1, 2):
+            a, b = self.slots[i:i+2]
+            ratio = self.ratio(a, b)
+            if not np.isfinite(ratio):
+                raise FloatingPointError("Invalid replica exchange ratio")
+            accept = bool(np.log1p(-a.rng.random()) < min(0., ratio))
+            if accept:
+                for attr in ("energy", "host", "guests", "next_id"):
+                    x = getattr(a, attr)
+                    setattr(a, attr, getattr(b, attr))
+                    setattr(b, attr, x)
+                w = self.walkers
+                w[i], w[i+1] = w[i+1], w[i]
+            self.history.append([step, i, float(ratio), accept, self.walkers.copy()])
+
+    def state(self):
+        return dict(walkers=self.walkers, history=self.history, replicas=[
+            dict(energy=r.energy, host=r.host.tolist(), next_id=r.next_id,
+                 guests=[(u, k, x.tolist()) for u, k, x in r.guests],
+                 rng=r.rng.bit_generator.state, calls=r.calls, events=dict(r.events))
+            for r in self.slots[1:]
+        ])
+
+    def restore(self, state):
+        self.walkers = state["walkers"]
+        self.history = state["history"]
+        for r, row in zip(self.slots[1:], state["replicas"], strict=True):
+            r.guests = [(u, k, np.asarray(x)) for u, k, x in row["guests"]]
+            r.host = np.asarray(row["host"]).reshape(-1, 3)
+            r.calls, r.energy = row["calls"], row["energy"]
+            r.next_id = row["next_id"]
+            # Counters hold cumulative trial counts. A restore replaces them.
+            r.events.clear()
+            r.events.update(row["events"])
+            r.rng.bit_generator.state = row["rng"]
+
+    def diagnostics(self):
+        """Track adjacent exchange bottlenecks and cold-hot-cold visits."""
+        n = len(self.slots)
+        attempts = [0]*(n-1)
+        accepts = [0]*(n-1)
+        trips = [0]*n
+        stages = [1]+[0]*(n-1)
+        for _, i, _, accepted, walkers in self.history:
+            attempts[i] += 1
+            accepts[i] += int(accepted)
+            cold, hot = walkers[0], walkers[-1]
+            if stages[cold] == 2:
+                trips[cold] += 1
+            stages[cold] = 1
+            if stages[hot] == 1:
+                stages[hot] = 2
+        return dict(temperatures_k=[r.p.temperature_k for r in self.slots],
+                    attempts=attempts, accepted=accepts, round_trips=trips)

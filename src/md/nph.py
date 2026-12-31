@@ -36,7 +36,12 @@ from canvas.constants import (
 )
 from canvas.core.structure import Structure
 from canvas.md.base import BaseIntegrator
-from canvas.md.barostat import resolve_cell_mode, strain_basis, affine_matrices
+from canvas.md.barostat import (
+    affine_matrices,
+    periodic_load_geometry,
+    resolve_cell_mode,
+    strain_basis,
+)
 
 
 class ParrinelloRahmanNPH(BaseIntegrator):
@@ -67,13 +72,20 @@ class ParrinelloRahmanNPH(BaseIntegrator):
         self._validate_bath(float(reference_temperature_k), self.taup)
         if reference_temperature_k <= 0 or not np.isfinite(self.target_p_ev_ang3):
             raise ValueError("NPH requires a positive reference temperature and finite pressure.")
-        self._enable_pressure_control()
         self.p_eps = 0.0  # Legacy isotropic cell momentum
         self._configure_cell(cell_mode)
 
     def _configure_cell(self, cell_mode):
         self.cell_mode = resolve_cell_mode(cell_mode)
-        self.strain_generators = strain_basis(self.cell, self.cell_mode)
+        self._enable_pressure_control(self.cell_mode)
+        if self.cell_mode in ("in_plane", "axial"):
+            pbc = self.structure.pbc
+            projector, _ = periodic_load_geometry(self.cell, pbc, self.cell_mode)
+            # Q/sqrt(d) is Frobenius-normalized, so the same MTK tensor
+            # equations and mass apply. Particle motion remains 3D.
+            self.strain_generators = projector[None] / np.sqrt(sum(pbc))
+        else:
+            self.strain_generators = strain_basis(self.cell, self.cell_mode)
         self.cell_dof = len(self.strain_generators)
         # Each independent normal strain has W_iso/3: the equal-axis
         # tensor limit exactly reproduces the existing scalar barostat.
@@ -106,7 +118,11 @@ class ParrinelloRahmanNPH(BaseIntegrator):
         position_map, position_velocity_map = affine_matrices(rate, self.dt)
         self.velocities = self.velocities @ velocity_map + half * (self.forces / self.masses) @ velocity_force_map
         self.positions = self.positions @ position_map + self.dt * self.velocities @ position_velocity_map
-        self.cell = self.cell @ position_map
+        updated = self.cell @ position_map
+        if self.cell_mode in ("in_plane", "axial"):
+            fixed = ~np.asarray(self.structure.pbc, dtype=bool)
+            updated[fixed] = self.cell[fixed]
+        self.cell = updated
         self.compute_forces()
         self.velocities = self.velocities @ velocity_map + half * (self.forces / self.masses) @ velocity_force_map
         self.cell_momenta += half * self._tensor_barostat_force()

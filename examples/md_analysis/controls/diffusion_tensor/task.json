@@ -1,0 +1,16 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "diffusion_tensor",
+  "analysis_output": "out.json",
+  "trajectories": [
+    "data.extxyz"
+  ],
+  "analysis_params": {
+    "reference": "initial_cell",
+    "selection": "all",
+    "fit_lags": [
+      1,
+      3
+    ]
+  }
+}

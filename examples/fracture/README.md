@@ -35,7 +35,7 @@ python compare.py "$model" ../../benchmark/fracture/repeat
 
 The driver reconstructs all structures from the two conventional cells.
 The supplied ExtXYZ files are the serialized examples for the CLI. See
-[definitions](../../src/fracture/README.md) and [numerical checks](../../benchmark/fracture/README.md).
+[definitions](../../src/fracture/README.md) and numerical checks (local archive `benchmark/fracture/README.md`).
 
 ## Internal relaxation
 
@@ -53,7 +53,7 @@ python compare_relaxed.py "$model" repeat_fine Cu001 Ni001 CuNi --step 0.1
 The final command is a sensitivity diagnostic with known failures. The
 driver sets the number of mobile planes per side with --mobile (default
 one) and holds all other planes. The engine instead takes the number
-of fixed outer planes per side. See [results](../../benchmark/fracture/relaxed/README.md).
+of fixed outer planes per side. See results (local archive `benchmark/fracture/relaxed/README.md`).
 
 ## Adaptive opening
 
@@ -82,7 +82,7 @@ python compare_relaxed.py "$model" accept_wide NiSigma5 --adaptive --step 1.0
 python compare_relaxed.py "$model" accept_grips Cu001 Ni001 --adaptive --mobile 5
 ~~~
 
-See the [adaptive validation report](../../benchmark/fracture/adaptive/README.md)
+See the adaptive validation report (local archive `benchmark/fracture/adaptive/README.md`)
 for the distinction between an accepted adaptive grid and a fixed grid.
 
 ### Checking nearby states at a surface restart
@@ -99,4 +99,4 @@ from the same center and minimize each seed independently. Retain a converged
 candidate if it lowers the energy by more than 1e−8 eV. The search does not
 use CANVAS relaxed positions, traction or target gaps. Snapshot checks
 separately evaluate the CANVAS coordinates. See the
-[before and after comparison](../../benchmark/regression/cuni_refine/README.md).
+before and after comparison (local archive `benchmark/regression/cuni_refine/README.md`).

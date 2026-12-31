@@ -146,6 +146,7 @@ class Slab(ModelGeometry):
                 for key, value in oriented.site_properties.items()
             },
             comment=oriented.comment,
+            pbc=getattr(oriented, "pbc", True),
         )
         slab._selected_atoms = oriented.selected_atoms[selected_indices].copy()
         slab.history = copy.deepcopy(getattr(oriented, "history", []))

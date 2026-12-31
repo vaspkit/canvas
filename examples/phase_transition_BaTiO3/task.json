@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "ferroelectricity",
+    "input_structure": "POSCAR",
+    "lattice_dim": "3D",
+    "output_prefix": "sample"
+  },
+  "ferroelectricity": {
+    "polar_temperatures": [
+      250.0,
+      400.0,
+      550.0
+    ],
+    "polar_seeds": [
+      11
+    ],
+    "polar_steps": 5,
+    "polar_equil": 2,
+    "polar_block": 2,
+    "polar_timestep": 0.5,
+    "field_values": [
+      -0.0002,
+      0.0,
+      0.0002
+    ],
+    "fe_mode": "phase_transition",
+    "polar_reference": "reference.vasp",
+    "born_file": "BORN",
+    "polar_grid_file": "grid.json"
+  },
+  "execution": {
+    "cpu_threads": 1
+  }
+}

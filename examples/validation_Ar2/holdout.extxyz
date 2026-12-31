@@ -1,0 +1,16 @@
+2
+Lattice="12 0 0 0 12 0 0 0 12" pbc="T T T" config_type=in_domain Properties=species:S:1:pos:R:3
+Ar 0 0 0
+Ar 1.19 0 0
+2
+Lattice="12 0 0 0 12 0 0 0 12" pbc="T T T" config_type=out_of_domain Properties=species:S:1:pos:R:3
+Ar 0 0 0
+Ar 2.1 0 0
+2
+Lattice="12 0 0 0 12 0 0 0 12" pbc="T T T" config_type=in_domain Properties=species:S:1:pos:R:3
+Ar 0 0 0
+Ar 1.34 0 0
+2
+Lattice="12 0 0 0 12 0 0 0 12" pbc="T T T" config_type=out_of_domain Properties=species:S:1:pos:R:3
+Ar 0 0 0
+Ar 1.201 0 0

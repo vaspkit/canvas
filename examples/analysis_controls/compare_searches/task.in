@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "compare_searches"
+payload = {"runs": [{"direction_type": "random", "force_calls": 32, "searches": [{"xyz": [[2.0, 0.0, 0.0]], "status": "first_order", "spectrum": [-1.0, -1.0, 1.0], "branches": [[[1.0, 0.0, 0.0]], [[3.0, 0.0, 0.0]]]}]}, {"direction_type": "shell", "force_calls": 32, "searches": [{"xyz": [[2.0, 0.0, 0.0]], "status": "first_order", "spectrum": [-1.0, 1.0, 1.0], "branches": [[[1.0, 0.0, 0.0]], [[3.0, 0.0, 0.0]]]}, {"xyz": [[2.0, 0.0, 0.0]], "status": "first_order", "spectrum": [-1.0, 1.0, 1.0], "branches": [[[3.0, 0.0, 0.0]], [[1.0, 0.0, 0.0]]]}]}], "cell_a": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]], "pbc": [true, true, true], "position_tol_a": 0.0001}

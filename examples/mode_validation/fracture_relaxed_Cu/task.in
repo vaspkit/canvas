@@ -1,0 +1,19 @@
+[system]
+task_type = fracture
+input_structure = Cu.vasp
+pbc_dimension = 3
+
+[potential]
+potential_type = eam
+potential_file = CuNi.eam.alloy
+
+[fracture]
+fracture_type = cleavage
+separation_range = [0.0, 8.0]
+# Coarse cross-code check with one mobile plane on each side
+separation_step = 1.0
+relax_atoms = true
+fixed_layers = 5
+force_tol = 0.0001
+max_iters = 1000
+output_prefix = "sample"

@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "crystor",
+    "input_structure": "initial.POSCAR",
+    "pbc_dimension": 2,
+    "resume_calc": false,
+    "output_prefix": "result"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../../models/mace-mh-1.model",
+    "dataset_type": "omat_pbe",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "crystor": {
+    "target_formula": "MoS2",
+    "lattice_dim": "2D",
+    "formula_units": "1",
+    "symmetry_groups": "78",
+    "target_phases": 1,
+    "max_trials": 2,
+    "random_seed": 42,
+    "relax_atoms": true,
+    "relax_cell": true,
+    "relax_method": "fire_lbfgs",
+    "relax_steps": 55,
+    "output_directory": "artifacts",
+    "relax_axes": "xy",
+    "force_tol": 0.07,
+    "export_format": "extxyz"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

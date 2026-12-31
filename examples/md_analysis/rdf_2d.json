@@ -1,0 +1,23 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "rdf_2d",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "center_selection": "Ag",
+    "neighbor_selection": "I",
+    "r_max": 3.5,
+    "n_bins": 70,
+    "plane": [
+      0,
+      1
+    ]
+  },
+  "analysis_output": "rdf_2d_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

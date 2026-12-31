@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "cooperative_hops"
+payload = {"sites": [[0, 1], [1, 0], [2, 1]], "unwrapped_a": [[[0, 0, 0], [1, 0, 0]], [[1, 0, 0], [0, 0, 0]], [[2, 0, 0], [1, 0, 0]]], "lags": [1, 2]}

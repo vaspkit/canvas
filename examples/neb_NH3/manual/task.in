@@ -1,0 +1,33 @@
+[SYSTEM]
+task_type = 'neb'
+input_structure = 'initial.POSCAR'
+pbc_dimension = 0
+resume_calc = false
+
+[POTENTIAL]
+potential_type = 'mace'
+potential_file = '../../../models/mace-mh-1.model'
+compute_device = 'cpu'
+tensor_dtype = 'float64'
+dataset_type = 'omol'
+
+[NEB]
+final_structure = 'final.POSCAR'
+image_count = 5
+climb_image = true
+spring_constant = 3.0
+interp_method = 'idpp'
+force_tol = 0.02
+max_iters = 250
+optimizer_type = 'fire'
+print_interval = 5
+use_mic = false
+output_prefix = 'neb'
+
+[EXECUTION]
+cpu_threads = None
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'plot.in'

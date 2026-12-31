@@ -29,8 +29,45 @@ from typing import Optional, Tuple
 import numpy as np
 
 from canvas.constants import HBAR_PLANCK_EV_PER_THZ
+from canvas.core.execution import ordered_q_map
+from canvas.phonon.nac import SheetNAC
 from canvas.phonon.solver import StrictPhononSolver
 from canvas.phonon.tetrahedron import mesh_dos
+
+
+def _project_degenerate_vertices(frequencies, weights, imaginary_tol):
+    """Use the trace per mode at each degenerate tetrahedron vertex.
+
+    At a crossing, a basis rotation can move all atomic character from one
+    band to another. Only Tr(P_atom P_block) is invariant. Assign its mean
+    to the tied bands before interpolating to neighboring vertices. Weights
+    have shape (nq, modes, atoms). Signed frequencies (THz) are read-only.
+    """
+    if weights.shape[-1] == 1:
+        return
+    # Treat only roundoff-scale relative splittings as ties. Compare with
+    # the first mode, so chains of small gaps cannot bridge a real splitting.
+    for start in range(0, len(frequencies), 1024):
+        f = frequencies[start:start + 1024]
+        gaps = np.abs(np.diff(f, axis=1))
+        close = gaps <= 1e-12 * np.abs(f[:, :-1])
+        unstable = f < -imaginary_tol
+        close &= unstable[:, 1:] == unstable[:, :-1]
+        for q in np.flatnonzero(close.any(axis=1)):
+            end = 0
+            for first in np.flatnonzero(close[q]):
+                if first < end:
+                    continue
+                anchor = f[q, first]
+                end = first + 2
+                while (
+                    end < f.shape[1]
+                    and unstable[q, end] == unstable[q, first]
+                    and abs(f[q, end] - anchor) <= 1e-12 * abs(anchor)
+                ):
+                    end += 1
+                block = weights[start + q, first:end]
+                block[:] = block.mean(axis=0)
 
 
 class PhononDosIntegrator:
@@ -103,6 +140,11 @@ class PhononDosIntegrator:
         Integration uses trapezoidal quadrature with the actual grid spacing,
         rather than assuming perfectly uniform frequency samples.
         """
+        return self._mode_count(dos_w, total_dos, self.total_modes, tol, is_stable)
+
+    @staticmethod
+    def _mode_count(dos_w, total_dos, total_modes, tol, is_stable):
+        """Evaluate the physical DOS integral for live and archived spectra."""
         w = np.asarray(dos_w, dtype=np.float64)
         d = np.asarray(total_dos, dtype=np.float64)
         if w.ndim != 1 or d.shape != w.shape or w.size < 2:
@@ -117,11 +159,11 @@ class PhononDosIntegrator:
             raise ValueError("DOS contains appreciably negative spectral weight")
         mask = w >= 0.0
         integrated = float(np.trapz(d[mask], w[mask])) if np.count_nonzero(mask) > 1 else 0.0
-        error = abs(integrated - self.total_modes) / self.total_modes
+        error = abs(integrated - total_modes) / total_modes
         if is_stable and error >= tol:
             raise AssertionError(
                 f"[PhononDosIntegrator] DOS normalization failed: "
-                f"{integrated:.6g} versus {self.total_modes} modes "
+                f"{integrated:.6g} versus {total_modes} modes "
                 f"(relative error {error:.3%}, allowed {tol:.3%}). "
                 "Check tetrahedron integration, flat-mode handling, "
                 "spectral-grid spacing, and the frequency range."
@@ -129,7 +171,7 @@ class PhononDosIntegrator:
         if not is_stable:
             warnings.warn(
                 f"[PhononDosIntegrator] Dynamically unstable: integrated "
-                f"positive-frequency DOS = {integrated:.6g}/{self.total_modes} modes. "
+                f"positive-frequency DOS = {integrated:.6g}/{total_modes} modes. "
                 "This is not a stable-system mode-count test.",
                 RuntimeWarning,
                 stacklevel=2,
@@ -190,11 +232,15 @@ class PhononDosIntegrator:
         # needed even though the public return value still includes its PDOS.
         # Keep compatibility with solvers implementing only the public API.
         frequencies_only = self.num_prim == 1 and callable(frequency_solver)
-        for iq, q_cart in enumerate(q_points):
+        solve = frequency_solver if frequencies_only else self.solver.solve_eigenvalues
+        solutions = ordered_q_map(
+            solve, q_points, getattr(self.solver, "_execution_params", None)
+        )
+        for iq, result in enumerate(solutions):
             if frequencies_only:
-                frequencies = frequency_solver(q_cart)
+                frequencies = result
             else:
-                frequencies, eigenvectors = self.solver.solve_eigenvalues(q_cart)
+                frequencies, eigenvectors = result
             frequencies = np.asarray(frequencies, dtype=float)
             if frequencies.shape != (dim,):
                 raise ValueError(f"Unexpected eigenproblem dimensions at q index {iq}")
@@ -275,6 +321,8 @@ class PhononDosIntegrator:
         dim = self.total_modes
         primitive = self.solver.fc.primitive
         b_recip = np.asarray(primitive.reciprocal_lattice, dtype=float)
+        if isinstance(getattr(self.solver, "nac", None), SheetNAC):
+            b_recip = SheetNAC.reciprocal(primitive)
         if b_recip.shape != (3, 3) or not np.all(np.isfinite(b_recip)):
             raise ValueError("Primitive reciprocal lattice must be a finite 3x3 matrix")
 
@@ -355,6 +403,7 @@ class PhononDosIntegrator:
         omega_grid = np.linspace(0.0, upper, num_omega, dtype=float)
         if self.smearing_method in ("tetrahedron", "blochl", "ltm"):
             name = "blochl" if self.smearing_method == "blochl" else "ltm"
+            _project_degenerate_vertices(all_freqs, weights, self._IMAGINARY_TOL_THZ)
             total_dos, pdos = mesh_dos(
                 b_recip, self.mesh, periodic, positive_freqs, omega_grid, name, weights
             )

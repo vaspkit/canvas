@@ -13,7 +13,9 @@ import uuid
 
 import numpy as np
 
+from canvas.core import mpi
 from canvas.core.structure import Structure
+from canvas.workflow.differences import plot_identity, scientific_node
 from canvas.workflow.artifacts import (
     atomic_write,
     clone_structure,
@@ -40,14 +42,18 @@ def _velocity_state(value, policy):
 
 
 def _worker(node, encoded_inputs, base, directory, resume):
-    """Run in a spawned process; only this worker changes its cwd or thread state."""
+    """Run in an isolated process, or inline on a sole MPI coordinator."""
     directory = Path(directory)
-    if hasattr(os, "setsid") and "_CANVAS_WORKFLOW_GROUP" not in os.environ:
-        os.setsid()
-        os.environ["_CANVAS_WORKFLOW_GROUP"] = str(os.getpgrp())
     cores = node["resources"]["cpu_cores"]
-    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
-        os.environ[name] = str(cores)
+    if mpi.current():
+        if node["node_type"] == "calculation":
+            cores = mpi.workflow_threads(cores)
+    else:
+        if hasattr(os, "setsid") and "_CANVAS_WORKFLOW_GROUP" not in os.environ:
+            os.setsid()
+            os.environ["_CANVAS_WORKFLOW_GROUP"] = str(os.getpgrp())
+        for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+            os.environ[name] = str(cores)
     with (directory / "run.log").open("a", encoding="utf-8", buffering=1) as stream:
         with redirect_stdout(stream), redirect_stderr(stream):
             try:
@@ -86,7 +92,10 @@ def _worker(node, encoded_inputs, base, directory, resume):
                     directory / "error.json",
                     {"error": str(exc), "exception": type(exc).__name__},
                 )
+                if mpi.current():
+                    return 1
                 raise SystemExit(1)
+    return 0
 
 
 def _candidate_evidence(definition, state_file, output):
@@ -259,14 +268,17 @@ class WorkflowEngine:
     def __init__(
         self, configuration, *, base_dir=None, inputs=None, output_directory=None
     ):
+        from canvas.io.config_paths import overwrite_enabled
+
         if isinstance(configuration, (str, Path)):
             path = Path(configuration).expanduser().resolve()
-            definition = normalize(
-                read_json(path), path.parent, seen_files=(str(path),)
-            )
+            configuration = read_json(path)
+            definition = normalize(configuration, path.parent, seen_files=(str(path),))
         else:
             definition = normalize(configuration, base_dir)
         self._initialize(definition, inputs or {}, output_directory)
+
+        self.overwrite_results = overwrite_enabled(configuration)
 
     @classmethod
     def _normalized(cls, definition, inputs, output_directory):
@@ -292,21 +304,27 @@ class WorkflowEngine:
         self.inputs = {**deepcopy(definition["inputs"]), **bound}
         self._source_digest = None
 
+    @staticmethod
+    def _file_paths(value, base):
+        if isinstance(value, dict):
+            base = Path(value.get("base_directory", base))
+            for item in value.values():
+                yield from WorkflowEngine._file_paths(item, base)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                yield from WorkflowEngine._file_paths(item, base)
+        elif isinstance(value, str) and not value.startswith("@"):
+            candidate = base / Path(value).expanduser()
+            if candidate.is_file():
+                yield candidate.resolve()
+
+    def input_files(self):
+        """Expose declared concrete files for an asynchronous input snapshot."""
+        return sorted(set(self._file_paths(self.inputs, self.base))
+                      | set(self._file_paths(self.definition, self.base)))
+
     def _check_receipt_path(self, output, manifest):
         from canvas.io.config_paths import check_output_path
-
-        def file_paths(value, base):
-            if isinstance(value, dict):
-                base = Path(value.get("base_directory", base))
-                for item in value.values():
-                    yield from file_paths(item, base)
-            elif isinstance(value, (list, tuple)):
-                for item in value:
-                    yield from file_paths(item, base)
-            elif isinstance(value, str) and not value.startswith("@"):
-                candidate = base / Path(value).expanduser()
-                if candidate.is_file():
-                    yield candidate
 
         protected = [manifest]
         protected.extend(self.directory / name for name in (
@@ -315,8 +333,7 @@ class WorkflowEngine:
         jobs = self.directory / "jobs"
         if jobs in output.resolve().parents:
             raise ValueError("Workflow result JSON cannot be placed inside the jobs directory.")
-        protected.extend(file_paths(self.inputs, self.base))
-        protected.extend(file_paths(self.definition, self.base))
+        protected.extend(self.input_files())
         if jobs.is_dir():
             protected.extend(path for path in jobs.rglob("*") if path.is_file())
         check_output_path(output, protected)
@@ -353,7 +370,9 @@ class WorkflowEngine:
                 )
             return outputs[port]
         if isinstance(value, dict) and "file" in value:
-            structure = Structure.from_file(value["file"], backend=None)
+            structure = Structure.from_file(
+                value["file"], backend=None, pbc_dimension=value.get("pbc_dimension", 3)
+            )
             if "pbc_dimension" in value:
                 structure.pbc_dimension = value["pbc_dimension"]
             return clone_structure(structure)
@@ -373,7 +392,13 @@ class WorkflowEngine:
             if isinstance(value, dict):
                 if "base_directory" in value:
                     base = Path(value["base_directory"])
-                for item in value.values():
+                inline = (value.get("node_type") == "transform"
+                          and value.get("operation_type") == "analyze")
+                for key, item in value.items():
+                    # Analysis parameters are literal data, including full
+                    # reports. The node digest below already covers their bytes.
+                    if inline and key == "parameters":
+                        continue
                     collect(item, base)
             elif isinstance(value, list):
                 for item in value:
@@ -385,15 +410,19 @@ class WorkflowEngine:
                 if path.is_file():
                     file_hashes[str(path.resolve())] = digest_file(path)
 
+        node = scientific_node(node)
         collect(node, self.base)
         if node["node_type"] == "calculation":
             from canvas.workflow.adapters import prepare_parameters
-            from canvas.io.plot_config import load_plot_config
 
             parameters = prepare_parameters(node, self.base)
             collect(parameters, self.base)
-            for path in load_plot_config(parameters, launch_dir=self.base).files:
-                file_hashes[str(path)] = digest_file(path)
+            model_file = parameters.get("potential_file")
+            if parameters.get("potential_type") == "hyff" and model_file:
+                collect(str(Path(model_file).with_suffix(".json")), self.base)
+            for key in ("nac_born_file", "born_file"):
+                if parameters.get(key):
+                    collect(str(parameters[key]) + ".identity.json", self.base)
         return digest(
             {
                 "node": node,
@@ -416,19 +445,160 @@ class WorkflowEngine:
         device = node.get("potential", {}).get("compute_device", "cpu")
         return {device} if device != "cpu" else set()
 
+    def _plot_identity(self, node, base=None):
+        base = self.base if base is None else base
+        if node["node_type"] in {"workflow", "map"}:
+            nested = node["workflow"]
+            return digest({
+                child["id"]: self._plot_identity(child, Path(nested["base_directory"]))
+                for child in nested["nodes"]
+            })
+        if node["node_type"] != "calculation":
+            return None
+        from canvas.workflow.adapters import prepare_parameters
+
+        return plot_identity(node, prepare_parameters(node, base), base)
+
+    def _prepare_node(self, node, records):
+        """Resolve typed inputs, evaluate the predicate and compute the cache key."""
+        name = node["id"]
+        inputs = {
+            key: self._resolve(value, records)
+            for key, value in node["inputs"].items()
+        }
+        for key, value in inputs.items():
+            if value_type(value) != node["input_types"][key]:
+                raise TypeError(
+                    f"{name}.{key}: wrong runtime input type"
+                )
+            _velocity_state(value, node["velocity_policy"])
+        from canvas.workflow.predicates import evaluate_condition
+
+        evidence = None
+        if "when" in node:
+            accepted, actual = evaluate_condition(
+                node["when"],
+                self._resolve(node["when"]["ref"], records),
+            )
+            evidence = {
+                "accepted": accepted,
+                "actual": actual,
+                "predicate": node["when"],
+            }
+            if not accepted:
+                return inputs, evidence, None
+        fingerprint = self._fingerprint(node, {**inputs, "__condition__": evidence}, records)
+        return inputs, evidence, fingerprint
+
+    @staticmethod
+    def _reuse_decision(cached, fingerprint):
+        """Check the same saved result in execution and in recovery previews."""
+        if not cached:
+            return False, "no_saved_node"
+        if cached.get("fingerprint") != fingerprint:
+            return False, "fingerprint_changed"
+        if cached.get("status") != "succeeded":
+            return False, "previous_node_incomplete"
+        if cached.get("partial_failures", 0):
+            return False, "partial_candidate_failures"
+        try:
+            load_artifact(cached["artifact_file"], cached["artifact_sha256"])
+            if cached.get("vasp_journals"):
+                from canvas.potentials.dft.vasp import verify_journal
+
+                for key, checksum in cached["vasp_journals"].items():
+                    state = Path(cached["work_directory"]) / key
+                    if digest_file(state) != checksum:
+                        return False, "changed_vasp_journal"
+                    verify_journal(state)
+        except (OSError, ValueError, KeyError):
+            return False, "saved_artifact_missing_or_invalid"
+        return True, "verified_saved_result"
+
+    @staticmethod
+    def _can_continue_attempt(node, cached, fingerprint):
+        """Apply the native directory reuse rule without claiming solver recovery."""
+        return bool(
+            cached.get("work_directory")
+            and Path(cached["work_directory"]).is_dir()
+            and (node["node_type"] == "map" or (
+                cached.get("fingerprint") == fingerprint
+                and cached.get("status") in ("failed", "interrupted", "running")
+            ))
+        )
+
+    def _previous_state(self):
+        path = self.directory / "workflow_state.json"
+        previous = read_json(path) if path.is_file() else {}
+        if previous and previous.get("workflow_state_version") != "1.0":
+            raise ValueError("Unsupported workflow checkpoint version")
+        return previous
+
+    def preview_resume(self):
+        """Inspect recovery decisions without touching workflow output files."""
+        self.check()
+        self._source_digest = source_digest()
+        saved = self._previous_state().get("nodes", {})
+        nodes = {node["id"]: node for node in self.definition["nodes"]}
+        records, decisions = {}, {}
+        for name in self.definition["order"]:
+            node = nodes[name]
+            dependencies = node["depends_on"]
+            if any(decisions[key]["action"] == "blocked" for key in dependencies):
+                decisions[name] = {"action": "blocked", "reason": "required_dependency_unavailable"}
+            elif any(decisions[key]["action"] == "skip" for key in dependencies):
+                decisions[name] = {"action": "skip", "reason": "skipped_dependency"}
+            elif any(decisions[key]["action"] != "reuse" for key in dependencies):
+                decisions[name] = {"action": "deferred", "reason": "await_upstream_result"}
+            else:
+                try:
+                    _, evidence, fingerprint = self._prepare_node(node, records)
+                except (OSError, ValueError, TypeError, KeyError) as error:
+                    decisions[name] = {"action": "blocked", "reason": "input_unavailable",
+                                       "error": str(error)}
+                    continue
+                if fingerprint is None:
+                    decisions[name] = {"action": "skip", "reason": "condition_false",
+                                       "condition": evidence}
+                    continue
+                cached = saved.get(name, {})
+                reused, reason = self._reuse_decision(cached, fingerprint)
+                if reused:
+                    records[name] = cached
+                reuse_directory = not reused and self._can_continue_attempt(
+                    node, cached, fingerprint,
+                )
+                decisions[name] = {
+                    "action": "reuse" if reused else "recompute", "reason": reason,
+                    "plot_replay_required": reused and (
+                        cached.get("plot_fingerprint") != self._plot_identity(node)
+                    ),
+                    "reuse_attempt_directory": reuse_directory,
+                    "native_checkpoint": "checked_at_run" if reuse_directory else "not_used",
+                }
+        return {"workflow_directory": str(self.directory), "nodes": decisions}
+
+    @mpi.collective
     def run(self, *, resume=False):
         """Schedule ready nodes, block failed dependents and verify cached outputs."""
         self.check()
+        if mpi.current():
+            mpi.verify_files(self.input_files())
         self.directory.mkdir(parents=True, exist_ok=True)
         self._source_digest = source_digest()
         with run_lock(self.directory):
             return self._run_locked(resume)
 
     def _run_locked(self, resume):
+        from canvas.core.progress import CalculationCancelled, report_progress
+
         state_path = self.directory / "workflow_state.json"
-        previous = read_json(state_path) if resume and state_path.is_file() else {}
-        if previous and previous.get("workflow_state_version") != "1.0":
-            raise ValueError("Unsupported workflow checkpoint version")
+        if not resume and state_path.exists():
+            if not getattr(self, "overwrite_results", True):
+                raise FileExistsError(f"Workflow output already exists: {self.directory}")
+            if not self._previous_state().get("success", False):
+                raise ValueError("Incomplete workflow checkpoint. Use --resume")
+        previous = self._previous_state() if resume else {}
         state = {
             "workflow_state_version": "1.0",
             "nodes": {
@@ -440,18 +610,27 @@ class WorkflowEngine:
         nodes = self.definition["nodes"]
         pending = {node["id"]: node for node in nodes}
         active = {}
-        context = multiprocessing.get_context("spawn")
+        # A single MPI domain owns one active node. Keep child processes
+        # strictly outside MPI and reuse the normal artifact/commit path.
+        inline = mpi.current() is not None
+        context = None if inline else multiprocessing.get_context("spawn")
+        limit = 1 if inline else self.definition["max_workers"]
         stopped = False
+        cancellation = None
         try:
             while pending or active:
                 for name, (process, node) in list(active.items()):
-                    if process.is_alive():
-                        continue
-                    process.join()
+                    if inline:
+                        exitcode = process
+                    else:
+                        if process.is_alive():
+                            continue
+                        process.join()
+                        exitcode = process.exitcode
                     record = records[name]
                     directory = Path(record["work_directory"])
                     artifact = directory / "outputs.json"
-                    if process.exitcode == 0 and artifact.is_file():
+                    if exitcode == 0 and artifact.is_file():
                         if node["node_type"] == "map":
                             statistics = load_artifact(artifact).get("statistics", {})
                             record["map_statistics"] = statistics
@@ -460,6 +639,14 @@ class WorkflowEngine:
                                 - statistics.get("succeeded", 0)
                                 - statistics.get("skipped", 0)
                             )
+                        if (node["node_type"] in ("map", "workflow")
+                                or node.get("potential", {}).get("potential_type") == "vasp"):
+                            journals = {
+                                str(p.relative_to(directory)): digest_file(p)
+                                for p in directory.rglob("*.vasp.d/run.json")
+                            }
+                            if journals:
+                                record["vasp_journals"] = journals
                         record.update(
                             status="succeeded",
                             artifact_file=str(artifact),
@@ -471,7 +658,7 @@ class WorkflowEngine:
                         error = (
                             read_json(error_path).get("error")
                             if error_path.is_file()
-                            else f"Worker exited with code {process.exitcode}"
+                            else f"Worker exited with code {exitcode}"
                         )
                         record.update(
                             status="failed", error=error, finished_at=time.time()
@@ -486,6 +673,24 @@ class WorkflowEngine:
                         stopped |= self.definition["failure_policy"] == "stop"
                     del active[name]
                     save_state(state_path, state)
+                if pending and cancellation is None:
+                    try:
+                        report_progress(
+                            "workflow_nodes", completed_nodes=len(nodes) - len(pending) - len(active),
+                            total_nodes=len(nodes), active_nodes=sorted(active),
+                            workflow_state=str(state_path), cancellation_mode="drain_active_nodes",
+                        )
+                    except CalculationCancelled as error:
+                        cancellation = error
+                if cancellation is not None:
+                    if active:
+                        if not inline:
+                            next(iter(active.values()))[0].join(timeout=0.05)
+                        continue
+                    for name in pending:
+                        records[name] = {"status": "pending", "reason": "workflow_cancelled"}
+                    state["cancelled"] = True
+                    raise cancellation
                 used_cores = sum(
                     node["resources"]["cpu_cores"] for _, node in active.values()
                 )
@@ -533,77 +738,34 @@ class WorkflowEngine:
                     cores = node["resources"]["cpu_cores"]
                     required_devices = self._devices(node)
                     if (
-                        len(active) >= self.definition["max_workers"]
+                        len(active) >= limit
                         or used_cores + cores > self.definition["cpu_budget"]
                         or required_devices & devices
                     ):
                         continue
                     try:
-                        inputs = {
-                            key: self._resolve(value, records)
-                            for key, value in node["inputs"].items()
-                        }
-                        for key, value in inputs.items():
-                            if value_type(value) != node["input_types"][key]:
-                                raise TypeError(
-                                    f"{name}.{key}: wrong runtime input type"
-                                )
-                            _velocity_state(value, node["velocity_policy"])
-                        from canvas.workflow.predicates import evaluate_condition
-
-                        evidence = None
-                        if "when" in node:
-                            accepted, actual = evaluate_condition(
-                                node["when"],
-                                self._resolve(node["when"]["ref"], records),
-                            )
-                            evidence = {
-                                "accepted": accepted,
-                                "actual": actual,
-                                "predicate": node["when"],
+                        inputs, evidence, fingerprint = self._prepare_node(node, records)
+                        if fingerprint is None:
+                            records[name] = {
+                                "status": "skipped", "skip_reason": "condition_false",
+                                "condition": evidence,
                             }
-                            if not accepted:
-                                records[name] = {
-                                    "status": "skipped",
-                                    "skip_reason": "condition_false",
-                                    "condition": evidence,
-                                }
-                                del pending[name]
-                                continue
-                        fingerprint = self._fingerprint(
-                            node, {**inputs, "__condition__": evidence}, records
-                        )
+                            del pending[name]
+                            continue
                         cached = previous.get("nodes", {}).get(name, {})
-                        if (
-                            cached.get("fingerprint") == fingerprint
-                            and cached.get("status") == "succeeded"
-                            and not cached.get("partial_failures", 0)
-                        ):
-                            try:
-                                load_artifact(
-                                    cached["artifact_file"], cached["artifact_sha256"]
-                                )
-                            except (OSError, ValueError, KeyError):
-                                pass
-                            else:
-                                records[name] = {**cached, "reused": True}
-                                del pending[name]
-                                continue
-                        continue_attempt = bool(
-                            resume
-                            and Path(
-                                cached.get("work_directory", "__absent__")
-                            ).is_dir()
-                            and (
-                                node["node_type"] == "map"
-                                or (
-                                    cached.get("fingerprint") == fingerprint
-                                    and cached.get("status")
-                                    in ("failed", "interrupted", "running")
-                                )
-                            )
+                        reused, _ = self._reuse_decision(cached, fingerprint)
+                        if reused:
+                            records[name] = {
+                                **cached, "reused": True,
+                                "plot_replay_required": (
+                                    cached.get("plot_fingerprint") != self._plot_identity(node)
+                                ),
+                            }
+                            del pending[name]
+                            continue
+                        continue_attempt = resume and self._can_continue_attempt(
+                            node, cached, fingerprint,
                         )
-
                         directory = (
                             Path(cached["work_directory"])
                             if continue_attempt
@@ -624,6 +786,7 @@ class WorkflowEngine:
                         records[name] = {
                             "status": "running",
                             "fingerprint": fingerprint,
+                            "plot_fingerprint": self._plot_identity(node),
                             "work_directory": str(directory),
                             "started_at": time.time(),
                             "reused": False,
@@ -632,17 +795,17 @@ class WorkflowEngine:
                         atomic_write(directory / "resolved_node.json", encode(node))
                         save_artifact(directory / "inputs.json", inputs)
                         save_state(state_path, state)
-                        process = context.Process(
-                            target=_worker,
-                            args=(
-                                node,
-                                encode(inputs),
-                                str(self.base),
-                                str(directory),
-                                continue_attempt,
-                            ),
-                        )
-                        process.start()
+                        args = (node, encode(inputs), str(self.base), str(directory),
+                                continue_attempt)
+                        if inline:
+                            cwd = Path.cwd()
+                            try:
+                                process = _worker(*args)
+                            finally:
+                                os.chdir(cwd)
+                        else:
+                            process = context.Process(target=_worker, args=args)
+                            process.start()
                         active[name] = process, node
                         used_cores += cores
                         devices.update(required_devices)
@@ -652,7 +815,8 @@ class WorkflowEngine:
                     del pending[name]
                 save_state(state_path, state)
                 if active:
-                    next(iter(active.values()))[0].join(timeout=0.05)
+                    if not inline:
+                        next(iter(active.values()))[0].join(timeout=0.05)
                 elif pending and not any(
                     all(key in records for key in n["depends_on"])
                     for n in pending.values()
@@ -686,6 +850,9 @@ class WorkflowEngine:
         except BaseException as exc:
             state["error"] = str(exc)
             for name, (process, _) in active.items():
+                if inline:
+                    records[name]["status"] = "interrupted"
+                    continue
                 if process.is_alive():
                     if (
                         hasattr(os, "getpgid")

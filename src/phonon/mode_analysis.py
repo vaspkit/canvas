@@ -131,3 +131,63 @@ def soft_branches(result, threshold):
     data = np.asarray(rows, float)
     selected = set(map(tuple, data[data[:, -1] == 1, :2]))
     return data[[tuple(pair) in selected for pair in data[:, :2]]]
+
+
+def layer_indices(layer_ids):
+    """Require consecutive one-based labels for two or more layers."""
+    ids = np.asarray(layer_ids)
+    if (ids.ndim != 1 or ids.size < 2 or ids.dtype.kind not in "iu"
+            or np.any(ids < 1) or any(isinstance(i, bool) for i in layer_ids)
+            or len(np.unique(ids)) != ids.max() or ids.max() < 2):
+        raise ValueError("layer_ids must be consecutive integers starting at 1 "
+                         "for at least two layers.")
+    return ids
+
+
+def layer_modes(frequencies, vectors, masses, layer_ids, normal, tolerance=1e-5):
+    """Project mass-weighted Gamma columns onto rigid layer motion.
+
+    Frequencies in THz, masses in amu. For normalized column e, the layer
+    centroid is sum_i sqrt(m_i) e_i / M_layer. Subtract the global centroid
+    before projecting on the unit normal and plane. Return multiplet traces
+    divided by rank, plus raw complex centroids in inverse sqrt(amu).
+    """
+    ids = layer_indices(layer_ids)
+    freq = np.asarray(frequencies, float)
+    e = np.asarray(vectors, complex)
+    m = np.asarray(masses, float)
+    n = np.asarray(normal, float)
+    if (m.shape != ids.shape or not np.isfinite(m).all() or np.any(m <= 0)
+            or n.shape != (3,) or not np.isfinite(n).all() or np.linalg.norm(n) == 0):
+        raise ValueError("Supply one layer and positive mass per atom and a finite normal.")
+    if (freq.ndim != 1 or not len(freq) or e.shape != (3 * len(m), len(freq))
+            or not np.isfinite(freq).all() or not np.isfinite(e).all()
+            or not np.isfinite(tolerance) or tolerance < 0
+            or not np.allclose(e.conj().T @ e, np.eye(len(freq)), atol=1e-7, rtol=0)):
+        raise ValueError("Expected orthonormal columns and signed Gamma frequencies.")
+    n = n / np.linalg.norm(n)
+    membership = np.arange(1, ids.max() + 1)[:, None] == ids
+    M = membership @ m
+    centers = np.einsum("la,axj->jlx", membership * np.sqrt(m),
+                        e.reshape(len(m), 3, -1)) / M[None, :, None]
+    mean = np.average(centers, axis=1, weights=M)
+    relative = centers - mean[:, None]
+    normal_part = (relative @ n)[..., None] * n
+    shear = relative - normal_part
+    translation = M.sum() * np.sum(abs(mean)**2, axis=1)
+    breathing = np.einsum("jlx,l->j", abs(normal_part)**2, M)
+    lateral = np.einsum("jlx,l->j", abs(shear)**2, M)
+    internal = 1 - translation - breathing - lateral
+    weights = np.column_stack((translation, breathing, lateral, internal))
+    layer_weights = np.sum(abs(relative)**2, axis=-1) * M
+    ranks = np.empty(len(freq), int)
+    for group in _groups(freq, tolerance):
+        weights[group] = weights[group].mean(axis=0)
+        layer_weights[group] = layer_weights[group].mean(axis=0)
+        ranks[group] = len(group)
+    names = np.array(["translation", "breathing", "shear", "internal"])
+    labels = np.where(weights.max(axis=1) > 0.5 + 1e-10,
+                      names[weights.argmax(axis=1)], "mixed")
+    return dict(frequencies_thz=freq, layer_ids=ids, layer_masses_amu=M,
+                normal=n, centroids=centers, layer_weights=layer_weights,
+                weights=weights, columns=names, labels=labels, multiplicity=ranks)

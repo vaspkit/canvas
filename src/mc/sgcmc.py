@@ -54,7 +54,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
-from canvas.core.geometry import minimum_image
+from canvas.mc.neighbors import site_edges
 from canvas.mc.occupancy import physical_atoms
 from canvas.core.structure import Structure
 from canvas.mc.result import MCResult
@@ -182,23 +182,23 @@ class SGCMCEngine:
         Identifies lattice site indices within neighbor_cutoff using the Minimum
         Image Convention (MIC) across periodic boundaries.
         """
+        # Vacancy hops only exchange labels. Snapshot geometry by value so
+        # in-place edits and checkpoint restores invalidate stale adjacency.
         frac = struct.frac_coords
-        lattice = struct.lattice
-        center_frac = frac[center_idx]
-
-        # Vectorized fractional displacements
-        delta_frac = frac - center_frac
-        delta_frac = minimum_image(
-            delta_frac @ struct.lattice, struct.lattice, struct.pbc
-        ) @ np.linalg.inv(struct.lattice)
-        cart_disp = delta_frac @ lattice
-        distances = np.linalg.norm(cart_disp, axis=-1)
-
-        neighbors: List[int] = []
-        for idx, dist in enumerate(distances):
-            if idx != center_idx and 1e-3 < dist <= self.neighbor_cutoff:
-                neighbors.append(idx)
-        return neighbors
+        cell = struct.lattice
+        flags = tuple(struct.pbc)
+        cutoff = self.neighbor_cutoff
+        cache = getattr(self, "_site_cache", None)
+        if (cache is None or cache[0] != cutoff or cache[1] != flags
+                or not np.array_equal(cache[2], cell)
+                or not np.array_equal(cache[3], frac)):
+            pairs, _, distances = site_edges(struct, flags, cutoff)
+            adjacency = [[] for _ in range(len(frac))]
+            for i, j in pairs[(distances > 1e-3) & (distances <= cutoff)].tolist():
+                adjacency[i].append(j)
+                adjacency[j].append(i)
+            self._site_cache = (cutoff, flags, cell.copy(), frac.copy(), adjacency)
+        return self._site_cache[-1][center_idx].copy()
 
     # --------------------------------------------------------------------------
     # Elementary Trial Moves
@@ -343,7 +343,17 @@ class SGCMCEngine:
 
         t_start = time.perf_counter()
 
-        for step in range(1, steps + 1):
+        from .checkpoint import RunState
+
+        state = RunState(
+            self,
+            "rng current_structure lowest_structure current_energy "
+            "lowest_energy lowest_psi current_psi ",
+        )
+        (accepted_count, steps_rec, energies_rec, rates_rec) = state.recover(
+            accepted_count, steps_rec, energies_rec, rates_rec,
+        )
+        for step in range(state.step+1, steps + 1):
             do_transmute = True
             if self.enable_vacancy_hopping:
                 has_vacancies = "Vac" in self.current_structure.elements
@@ -392,6 +402,8 @@ class SGCMCEngine:
                 line = f"{step:8d} | {self.current_energy:16.6f} | {acc_rate:10.2f} % | {frac_str:<32}"
                 print(line)
                 sys.stdout.flush()
+
+            state.save(step, accepted_count, steps_rec, energies_rec, rates_rec, final=step == steps)
 
         elapsed = time.perf_counter() - t_start
         print(sep_double)

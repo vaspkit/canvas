@@ -1,0 +1,20 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "bond_histogram",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "group_a": "I",
+    "group_b": "Ag",
+    "group_c": "I",
+    "cutoff": 3.4,
+    "bin_width": 2.0
+  },
+  "analysis_output": "bond_histogram_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

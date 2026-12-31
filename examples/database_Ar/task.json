@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "database"
+  },
+  "database": {
+    "receipt_index_file": "index.json",
+    "formula": "Ar",
+    "property_name": "frame_count"
+  }
+}

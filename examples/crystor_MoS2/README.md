@@ -15,7 +15,7 @@ plot configuration, and reference definitions. For a new run, choose a fresh
 output directory.
 
 ```sh
-model=../../benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model
+model=../../models/mace-mh-1.model
 base=../../benchmark/example_outputs/crystor_MoS2/my_run
 python run.py --validate-only --model "$model"
 python run.py --format python --model "$model" --output-dir "$base/python"
@@ -59,8 +59,8 @@ coordination. The second lies **278.0 meV/atom** above the first under the
 specified model. The 1H-like candidate has a **3.1825 Å** in-plane period and
 a **2.4108 Å** mean Mo–S distance, compared with PBE-D3 values of 3.149 Å
 and 2.401 Å. See the
-[vector PDF](../../benchmark/example_outputs/crystor_MoS2/lesson_validation_20261124/publication/mos2_candidate_energies.pdf)
-and [geometry audit](../../benchmark/example_outputs/crystor_MoS2/lesson_validation_20261124/publication/cross_validation.json).
+vector PDF (local archive `benchmark/example_outputs/crystor_MoS2/lesson_validation_20261124/publication/mos2_candidate_energies.pdf`)
+and geometry audit (local archive `benchmark/example_outputs/crystor_MoS2/lesson_validation_20261124/publication/cross_validation.json`).
 On a per-formula-unit basis the 1T–1H difference is **0.834 eV/MoS₂**.
 The [independent PBE result](https://arxiv.org/abs/1312.1702) is **0.83 eV/MoS₂**
 for the pristine undistorted phases. That study also finds a finite-q 1T
@@ -71,4 +71,4 @@ The three interfaces agree on 31 scientific and deterministic diagnostic
 fields, including both ranked cells, coordinates, compositions and energies.
 The comparison excludes the wall-clock deduplication time. The original
 snapshots and first comparison diagnostic remain in
-[the execution receipt](../../benchmark/example_outputs/crystor_MoS2/lesson_validation_20261124/execution.json).
+the execution receipt (local archive `benchmark/example_outputs/crystor_MoS2/lesson_validation_20261124/execution.json`).

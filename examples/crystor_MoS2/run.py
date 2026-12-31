@@ -30,7 +30,7 @@ CONFIG = {
                 "system": {
                     "task_type": "crystor",
                     "input_structure": "initial.POSCAR",
-                    "pbc_dimension": 2,
+                    "lattice_dim": "2D",
                     "resume_calc": False,
                 },
                 "potential": {
@@ -42,7 +42,6 @@ CONFIG = {
                 },
                 "crystor": {
                     "target_formula": "MoS2",
-                    "lattice_dim": "2D",
                     "formula_units": "1",
                     "symmetry_groups": "72,78",
                     "target_phases": 2,

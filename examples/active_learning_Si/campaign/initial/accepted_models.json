@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "identity": "e79917d0d81780c9c35d7a8f2d1ff9b31e47e50345ff278477441bda982cbbe4",
+  "models": [
+    {
+      "seed": 301,
+      "model_path": "initial/301.model",
+      "sha256": "eb909d5e0332cd1d1c0ba08d3ca3b1dbe7a9165bfc44cf693635b9156689ee67"
+    },
+    {
+      "seed": 302,
+      "model_path": "initial/302.model",
+      "sha256": "e2055d65db2fcd07676aaf0bfa9b0969f3520517d9e0f04d2c4e0468e53c2dca"
+    }
+  ],
+  "dataset_type": "default",
+  "dataset_manifest": "bootstrap/dataset.json",
+  "accepted": true
+}

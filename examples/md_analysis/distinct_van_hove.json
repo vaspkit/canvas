@@ -1,0 +1,20 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "distinct_van_hove",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "center_selection": "Ag",
+    "neighbor_selection": "I",
+    "lag_frame": 20,
+    "r_max": 3.5,
+    "n_bins": 70
+  },
+  "analysis_output": "distinct_van_hove_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

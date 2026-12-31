@@ -18,12 +18,14 @@ import sys
 import copy
 import warnings
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 from canvas.constants import BOLTZMANN_CONSTANT_EV_K, AMU_TO_EV_FS2_PER_ANG2, HBAR_EV_S
 from canvas.core.builder import StructureBuilder
+from canvas.core.execution import current_execution, force_evaluator, reuse_force_workers
 from canvas.core.geometry import minimum_image
 from canvas.core.structure import Structure
 from canvas.md.engine import MDEngine
@@ -35,6 +37,65 @@ from canvas.phonon.displacement_symmetry import (
 )
 from canvas.phonon.force_constants import StrictForceConstants
 from canvas.potentials.base import BasePotential
+
+
+def _projected_product(x, low, vectors):
+    """Compute (x + low) @ vectors without losing near-null projections."""
+    def split(value):
+        # Dekker's 27-bit split for a binary64 factor.
+        scaled = (2.0**27 + 1.0) * value
+        high = scaled - (scaled - value)
+        return high, value - high
+
+    result = np.zeros((len(x), vectors.shape[1]))
+    error = np.zeros_like(result)
+    vh, vl = split(vectors)
+    for k in range(x.shape[1]):
+        column = x[:, k:k+1]
+        high, tail = split(column)
+        product = column * vectors[k]
+        residual = ((high * vh[k] - product) + tail * vh[k] + high * vl[k])
+        updated = result + product
+        z = updated - result
+        error += ((result - (updated - z)) + (product - z)) + (
+            residual + tail * vl[k]
+        )
+        result = updated
+    return (result + error) + low @ vectors
+
+
+def _design_condition(raw, mean, centered, singular, rank):
+    """Return the dimensionless ratio s_max/s_rank of the unregularized data.
+
+    The design [observations, 3*N_sc] is in angstrom. Below sqrt(eps)*s_max
+    a backward-stable SVD can lose half the significant digits or more. Apply
+    the centered design to the weak singular subspace with compensated dots,
+    project out the strong subspace and resolve the remaining singular values
+    at their own scale. This diagnostic never changes the rank or the fit.
+    """
+    if not rank:
+        return float("inf")
+    cut = np.sqrt(np.finfo(float).eps) * singular[0]
+    if singular[rank-1] > cut:
+        return float(singular[0] / singular[rank-1])
+    strong = int(np.sum(singular > cut))
+    u, _, vh = np.linalg.svd(centered, full_matrices=False)
+    # TwoDiff recovers the residual of each floating-point subtraction.
+    d = centered - raw
+    low = (raw - (centered - d)) - (mean + d)
+    if centered.shape[0] >= centered.shape[1]:
+        b = _projected_product(centered, low, vh[strong:].T)
+        b -= b.mean(axis=0)
+        q = u[:, :strong]
+    else:
+        # For a wide design apply its transpose. The extra constant column
+        # gives the small correction to the original rounded mean.
+        w = np.column_stack((u[:, strong:], np.ones(len(u))))
+        v = _projected_product(centered.T, low.T, w)
+        b = v[:, :-1] - v[:, -1:] * w[:, :-1].mean(axis=0)
+        q = vh[:strong].T
+    tail = np.linalg.svd(b - q @ (q.T @ b), compute_uv=False)
+    return float(singular[0] / tail[rank - 1 - strong])
 
 
 class TDEPEngine:
@@ -57,6 +118,7 @@ class TDEPEngine:
         ridge_alpha: float = 1e-4,
         **kwargs: Any,
     ) -> None:
+        self._execution_params = current_execution(kwargs)
         self.primitive: Structure = primitive.copy()
         self.potential: BasePotential = potential
         self.temperature_k: float = float(temperature_k)
@@ -66,6 +128,11 @@ class TDEPEngine:
         # New controls use the pre-existing **kwargs contract. Existing public
         # signatures, positional arguments and IFC return types are unchanged.
         self.dt_fs = float(kwargs.get("dt_fs", 1.0))
+        self._resume = bool(kwargs.get("resume_calc", False))
+        self._auto_plot = kwargs.get("auto_plot")
+        self._md_checkpoint = Path(
+            str(kwargs.get("checkpoint_file", "checkpoint.json")) + ".md.json"
+        ).expanduser()
         self.equilibration_steps = kwargs.get("equilibration_steps", None)
         self.random_seed = kwargs.get("random_seed", 42)
         self.max_iterations = kwargs.get("max_iterations", 1)
@@ -155,6 +222,7 @@ class TDEPEngine:
                 "displacement_symmetry",
                 _supports_symmetry(potential, runner.symmetry_check),
             )
+            runner.execution_params = self._execution_params
             self.baseline_fc = runner.run()
         else:
             self.baseline_fc = baseline_fc
@@ -319,17 +387,21 @@ class TDEPEngine:
                 A[row:row+nframes, :] = disp[:, relative_order, :].reshape(nframes, dimension)
                 B[row:row+nframes, :] = residual[:, atom_i, :]
                 row += nframes
-            A -= A.mean(axis=0, keepdims=True)
+            raw = A
+            mean = raw.mean(axis=0, keepdims=True)
+            A = raw - mean
             B -= B.mean(axis=0, keepdims=True)
             if np.max(np.abs(A)) < 1e-14:
                 raise ValueError("No displacement variation: IFC2 cannot be identified")
             singular = np.linalg.svd(A, compute_uv=False)
             threshold = singular[0] * max(A.shape) * np.finfo(float).eps
             data_rank = int(np.sum(singular > threshold))
-            rank_diagnostics.append(dict(primitive_atom=kp, observations=nrows,
-                                         data_rank=data_rank, features=dimension,
-                                         condition_number=(float(singular[0]/singular[data_rank-1])
-                                                           if data_rank else float("inf"))))
+            rank_diagnostics.append(dict(
+                primitive_atom=kp, observations=nrows, data_rank=data_rank,
+                features=dimension,
+                condition_number=_design_condition(raw, mean, A, singular, data_rank),
+            ))
+            del raw
             if data_rank < max(1, dimension-3):
                 warnings.warn(
                     f"TDEP fit for basis atom {kp} has data rank {data_rank}/{dimension}; "
@@ -478,15 +550,23 @@ class TDEPEngine:
             noises = self._canonical_displacements(reference_fc, int(num_samples), amplitude_scale, rng)
         reference = np.asarray(self.supercell.cartesian_coords, dtype=float)
         positions, forces = [], []
-        for noise in noises:
-            sample = self.supercell.copy()
-            sample.cartesian_coords = reference + noise
-            _, f, _ = self.potential.compute(sample)
-            f = np.asarray(f, dtype=float)
-            if f.shape != reference.shape or not np.all(np.isfinite(f)):
-                raise ValueError("Potential returned invalid sampled forces")
-            positions.append(np.asarray(sample.cartesian_coords, dtype=float).copy())
-            forces.append(f.copy())
+
+        def snapshots():
+            # Sample once in the parent and preserve the unwrapped coordinates.
+            for noise in noises:
+                sample = self.supercell.copy()
+                sample.cartesian_coords = reference + noise
+                positions.append(np.asarray(sample.cartesian_coords, dtype=float).copy())
+                yield sample
+
+        with force_evaluator(self.potential, self._execution_params) as evaluate:
+            for values in evaluate(snapshots()):
+                f = np.asarray(values, dtype=float)
+                if f.shape != reference.shape or not np.all(np.isfinite(f)):
+                    raise ValueError("Potential returned invalid sampled forces")
+                forces.append(f.copy())
+        if len(forces) != len(noises):
+            raise ValueError("Incomplete TDEP ensemble")
         return np.asarray(positions), np.asarray(forces)
 
     def run(
@@ -497,6 +577,17 @@ class TDEPEngine:
         stride: int = 20,
     ) -> StrictForceConstants:
         """Run stochastic or NVT trajectory fitting, preserving legacy API."""
+        if str(mode).strip().lower() == "md" and (
+            self._execution_params["num_workers"] > 1
+            or self._execution_params["parallel_backend"] == "mpi"
+            or self._execution_params["inference_batch"] > 1
+        ):
+            raise ValueError("A continuous TDEP MD trajectory requires serial execution")
+        with reuse_force_workers(self.potential):
+            return self._run(mode, num_samples, md_steps, stride)
+
+    def _run(self, mode, num_samples, md_steps, stride):
+        """Advance the fit only after the current ensemble is complete."""
         started = time.time()
         normalized = str(mode).strip().lower()
         if normalized not in ("stochastic", "md"):
@@ -566,7 +657,14 @@ class TDEPEngine:
                 "temperature_k": self.temperature_k, "random_seed": self.random_seed,
                 "log_interval": max(10, int(md_steps) // 4),
                 "trajectory_interval": int(stride), "output_prefix": "tdep_sampling",
+                # Never replace the displacement pairs with the MD journal.
+                # An interruption can precede the first MD step. Only resume
+                # an existing trajectory, using MD's normal identity checks.
+                "checkpoint_file": str(self._md_checkpoint),
+                "resume_calc": self._resume and self._md_checkpoint.is_file(),
             }
+            if self._auto_plot is not None:
+                md_params["auto_plot"] = self._auto_plot
             result = MDEngine(struct=self.supercell, potential=self.potential, params=md_params).run()
             all_coords = np.asarray(result.trajectory_coords, dtype=float)
             all_forces = np.asarray(result.trajectory_forces, dtype=float)

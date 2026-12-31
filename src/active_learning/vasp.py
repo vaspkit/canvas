@@ -1,59 +1,27 @@
 """Label selected periodic configurations using a local VASP executable."""
 
-import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-import re
-import subprocess
+import subprocess  # Retain the legacy labeling subprocess patch point.
 from tempfile import TemporaryDirectory
-import xml.etree.ElementTree as ET
+from time import monotonic
 
-import numpy as np
-
-from canvas.core.structure import write_poscar
 from canvas.io.checkpoint import atomic_dump_json
 from canvas.io.extxyz import read_frames
+from canvas.potentials.dft.vasp_static import (
+    _job_inputs, atom_order, execute_static, input_species, read_static,
+)
 from canvas.workflow.artifacts import digest_file
 from canvas.workflow.schema import read_json
 
 from .labeling import ReferenceFrame, _write_reference, structure_from_frame
 
 
-def _read_static_labels(job, structure, order):
-    """Read one converged static result and restore candidate atom order."""
-    outcar = (job / "OUTCAR").read_text(encoding="utf-8")
-    if "EDIFF is reached" not in outcar or "General timing and accounting" not in outcar:
-        raise ValueError(f"{job}: VASP did not report SCF convergence and completion")
-    root = ET.parse(job / "vasprun.xml").getroot()
-    calculations = root.findall("calculation")
-    if len(calculations) != 1:
-        raise ValueError(f"{job}: expected exactly one static VASP calculation")
-    calc = calculations[0]
-
-    def rows(path):
-        return np.array([list(map(float, node.text.split())) for node in calc.findall(path)])
-
-    cell = rows('structure/crystal/varray[@name="basis"]/v')
-    positions = rows('structure/varray[@name="positions"]/v')
-    forces = rows('varray[@name="forces"]/v')
-    energy = float(calc.findtext('energy/i[@name="e_fr_energy"]'))
-    elements = [node.findtext("c", default="").strip()
-                for node in root.findall('atominfo/array[@name="atoms"]/set/rc')]
-    shape = (structure.num_atoms, 3)
-    if (elements != [structure.elements[i] for i in order] or cell.shape != (3, 3)
-            or positions.shape != shape or forces.shape != shape
-            or not np.isfinite(forces).all() or not np.isfinite(energy)
-            or not np.allclose(cell, structure.lattice, rtol=0, atol=1e-7)):
-        raise ValueError(f"{job}: invalid labels or mismatched VASP geometry")
-    delta = positions - structure.frac_coords[order]
-    if not np.allclose(delta - np.rint(delta), 0, rtol=0, atol=1e-7):
-        raise ValueError(f"{job}: VASP positions differ from the requested configuration")
-    restored = np.empty_like(forces)
-    restored[order] = forces
-    return ReferenceFrame(structure, energy, restored)
-
-
-def _job_inputs(job):
-    return {name: digest_file(job / name) for name in ("POSCAR", "INCAR", "KPOINTS", "POTCAR")}
+def _read_static_labels(job, structure, order, *, stress=False):
+    """Convert a verified static calculation to a training label."""
+    result = read_static(job, structure, order, stress=stress)
+    return ReferenceFrame(structure, result.energy, result.forces, result.stress,
+                          result.calculation_record)
 
 
 def _prepare_attempt(job):
@@ -64,6 +32,70 @@ def _prepare_attempt(job):
             index += 1
         job.rename(job.with_name(f"{job.name}.failed_{index:03d}"))
     job.mkdir()
+
+
+def _category(error, job):
+    """Classify the earliest observable failure without changing DFT settings."""
+    if isinstance(error, subprocess.TimeoutExpired):
+        return "timeout"
+    if isinstance(error, subprocess.CalledProcessError):
+        return "process"
+    if isinstance(error, OSError):
+        return "io"
+    text = str(error)
+    if "SCF convergence" in text:
+        output = (job / "OUTCAR").read_text(errors="replace")
+        return "scf" if "EDIFF is reached" not in output else "incomplete"
+    if "truncated" in text:
+        return "incomplete"
+    if "static VASP calculation" in text:
+        return "ionic"
+    if "positions" in text or "geometry" in text:
+        return "geometry"
+    return "invalid"
+
+
+def label_settings(config_path, base_dir=None):
+    """Resolve an external labeling protocol before allocating a batch."""
+    if isinstance(config_path, dict):
+        config = config_path
+        base = Path.cwd() if base_dir is None else Path(base_dir).resolve()
+    else:
+        config_path = Path(config_path).resolve()
+        config = read_json(config_path)
+        base = config_path.parent
+    required = {"executable", "incar", "kpoints", "potcar"}
+    if not isinstance(config, dict) or not required <= config.keys() or (
+        config.keys() - required - {"timeout_seconds", "require_stress", "workers", "retries", "retry_on", "timeout_factor"}
+    ):
+        raise ValueError("VASP labeling requires executable, incar, kpoints and potcar")
+    inputs = {key: (base / Path(config[key]).expanduser()).resolve(strict=True)
+              for key in sorted(required)}
+    if any(not path.is_file() for path in inputs.values()):
+        raise ValueError("VASP inputs must be regular files")
+    for name, default, minimum, maximum in (("workers", 1, 1, 64), ("retries", 0, 0, 5)):
+        count = config.get(name, default)
+        if type(count) is not int or not minimum <= count <= maximum:
+            raise ValueError(f"{name} must be an integer in [{minimum}, {maximum}]")
+    timeout = config.get("timeout_seconds", 120)
+    if type(timeout) is not int or timeout < 1:
+        raise ValueError("timeout_seconds must be a positive integer")
+    if "retry_on" in config or "timeout_factor" in config:
+        categories = config.get("retry_on")
+        factor = config.get("timeout_factor", 1)
+        if (not isinstance(categories, list) or not categories
+                or not all(k in ("scf", "timeout", "process", "incomplete", "io")
+                           for k in categories)
+                or len(set(categories)) != len(categories) or not config.get("retries")
+                or type(factor) is not int or not 1 <= factor <= 4
+                or (factor != 1 and "timeout" not in categories)):
+            raise ValueError("Use retry_on with bounded retries and timeout_factor 1 to 4")
+    stress = config.get("require_stress", False)
+    if type(stress) is not bool:
+        raise ValueError("require_stress must be boolean")
+    species = input_species(inputs, strict=stress)
+    hashes = {key: digest_file(path) for key, path in inputs.items()}
+    return inputs, hashes, timeout, stress, species
 
 
 def label_selected(selection_dir, config_path, output_dir, *, resume=False,
@@ -78,38 +110,10 @@ def label_selected(selection_dir, config_path, output_dir, *, resume=False,
     """
     selection_dir = Path(selection_dir).resolve()
     output = Path(output_dir).resolve()
-    if isinstance(config_path, dict):
-        config = config_path
-        base = Path.cwd() if base_dir is None else Path(base_dir).resolve()
-    else:
-        config_path = Path(config_path).resolve()
-        config = read_json(config_path)
-        base = config_path.parent
-    required = {"executable", "incar", "kpoints", "potcar"}
-    if not isinstance(config, dict) or not required <= config.keys() or (
-        config.keys() - required - {"timeout_seconds"}
-    ):
-        raise ValueError("VASP labeling requires executable, incar, kpoints and potcar")
-    inputs = {key: (base / Path(config[key]).expanduser()).resolve(strict=True)
-              for key in sorted(required)}
-    if any(not path.is_file() for path in inputs.values()):
-        raise ValueError("VASP inputs must be regular files")
-    timeout = config.get("timeout_seconds", 120)
-    if type(timeout) is not int or timeout < 1:
-        raise ValueError("timeout_seconds must be a positive integer")
-    incar = inputs["incar"].read_bytes()
-    settings = {}
-    for line in incar.decode("utf-8").splitlines():
-        clean = line.split("!", 1)[0].split("#", 1)[0]
-        for token in clean.split(";"):
-            if "=" in token:
-                key, value = token.split("=", 1)
-                settings[key.strip().upper()] = value.strip()
-    if settings.get("NSW") != "0" or settings.get("IBRION") != "-1":
-        raise ValueError("Static labeling requires explicit NSW = 0 and IBRION = -1")
-    potcar = inputs["potcar"].read_bytes()
-    species = [match.decode().split("_")[0] for match in
-               re.findall(rb"(?m)^\s*TITEL\s*=\s*\S+\s+(\S+)", potcar)]
+    inputs, hashes, timeout, stress, species = label_settings(config_path, base_dir)
+    cfg = config_path if isinstance(config_path, dict) else read_json(Path(config_path))
+    workers, retries = cfg.get("workers",1), cfg.get("retries",0)
+    options = {"stress": True} if stress else {}
     report = read_json(selection_dir / "selection.json")
     candidates = selection_dir / "candidates.extxyz"
     if report.get("schema_version") != 1 or digest_file(candidates) != report["candidates_sha256"]:
@@ -123,11 +127,16 @@ def label_selected(selection_dir, config_path, output_dir, *, resume=False,
     structures = [structure_from_frame(frame) for frame in frames]
     if any(not all(structure.pbc) or structure.species != species for structure in structures):
         raise ValueError("VASP labeling requires 3D periodic candidates matching POTCAR species order")
-    kpoints = inputs["kpoints"].read_bytes()
-    hashes = {key: digest_file(path) for key, path in inputs.items()}
     identity = {"schema_version": 1, "selection_sha256": digest_file(selection_dir / "selection.json"),
                 "candidates_sha256": report["candidates_sha256"], "input_sha256": hashes,
                 "candidate_ids": ids}
+    if "retry_on" in cfg:
+        identity["recovery"] = dict(
+            retries=retries, categories=sorted(cfg["retry_on"]),
+            timeout=timeout, factor=cfg.get("timeout_factor", 1),
+        )
+    if stress:
+        identity["require_stress"] = True
     if validate_only:
         return None
     state_path = output / "labeling_state.json"
@@ -151,46 +160,93 @@ def label_selected(selection_dir, config_path, output_dir, *, resume=False,
     verified = {}
     for index, (key, structure) in enumerate(zip(ids, structures)):
         job = output / f"job_{index:04d}"
-        order = [i for element in structure.species for i, value in enumerate(structure.elements)
-                 if value == element]
+        order = atom_order(structure)
         if key in completed:
             receipt = completed[key]
             if (_job_inputs(job) != receipt["job_inputs"]
                     or digest_file(job / "OUTCAR") != receipt["outcar_sha256"]
                     or digest_file(job / "vasprun.xml") != receipt["vasprun_sha256"]):
                 raise ValueError(f"{job}: completed VASP job checksum mismatch")
-            verified[key] = _read_static_labels(job, structure, order)
+            verified[key] = _read_static_labels(job, structure, order, **options)
+
+    # Only the coordinator writes the ledger. One directory and one OMP
+    # thread per static job. A failure never contributes placeholder labels.
+    def solve(index):
+        job = output / f"job_{index:04d}"
+        structure = structures[index]
+        seconds = timeout
+        start = 0
+        elapsed = 0.0
+        if "retry_on" in cfg and (job / "failure.json").is_file():
+            failed = read_json(job / "failure.json")
+            start = failed["attempt"] + 1
+            elapsed = failed.get("elapsed_seconds", 0.)
+            if start > retries or failed["category"] not in cfg["retry_on"]:
+                raise ValueError(f"{job}: review failure before starting a new batch")
+            seconds = failed["next_timeout_seconds"]
+        for attempt in range(start, retries + 1):
+            _prepare_attempt(job)
+            tick = monotonic()
+            try:
+                inputs_used = execute_static(job, structure, inputs, hashes, seconds, legacy=True)
+                result = _read_static_labels(job, structure, atom_order(structure), **options)
+                return result, dict(elapsed_seconds=elapsed+(monotonic()-tick),
+                                     attempts=attempt+1, job_inputs=inputs_used, outcar_sha256=digest_file(job/"OUTCAR"),
+                                     vasprun_sha256=digest_file(job/"vasprun.xml"))
+            except (subprocess.SubprocessError, ValueError, OSError, RuntimeError) as err:
+                elapsed += monotonic()-tick
+                category = _category(err, job)
+                next_timeout = (seconds * cfg.get("timeout_factor", 1)
+                                if category == "timeout" else seconds)
+                retry = attempt < retries and (
+                    "retry_on" not in cfg or category in cfg["retry_on"]
+                )
+                atomic_dump_json(
+                    dict(elapsed_seconds=elapsed, attempt=attempt, reason=str(err), category=category,
+                         timeout_seconds=seconds, next_timeout_seconds=next_timeout,
+                         retry=retry, input_sha256=hashes),
+                    job / "failure.json",
+                )
+                if not retry:
+                    raise
+                seconds = next_timeout
+
+    def record(index, result):
+        key=ids[index]
+        verified[key],completed[key]=result
+        measured = [r["elapsed_seconds"] for r in completed.values()
+                    if "elapsed_seconds" in r]
+        # Sum of per-job wall seconds, including retries. Not parallel makespan.
+        state["measured_cost"] = dict(job_seconds=sum(measured), jobs=len(measured))
+        atomic_dump_json(state,state_path)
+
+    pending=[i for i,key in enumerate(ids) if key not in verified]
+    if workers==1:
+        for index in pending:
+            record(index,solve(index))
+    elif pending:
+        errors=[]
+        with ThreadPoolExecutor(max_workers=min(workers,len(pending))) as pool:
+            jobs={pool.submit(solve,i):i for i in pending}
+            for future in as_completed(jobs):
+                if future.exception() is not None:
+                    errors.append(future.exception())
+                else:
+                    record(jobs[future],future.result())
+        if errors:
+            raise errors[0]
 
     references, receipts = [], {}
     for index, (key, structure) in enumerate(zip(ids, structures)):
         job = output / f"job_{index:04d}"
-        if key in verified:
-            reference = verified[key]
-        else:
-            _prepare_attempt(job)
-            write_poscar(structure, job / "POSCAR")
-            (job / "INCAR").write_bytes(incar)
-            (job / "KPOINTS").write_bytes(kpoints)
-            (job / "POTCAR").symlink_to(inputs["potcar"])
-            job_inputs = _job_inputs(job)
-            if any(job_inputs[name.upper()] != hashes[name] for name in ("incar", "kpoints", "potcar")):
-                raise ValueError(f"{job}: VASP input changed while staging")
-            order = [i for element in structure.species for i, value in enumerate(structure.elements)
-                     if value == element]
-            with (job / "vasp.log").open("wb") as stream:
-                subprocess.run([str(inputs["executable"])], cwd=job, stdout=stream,
-                               stderr=subprocess.STDOUT, check=True, timeout=timeout,
-                               env=dict(os.environ, OMP_NUM_THREADS="1"))
-            if _job_inputs(job) != job_inputs or digest_file(inputs["executable"]) != hashes["executable"]:
-                raise ValueError(f"{job}: VASP inputs changed during execution")
-            reference = _read_static_labels(job, structure, order)
-            completed[key] = {"job_inputs": job_inputs,
-                              "outcar_sha256": digest_file(job / "OUTCAR"),
-                              "vasprun_sha256": digest_file(job / "vasprun.xml")}
-            atomic_dump_json(state, state_path)
+        reference = verified[key]
         reference.structure.info["candidate_id"] = key
         references.append(reference)
         receipts[key] = {"electronic_converged": True,
+                         "calculation_record": reference.calculation_record,
+                         "solver_to_candidate": atom_order(structure),
+                         "electric_branch": None,
+                         "available": reference.available,
                          "evidence": str(job / "OUTCAR"),
                          "outcar_sha256": completed[key]["outcar_sha256"],
                          "vasprun_sha256": completed[key]["vasprun_sha256"]}
@@ -198,11 +254,16 @@ def label_selected(selection_dir, config_path, output_dir, *, resume=False,
         labels = Path(staged) / "labels.extxyz"
         _write_reference(labels, references)
         labels.replace(output / "labels.extxyz")
-    atomic_dump_json({
+    provenance = {
         "reference_method": {"code": "VASP", "input_sha256": hashes,
                              "energy_field": "e_fr_energy"},
         "units": {"energy": "eV", "forces": "eV/Angstrom"},
         "calculations": receipts,
         "labels_sha256": digest_file(output / "labels.extxyz"),
-    }, output / "provenance.json")
+    }
+    if stress:
+        provenance.update(require_stress=True,
+                          stress_convention="tensile_positive_cauchy")
+        provenance["units"]["stress"] = "eV/Angstrom^3"
+    atomic_dump_json(provenance, output / "provenance.json")
     return output / "labels.extxyz"

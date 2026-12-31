@@ -59,7 +59,7 @@ from canvas.constants import (
     THZ_TO_CM_MINUS_ONE,
 )
 from canvas.core.selector import AtomSelector
-from canvas.core.structure import Structure
+from canvas.core.structure import Structure, write_extxyz, write_poscar
 from canvas.neb.result import NEBResult
 
 
@@ -94,6 +94,8 @@ class TSVibrationalResult:
             f.write(f"{sep}\n")
             f.write(f"{'CANVAS TRANSITION STATE VIBRATIONAL & KINETICS REPORT':^80}\n")
             f.write(f"{sep}\n")
+            if getattr(self, "derivative_method", "") == "autodiff":
+                f.write("Hessian method: autodiff\n")
             status_str = (
                 "CONFIRMED (Strictly 1 Imaginary Mode)"
                 if self.is_true_saddle_point
@@ -121,7 +123,7 @@ class TSVibrationalResult:
                 if m in self.imaginary_modes:
                     char = "IMAGINARY (TS)"
                 elif m in self.acoustic_modes:
-                    char = "ACOUSTIC (TRANS)"
+                    char = "RIGID OR FROZEN"
                 else:
                     char = "REAL"
                 f.write(f"  {m + 1:5d} | {nu_thz:18.4f} | {nu_cm:18.2f} | {char:^17}\n")
@@ -133,7 +135,10 @@ class TSVibrationalResult:
             f.write(f"{sub_sep}\n")
 
             for t_val, k_val in zip(self.temperature_grid, self.rate_constants):
-                log_k = math.log10(k_val) if k_val > 1e-300 else -999.0
+                if not np.isfinite(k_val):
+                    f.write(f"  {float(t_val):18.1f} | {'unavailable':>25} | {'N/A':>15}\n")
+                    continue
+                log_k = math.log10(k_val) if k_val > 0 else -math.inf
                 f.write(f"  {float(t_val):18.1f} | {float(k_val):25.6e} | {log_k:15.3f}\n")
             f.write(f"{sep}\n")
 
@@ -142,7 +147,7 @@ class TSVibrationalResult:
 
 class TSVibrationalAnalyzer:
     """
-    Constructs mass-weighted finite-difference Hessian matrices supporting selective
+    Constructs mass-weighted energy Hessian matrices supporting selective
     dynamics masks, declarative AtomSelector filters, and acoustic translation projection.
     """
 
@@ -223,7 +228,7 @@ class TSVibrationalAnalyzer:
         active_atoms: Optional[List[int]] = None,
     ) -> Tuple[np.ndarray, List[int]]:
         """
-        Evaluates the Cartesian Hessian via central force differences on mobile atoms.
+        Evaluate only the mobile Cartesian block of the local Hessian.
         """
         work_struct = structure.copy()
         active = self._resolve_active_atoms(work_struct, active_atoms)
@@ -231,8 +236,21 @@ class TSVibrationalAnalyzer:
         dim = 3 * n_act
         hessian = np.zeros((dim, dim), dtype=np.float64)
 
+        from canvas.potentials.derivatives import hessian_rows, select_method
+
+        self.actual_method = select_method(self.potential, self.params)
         base_coords = work_struct.cartesian_coords.copy()
         mask = work_struct.selective_mask
+        if self.actual_method == "autodiff":
+            mobile = (np.ones(dim, bool) if mask is None
+                      else np.asarray(mask)[active].ravel())
+            rows = (3 * np.asarray(active)[:, None] + np.arange(3)).ravel()[mobile]
+            if rows.size:
+                for i, row in zip(np.flatnonzero(mobile), hessian_rows(
+                    self.potential, work_struct, rows
+                )):
+                    hessian[i, mobile] = row[rows]
+            return 0.5 * (hessian + hessian.T), active
 
         for a_idx, atom_i in enumerate(active):
             for alpha in range(3):
@@ -293,35 +311,50 @@ class TSVibrationalAnalyzer:
         d_proj = proj @ d_mat @ proj
         return 0.5 * (d_proj + d_proj.T)
 
+    @staticmethod
+    def _mode_spaces(structure, active):
+        """Split mass-weighted coordinates into excluded and dynamic columns."""
+        from .rigid import spaces
+
+        mask = structure.selective_mask
+        mobile = np.ones((len(active), 3), dtype=bool)
+        if mask is not None:
+            mobile = np.asarray(mask, bool)[active]
+        if mobile.all() and len(active) == structure.num_atoms:
+            return spaces(structure.cartesian_coords[active],
+                          np.asarray(structure.masses)[active],
+                          not np.any(structure.pbc))
+        axes = np.eye(mobile.size)
+        return axes[:, ~mobile.ravel()], axes[:, mobile.ravel()]
+
     def compute_normal_modes(
         self,
         structure: Structure,
         active_atoms: Optional[List[int]] = None,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
-        Mass-weights the Hessian matrix, projects out rigid-body translations if the
-        entire cell is unpinned, and solves the secular eigenvalue problem.
+        Return signed frequencies and mass-weighted modes. Free molecules
+        exclude rotations as well as translations. Keep the original 3N shape.
         """
         hessian, active = self._compute_hessian(structure, active_atoms)
         masses = np.asarray(structure.masses, dtype=np.float64)
         n_act = len(active)
 
         masses_active = np.array([masses[i] for i in active], dtype=np.float64)
-        m_vec = np.repeat(np.maximum(masses_active, 1e-8), 3)
+        if not np.isfinite(masses_active).all() or np.any(masses_active <= 0):
+            raise ValueError("Expected positive finite masses in amu")
+        m_vec = np.repeat(masses_active, 3)
 
         inv_sqrt_m = 1.0 / np.sqrt(m_vec)
         # Mass-weighted dynamical matrix: D_{ia, jb} = H_{ia, jb} / sqrt(M_i * M_j)
         d_mat = hessian * np.outer(inv_sqrt_m, inv_sqrt_m)
 
-        # If all atoms in the supercell are unpinned, project out 3 rigid translations
-        is_fully_unpinned = (
-            n_act == structure.num_atoms
-            and (structure.selective_mask is None or bool(np.all(structure.selective_mask)))
-        )
-        if is_fully_unpinned:
-            d_mat = self._project_out_translations(d_mat, masses_active)
-
-        evals, evecs = np.linalg.eigh(d_mat)
+        excluded, internal = self._mode_spaces(structure, active)
+        values, vectors = np.linalg.eigh(internal.T @ d_mat @ internal)
+        evals = np.r_[np.zeros(excluded.shape[1]), values]
+        evecs = np.column_stack((excluded, internal @ vectors))
+        order = np.argsort(evals, kind="stable")
+        evals, evecs = evals[order], evecs[:, order]
 
         # Conversion factor from (eV / (Angstrom^2 * amu)) to (rad * THz)^2
         unit_factor = (EV_TO_JOULE / (1e-20 * AMU_TO_KG)) * 1e-24
@@ -355,11 +388,6 @@ class TSVibrationalAnalyzer:
         is_struct = neb_result.path_structures[0]
         resolved_active = self._resolve_active_atoms(ts_struct, active_atoms)
 
-        is_fully_unpinned = (
-            len(resolved_active) == ts_struct.num_atoms
-            and (ts_struct.selective_mask is None or bool(np.all(ts_struct.selective_mask)))
-        )
-
         print(
             f">>> [TSAnalyzer] Calculating Transition State (TS) normal modes "
             f"({len(resolved_active)} active atoms)..."
@@ -369,14 +397,16 @@ class TSVibrationalAnalyzer:
         print(
             f">>> [TSAnalyzer] Calculating Initial State (IS) normal modes for ZPE & partition functions..."
         )
-        is_nu_thz, is_nu_cm, _ = self.compute_normal_modes(is_struct, resolved_active)
+        is_nu_thz, is_nu_cm, is_vecs = self.compute_normal_modes(is_struct, resolved_active)
 
-        # Identify acoustic translational modes (3 modes closest to 0.0 THz if fully unpinned)
-        ts_acoustic_indices: List[int] = []
-        is_acoustic_indices: List[int] = []
-        if is_fully_unpinned and len(ts_nu_thz) >= 6:
-            ts_acoustic_indices = np.argsort(np.abs(ts_nu_thz))[:3].tolist()
-            is_acoustic_indices = np.argsort(np.abs(is_nu_thz))[:3].tolist()
+        def excluded_indices(frame, modes):
+            # Even an exactly soft internal mode must remain distinguishable.
+            excluded, _ = self._mode_spaces(frame, resolved_active)
+            overlap = np.linalg.norm(excluded.T @ modes, axis=0)
+            return np.flatnonzero(overlap > 0.5).tolist()
+
+        ts_acoustic_indices = excluded_indices(ts_struct, ts_evecs)
+        is_acoustic_indices = excluded_indices(is_struct, is_vecs)
 
         # Identify genuine internal imaginary modes (below -self.cutoff and not acoustic)
         im_modes = [
@@ -413,17 +443,17 @@ class TSVibrationalAnalyzer:
 
         log_prod_is = float(np.sum(np.log(real_is_hz))) if len(real_is_hz) > 0 else 0.0
         log_prod_ts = float(np.sum(np.log(real_ts_hz))) if len(real_ts_hz) > 0 else 0.0
-        log_prefactor = float(np.clip(log_prod_is - log_prod_ts, -100.0, 100.0))
-        prefactor = math.exp(log_prefactor)
-
-        e_barrier = float(neb_result.forward_barrier)
-        k_rates = []
-        for temp in temperatures:
-            exponent = -e_barrier / max(KB_EV_PER_KELVIN * float(temp), 1e-12)
-            k_val = prefactor * math.exp(max(exponent, -700.0))
-            k_rates.append(float(k_val))
-
-        k_rates_arr = np.array(k_rates, dtype=np.float64)
+        # The Vineyard ratio has units s^-1 only for one missing TS mode.
+        complete = (is_saddle and len(real_is_hz) == len(real_ts_hz) + 1
+                    and len(real_is_hz) + len(is_acoustic_indices) == len(is_nu_thz)
+                    and len(real_is_hz) + len(ts_acoustic_indices) == len(ts_nu_thz))
+        temperatures = np.asarray(temperatures, dtype=float)
+        if not np.isfinite(temperatures).all() or np.any(temperatures <= 0):
+            raise ValueError("Expected finite positive temperatures in K")
+        k_rates_arr = np.full(temperatures.shape, np.nan)
+        if complete:
+            activation = neb_result.forward_barrier / (KB_EV_PER_KELVIN * temperatures)
+            k_rates_arr = np.exp(log_prod_is - log_prod_ts - activation)
 
         result = TSVibrationalResult(
             frequencies_thz=ts_nu_thz,
@@ -438,6 +468,7 @@ class TSVibrationalAnalyzer:
             acoustic_modes=ts_acoustic_indices,
         )
 
+        result.derivative_method = self.actual_method
         rep_name = (
             f"{output_prefix}_ts_vibrational_report.txt"
             if output_prefix
@@ -469,7 +500,10 @@ class TSVibrationalAnalyzer:
         for IRC path verification and bonding/breaking visualization.
         """
         masses = np.asarray(ts_struct.masses, dtype=np.float64)
-        inv_sqrt_m = np.array([1.0 / math.sqrt(max(masses[i], 1e-8)) for i in active_atoms])
+        selected = masses[active_atoms]
+        if not np.isfinite(selected).all() or np.any(selected <= 0):
+            raise ValueError("Displacements require positive finite masses")
+        inv_sqrt_m = 1 / np.sqrt(selected)
 
         disp = im_eigenvector.reshape((len(active_atoms), 3)) * inv_sqrt_m[:, np.newaxis]
         norm = float(np.linalg.norm(disp))
@@ -492,10 +526,17 @@ class TSVibrationalAnalyzer:
         pos_name = f"{output_prefix}_POSCAR_TS_DISP_POS" if output_prefix else "POSCAR_TS_DISP_POS"
         neg_name = f"{output_prefix}_POSCAR_TS_DISP_NEG" if output_prefix else "POSCAR_TS_DISP_NEG"
 
-        if hasattr(pos_struct, "save_poscar"):
-            pos_struct.save_poscar(pos_name)
-            neg_struct.save_poscar(neg_name)
-        elif hasattr(pos_struct, "to_file"):
+        if not all(ts_struct.pbc):
+            # POSCAR cannot carry boundary flags. Keep the legacy geometry
+            # names and supply an authoritative ordered pair with actual PBC.
+            name = "TS_DISP.extxyz"
+            if output_prefix:
+                name = f"{output_prefix}_{name}"
+            write_extxyz(name, [pos_struct, neg_struct])
+            write_poscar(pos_struct, pos_name)
+            write_poscar(neg_struct, neg_name)
+            print(f">>> [TSAnalyzer] Use {name} to retain nonperiodic axes.")
+        else:
             pos_struct.to_file(pos_name, fmt="vasp")
             neg_struct.to_file(neg_name, fmt="vasp")
 

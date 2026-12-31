@@ -1,0 +1,18 @@
+[system]
+task_type = defect
+input_structure = POSCAR
+
+[potential]
+potential_type = eam
+potential_file = Al_zhou.eam.alloy
+
+[plot]
+auto_plot = false
+
+[defect]
+defect_type = frenkel
+supercell = [2, 2, 2]
+relax_atoms = false
+output_prefix = frenkel
+interstitial_site = [0.5, 0.5, 0.5]
+select_atoms = 1

@@ -30,50 +30,10 @@ def minimum_image(displacements, lattice):
     rank = len(basis)
     if np.any(np.abs(np.diag(r_matrix)) < 1e-12):
         raise ValueError("Periodic lattice vectors must be independent.")
-    output = []
-    for vector in vectors.reshape(-1, basis.shape[1]):
-        projected = vector @ q_matrix
-        nearest = np.zeros(rank, dtype=int)
-        for level in range(rank - 1, -1, -1):
-            remaining = projected[level] - r_matrix[level] @ nearest
-            nearest[level] = int(np.rint(remaining / r_matrix[level, level]))
-        residual = projected - r_matrix @ nearest
-        best = [float(residual @ residual), nearest.copy()]
-        candidate = np.zeros(rank, dtype=int)
+    from canvas.core.geometry import _closest_images
 
-        def search(level, squared):
-            """Function: Enumerate integer points inside the current sphere.
-
-            Args:
-                level (int): Triangular system row under consideration.
-                squared (float): Accumulated squared residual below that row.
-            Returns:
-                None: Update the nearest lattice point in best.
-            Usage:
-                search(rank - 1, 0.0)
-            """
-            if level < 0:
-                if squared < best[0] - 1e-24:
-                    best[:] = [squared, candidate.copy()]
-                return
-            remaining = projected[level] - (
-                r_matrix[level, level + 1 :] @ candidate[level + 1 :]
-            )
-            center = remaining / r_matrix[level, level]
-            radius = np.sqrt(max(0.0, best[0] - squared) + 1e-24)
-            radius /= abs(r_matrix[level, level])
-            lower = int(np.ceil(center - radius - 1e-12))
-            upper = int(np.floor(center + radius + 1e-12))
-            values = sorted(range(lower, upper + 1), key=lambda n: abs(n - center))
-            for value in values:
-                error = remaining - r_matrix[level, level] * value
-                if squared + error * error <= best[0] + 1e-22:
-                    candidate[level] = value
-                    search(level - 1, squared + error * error)
-
-        search(rank - 1, 0.0)
-        output.append(vector - best[1] @ basis)
-    return np.asarray(output).reshape(vectors.shape)
+    flat = vectors.reshape(-1, basis.shape[1])
+    return _closest_images(flat, basis, q_matrix, r_matrix).reshape(vectors.shape)
 
 
 def unwrap_layer(structure):

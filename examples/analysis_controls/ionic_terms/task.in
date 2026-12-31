@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "ionic_terms"
+payload = {"structure": {"lattice_a": [[0, 2.8, 2.8], [2.8, 0, 2.8], [2.8, 2.8, 0]], "fractional": [[0, 0, 0], [0.5, 0.5, 0.5]], "elements": ["Na", "Cl"], "pbc": [true, true, true]}, "charges": {"Na": 1.0, "Cl": -1.0}, "source": "nominal", "alpha_inv_a": 0.45, "real_a": 14.0, "reciprocal_inv_a": 6.0, "lj": {"epsilon_ev": 0.15, "sigma_a": 2.25, "cutoff_a": 3.3}}

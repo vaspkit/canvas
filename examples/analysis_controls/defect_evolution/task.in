@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "defect_evolution"
+payload = {"positions_a": [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0.1, 0, 0]], [[0, 0, 0], [1, 0, 0]]], "cell_a": [[20.0, 0.0, 0.0], [0.0, 20.0, 0.0], [0.0, 0.0, 20.0]], "pbc": [true, true, true], "reference_sites_a": [[0, 0, 0], [1, 0, 0]], "time_fs": [0, 5, 15], "lines_a": [[], [[[0, 0, 0], [1, 0, 0]]], []], "boundary_a": [19, 1, 2], "period_a": 20}

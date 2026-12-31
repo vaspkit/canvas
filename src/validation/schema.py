@@ -9,6 +9,25 @@ from canvas.io.schema import ParamSpec
 TASK_NAME = "validation"
 TASK_DESCRIPTION = "Validate interatomic models against labels and physical identities."
 TASK_ALIASES = ()
+MODEL_ACTION_HELP = {
+    "inspect": "Show model metadata and supported elements.",
+    "export": "Export and verify a TorchScript model.",
+    "verify": "Check an export against the original model.",
+    "benchmark": "Measure inference speed or run a test suite.",
+    "compare": "Compare predictions on the same structure.",
+    "register": "Add model metadata to the local registry.",
+    "report": "Summarize recorded timings and errors.",
+    "recommend": "Find the fastest model that meets the limits.",
+    "assess": "Assess reliability for a structure or task.",
+}
+MODEL_ACTIONS = tuple(MODEL_ACTION_HELP)
+
+
+def canonical_model_action(name):
+    """Resolve the legacy spelling without advertising it as a separate action."""
+    return "assess" if name == "doctor" else name
+
+
 VALIDATION_SPECS = [
     ParamSpec(
         key,
@@ -17,11 +36,29 @@ VALIDATION_SPECS = [
         section="VALIDATION",
         description=description,
         is_path=key
-        in ("output_dir", "reference_file", "property_file", "spectrum_file"),
+        in ("output_dir", "reference_file", "property_file", "spectrum_file",
+            "domain_reference", "domain_holdout"),
     )
     for key, default, description in (
+        ("automation", {}, "One confidence, targets, extended, physical, lifecycle, "
+         "deploy, assess, drift, data_audit, convergence, error_budget or materials action."),
+        ("suite", "none", "Archive panel, quick live input, or standard with live."),
+        ("live", False, "Compute current model predictions for a benchmark panel."),
+        ("preset", "none", "Task-specific reliability checks for model assess."),
+        ("model_action", "none", ", ".join(MODEL_ACTIONS)),
+        ("model_conditions", {}, "Temperature, pressure, strain and field conditions."),
+        ("model_condition_widths", {}, "Joint neighborhood widths in native units."),
+        ("model_limits", {}, "Maximum native RMSEs and optional peak_rss_bytes."),
+        ("model_repeats", 3, "Number of timed warm inference calls."),
+        ("model_atol", 1e-8, "Absolute deployment error in each native unit."),
+        ("model_rtol", 1e-8, "Relative deployment error away from zero."),
         ("output_dir", "validation_results", "Validation output directory."),
         ("reference_file", "none", "Labeled ExtXYZ dataset, optional."),
+        ("reliability_target", "none", "Target for capability and error checks."),
+        ("domain_reference", "none", "Reference environments in ExtXYZ."),
+        ("domain_holdout", "none", "Independent ExtXYZ with config_type labels."),
+        ("environment_cutoff", 4.0, "Local descriptor radius in angstrom."),
+        ("environment_threshold", 0.2, "Warn at or above this local distance."),
         ("property_file", "none", "Material references in JSON, YAML, CSV or DAT."),
         ("compare_files", [], "Independent single-file models for property checks."),
         ("compare_types", [], "Potential type for each independent model."),
@@ -30,6 +67,7 @@ VALIDATION_SPECS = [
         ("frequency_unit", "THz", "Spectrum input unit: THz, GHz, cm^-1 or meV."),
         ("sparse_spectrum", False, "Accept incomplete frequency observations."),
         ("track_branches", False, "Connect modes using eigenvector subspaces."),
+        ("propagation", {}, "Committee settings for phonon, elastic, barrier or thermal."),
         ("task_options", {}, "Scenario settings keyed by native task name."),
         ("replot_only", False, "Regenerate comparison figures from the saved summary."),
         ("reuse_results", False, "Reuse verified completed native stages."),
@@ -71,6 +109,122 @@ VALIDATION_SPECS = [
 ]
 
 
+def _propagation_settings(selection):
+    if isinstance(selection, str):
+        selection = json.loads(selection)
+    if not isinstance(selection, dict):
+        raise ValueError("propagation requires a JSON object")
+    allowed = {
+        "phonon": {"relax", "qpoints", "degen_tol"},
+        "elastic": {"relax"},
+        "eos": {"relax", "volume_ratios", "fit"},
+        "defect": {"relax", "path", "chemical_potentials"},
+        "barrier": {"optimize", "path"},
+        "thermal": {"trajectory", "interval_fs", "max_lag", "thickness_a"},
+    }
+    for key, options in selection.items():
+        if (
+            key not in allowed
+            or not isinstance(options, dict)
+            or set(options) - allowed[key] - {"errors"}
+        ):
+            raise ValueError(f"Invalid propagation settings for {key}")
+        for field in ("relax", "optimize"):
+            if field not in options:
+                continue
+            values = options[field]
+            keys = {"force_tol", "max_iters"}
+            if field == "optimize":
+                keys.update(("image_count", "climb_image", "interp_method",
+                             "variable_cell", "stress_tol", "in_plane_stress_tol"))
+            if not isinstance(values, dict) or values.keys() - keys:
+                raise ValueError(f"Invalid {key}.{field} settings")
+            for name, v in values.items():
+                if name in ("climb_image", "variable_cell"):
+                    valid = type(v) is bool
+                elif name == "interp_method":
+                    valid = v in ("linear", "idpp")
+                elif name in ("max_iters", "image_count"):
+                    valid = type(v) is int and v > 0
+                else:
+                    valid = type(v) in (float, int) and math.isfinite(v) and v > 0
+                if not valid:
+                    raise ValueError(f"Invalid {key}.{field}.{name}")
+        errors = options.get("errors", {})
+        if not isinstance(errors, dict) or set(errors) - {
+            "sampling_se",
+            "numerical_error",
+            "size_shift",
+        }:
+            raise ValueError(f"Invalid separate error estimates for {key}")
+    if "eos" in selection:
+        from .materials import volume_grid
+
+        data = selection["eos"]
+        grid, _ = volume_grid(data.get("volume_ratios"))
+        if type(data.get("fit", False)) is not bool or (data.get("fit") and len(grid) < 4):
+            raise ValueError("Use boolean fit and at least four volumes for SJEOS")
+    if "thermal" in selection:
+        data = selection["thermal"]
+        dt = data.get("interval_fs")
+        lag = data.get("max_lag")
+        thickness = data.get("thickness_a", 0.0)
+        if (
+            type(dt) not in (int, float)
+            or not math.isfinite(dt)
+            or dt <= 0
+            or type(lag) is not int
+            or lag < 1
+        ):
+            raise ValueError(
+                "Require positive interval_fs and positive integer max_lag"
+            )
+        if (
+            type(thickness) not in (int, float)
+            or not math.isfinite(thickness)
+            or thickness < 0
+        ):
+            raise ValueError("thickness_a must be finite and nonnegative")
+    if "phonon" in selection:
+        import numpy as np
+
+        q = np.asarray(selection["phonon"].get("qpoints", [[0, 0, 0]]))
+        tol = selection["phonon"].get("degen_tol", 1e-5)
+        if (
+            q.ndim != 2
+            or q.shape[1] != 3
+            or not len(q)
+            or q.dtype.kind not in "fiu"
+            or not np.isfinite(q).all()
+            or type(tol) not in (int, float)
+            or not math.isfinite(tol)
+            or tol < 0
+        ):
+            raise ValueError(
+                "Require finite fractional qpoints (Q,3) and degen_tol >= 0"
+            )
+    propagation_files(selection)
+    return selection
+
+
+def propagation_files(selection):
+    """Resolve file fields consistently for preflight and calculation."""
+    if isinstance(selection, str):
+        selection = json.loads(selection)
+    if not isinstance(selection, dict):
+        raise ValueError("propagation requires a JSON object")
+    files = {}
+    for key, name in (("barrier", "path"), ("thermal", "trajectory"), ("defect", "path")):
+        if key in selection:
+            if not isinstance(selection[key], dict):
+                raise ValueError(f"Invalid propagation settings for {key}")
+            source = selection[key].get(name)
+            if not isinstance(source, (str, Path)) or not str(source).strip():
+                raise ValueError(f"Provide {key}.{name} as an ExtXYZ file")
+            files[key] = Path(source).expanduser()
+    return files
+
+
 def resolve_validation_params(params=None):
     """Validate finite increments and reference inputs before evaluating."""
     raw = params or {}
@@ -78,8 +232,118 @@ def resolve_validation_params(params=None):
     for spec in VALIDATION_SPECS:
         if spec.type is bool and type(p[spec.name]) is not bool:
             raise ValueError(f"{spec.name} must be true or false")
+    from .automation import resolve_automation
+
+    operation = p["automation"] = resolve_automation(p["automation"])
+    if p["suite"] != "none" or p["live"]:
+        from .suite import PANELS
+
+        panel = p["suite"]
+        request = {"action": "materials", "panel": panel}
+        if p["live"] or panel == "quick":
+            request["live"] = True
+        if (not isinstance(panel, str)
+                or panel not in (("quick", "standard") if request.get("live") else PANELS)
+                or p["model_action"] not in ("none", "benchmark")
+                or operation not in ({}, request)):
+            raise ValueError("Use a benchmark panel, quick or standard --live")
+        p["model_action"] = "none"
+        operation = p["automation"] = request
+    if canonical_model_action(p["model_action"]) == "assess":
+        if operation and canonical_model_action(operation["action"]) != "assess":
+            raise ValueError("model assess requires an assessment request")
+        # Preserve the requested action in old JSON receipts and caller-owned data.
+        operation = p["automation"] = operation or {"action": p["model_action"]}
+        p["model_action"] = "none"
+    assessment = canonical_model_action(operation.get("action")) == "assess"
+    if p["preset"] != "none":
+        if not assessment or operation.get("preset", p["preset"]) != p["preset"]:
+            raise ValueError("Use one preset with model assess")
+        operation = p["automation"] = dict(operation, preset=p["preset"])
+    if assessment and "preset" in operation:
+        from .presets import PRESETS
+        if operation["preset"] not in PRESETS:
+            raise ValueError(f"Unknown model assess preset. Choose {PRESETS}")
+    if operation and (p["model_action"] != "none" or p["replot_only"] or p["propagation"]):
+        raise ValueError("Run automation separately from other validation actions")
+    selection = p["propagation"] = _propagation_settings(p["propagation"])
+    if selection and (p["model_action"] != "none" or p["replot_only"]):
+        raise ValueError("Run propagation separately from model actions and replay")
+    action = p["model_action"]
+    if action != "none" and action not in MODEL_ACTIONS:
+        raise ValueError("Unsupported model_action")
+    from .applicability import QUANTITIES
+
+    limits = p["model_limits"]
+    if isinstance(limits, str):
+        limits = p["model_limits"] = json.loads(limits)
+    if (not isinstance(limits, dict)
+            or set(limits) - set(QUANTITIES) - {"peak_rss_bytes"}
+            or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0
+                   for v in limits.values())):
+        raise ValueError("Expected finite nonnegative model_limits in native units")
+    if action == "recommend":
+        if not set(limits).intersection(QUANTITIES):
+            raise ValueError("Recommendation requires explicit label RMSE limits")
+        if str(p["reference_file"]).lower() in ("none", "", "null"):
+            raise ValueError("Recommendation requires matched reference_file")
+    elif limits:
+        raise ValueError("Use model_limits with model_action=recommend")
+    conditions = p["model_conditions"]
+    if isinstance(conditions, str):
+        conditions = p["model_conditions"] = json.loads(conditions)
+    if (not isinstance(conditions, dict)
+            or set(conditions) - {"temperature_k", "pressure_gpa", "strain",
+                                  "field_norm_v_a"}
+            or any(type(x) not in (int, float) or not math.isfinite(x)
+                   for x in conditions.values())
+            or conditions.get("temperature_k", 0) < 0
+            or conditions.get("field_norm_v_a", 0) < 0):
+        raise ValueError("Supply finite temperature_k, pressure_gpa, strain or field_norm_v_a")
+    widths = p["model_condition_widths"]
+    if isinstance(widths, str):
+        widths = p["model_condition_widths"] = json.loads(widths)
+    if (not isinstance(widths, dict)
+            or set(widths) - {"temperature_k", "pressure_gpa", "strain",
+                              "field_norm_v_a", "density_g_cm3", "coordination"}
+            or any(type(x) not in (int, float) or not math.isfinite(x) or x <= 0
+                   for x in widths.values())
+            or widths and set(conditions) - set(widths)):
+        raise ValueError("Use positive joint widths for every requested condition")
+    if action == "none" and (conditions or widths):
+        raise ValueError("model_conditions requires a model action")
+    if action != "none":
+        if p["replot_only"] or p["properties"] or p["committee_files"]:
+            raise ValueError("Use model actions separately from validation suites")
+        if bool(p["compare_files"]) != (action == "compare"):
+            raise ValueError("Only compare requires compare_files and compare_types")
+        if type(p["model_repeats"]) is not int or p["model_repeats"] < 1:
+            raise ValueError("model_repeats must be a positive integer")
+        for key in ("model_atol", "model_rtol"):
+            v = p[key]
+            if type(v) not in (int, float) or not math.isfinite(v) or v < 0:
+                raise ValueError(f"{key} must be finite and nonnegative")
     if p["replot_only"]:
         return p
+    from .reliability import TARGETS
+
+    target = str(p["reliability_target"]).strip().lower()
+    if target != "none" and target not in TARGETS:
+        raise ValueError(f"Unknown reliability_target. Choose none or {list(TARGETS)}")
+    p["reliability_target"] = target
+    for key in ("domain_reference", "domain_holdout"):
+        if str(p[key]).lower() in ("none", "", "null"):
+            p[key] = None
+        elif not Path(p[key]).is_file():
+            raise FileNotFoundError(p[key])
+    if p["domain_holdout"] and not p["domain_reference"]:
+        raise ValueError("domain_holdout requires domain_reference")
+    for key in ("environment_cutoff", "environment_threshold"):
+        x = p[key]
+        if type(x) not in (float, int) or not math.isfinite(x) or x <= 0:
+            raise ValueError(f"{key} must be finite and positive")
+    if p["environment_threshold"] > 1:
+        raise ValueError("environment_threshold cannot exceed 1")
     for key in ("properties", "compare_heads"):
         if not isinstance(p[key], (list, tuple)) or not all(
             isinstance(v, str) and v.strip() for v in p[key]
@@ -185,7 +449,7 @@ def resolve_validation_params(params=None):
         p["check_elastic"] = True
     if {"phonon", "dos"}.intersection(p["properties"]):
         p["check_phonon"] = True
-    if p["compare_precision"]:
+    if p["compare_precision"] or target != "none":
         for key in (
             "force_tol",
             "energy_tolerance",
@@ -288,5 +552,16 @@ def resolve_validation_params(params=None):
         raise ValueError(
             "Batched validation requires check_accuracy and reference_file"
         )
+    if (selection or operation) and (
+        p["application"] != "general" or target != "none" or any(
+            p[key] for key in (
+                "properties", "compare_files", "reference_file", "domain_reference",
+                "property_file", "volume_scales", "check_convergence", "compare_precision",
+                "check_nve", "check_elastic", "check_phonon", "relax_each_model",
+                "force_steps", "stress_steps",
+            )
+        )
+    ):
+        raise ValueError("Run propagation or automation separately from diagnostic suites")
     p["auto_plot"] = raw.get("auto_plot", True)
     return p

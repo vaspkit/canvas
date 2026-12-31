@@ -2,117 +2,110 @@
 
 import argparse
 from contextlib import redirect_stdout
+from datetime import date
 import json
 from pathlib import Path
 import sys
 
+from canvas.core import mpi
 from canvas.settings import __date__, __url__, __version__
 
 
-def print_welcome_banner() -> None:
-    """
-    Renders the retro-futuristic ASCII art banner featuring the peering cat
-    and observer with colored acronyms. Strictly aligns border columns to a
-    uniform width of 80 characters across all terminal environments.
+def _version_label() -> str:
+    """Format the release label independently of the system locale."""
+    release = date.fromisoformat(__date__)
+    month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[release.month - 1]
+    return f"CANVAS Version {__version__} ({release.day:02d} {month}. {release.year})"
 
-    Coloring Scheme:
-    - Borders & Mascot: Default terminal color
-    - 'CAN': Sky Blue (#51A2E3 / ANSI RGB)
-    - 'VAS': Royal Cobalt Blue (#286EB8 / ANSI RGB)
-    - Metadata & Labels: Terminal Green
-    """
-    if sys.stdout.isatty():
-        SKY = "\033[38;2;81;162;227m"    # Sky Blue #51A2E3
-        NAVY = "\033[38;2;40;110;184m"   # Royal Cobalt Blue #286EB8
-        GREEN = "\033[32m"
-        WHITE = "\033[37m"
-        BOLD = "\033[1m"
-        RESET = "\033[0m"
-    else:
-        SKY = NAVY = GREEN = WHITE = BOLD = RESET = ""
 
-    ver_tag = f"Version {__version__}"
-    date_tag = f"Release: {__date__}"
-    url_tag = f"{__url__}"
-    lead_tag = "Lead Developer: Vei WANG"
+def print_welcome_banner():
+    """Print the 80-column CANVAS banner on the diagnostic stream."""
+    import os
 
-    # 'CAN' glyph block: strictly 25 columns wide (Sky Blue)
-    can_rows = [
-        " ▄████▄   ▄██▄   ██▄   ██",
-        "██▀  ▀▀  ▄█▀▀█▄  ███▄  ██",
-        "██      ▄█▀  ▀█▄ ██▀█▄ ██",
-        "██▄  ▄▄ ██    ██ ██ ▀████",
-        " ▀████▀ ▀▀    ▀▀ ██   ███",
-    ]
-
-    # 'VAS' glyph block: strictly 25 columns wide (Royal Cobalt Blue)
-    vas_rows = [
-        "  ██    ██  ▄██▄   ▄████▄",
-        "  ██    ██ ▄█▀▀█▄  ██▄   ",
-        "   ██  ██ ▄█▀  ▀█▄  ▀███▄",
-        "    ████  ██    ██ ▄▄  ██",
-        "     ▀▀   ▀▀    ▀▀ ▀████▀",
-    ]
-
-    # Metadata column: strictly 28 columns wide (3 leading spaces + 25-char field)
-    # Total inner width: 25 (CAN) + 25 (VAS) + 28 (Meta) = 78 columns
-    meta_rows = [
-        f"   {ver_tag:<25}",
-        f"   {date_tag:<25}",
-        f"   {url_tag:<25}",
-        f"   {lead_tag:<25}",
-        "                            ",
-    ]
-
-    # Highlighted title: exactly 70 visible characters
-    # 4 leading spaces + 70 title characters + 4 trailing spaces = 78 inner columns
-    highlighted_title = (
-        f"{SKY}{BOLD}C{RESET}{WHITE}{BOLD}omputational "
-        f"{SKY}{BOLD}A{RESET}{WHITE}{BOLD}tomistic "
-        f"{SKY}{BOLD}N{RESET}{WHITE}{BOLD}eural-network "
-        f"{NAVY}{BOLD}V{RESET}{WHITE}{BOLD}ersatile "
-        f"{NAVY}{BOLD}A{RESET}{WHITE}{BOLD}nalysis "
-        f"{NAVY}{BOLD}S{RESET}{WHITE}{BOLD}uite{RESET}"
+    color = sys.stderr.isatty() and not os.getenv("NO_COLOR") and os.getenv("TERM") != "dumb"
+    sky = "\033[1;38;2;81;162;227m" if color else ""
+    navy = "\033[1;38;2;40;110;184m" if color else ""
+    green = "\033[32m" if color else ""
+    reset = "\033[0m" if color else ""
+    logo = (
+        (" ▄████▄   ▄██▄   ██▄   ██", "  ██    ██  ▄██▄   ▄████▄"),
+        ("██▀  ▀▀  ▄█▀▀█▄  ███▄  ██", "  ██    ██ ▄█▀▀█▄  ██▄   "),
+        ("██      ▄█▀  ▀█▄ ██▀█▄ ██", "   ██  ██ ▄█▀  ▀█▄  ▀███▄"),
+        ("██▄  ▄▄ ██    ██ ██ ▀████", "    ████  ██    ██ ▄▄  ██"),
+        (" ▀████▀ ▀▀    ▀▀ ██   ███", "     ▀▀   ▀▀    ▀▀ ▀████▀"),
     )
-
-    art_lines = [
-        # Mascot top decoration lines: exactly 80 characters wide
-        r"           \\\///                                               /\_/\          ",
-        r"          / _  _ \                                             ( o.o )         ",
-        r"        (| (o)(o) |)                                            > ^ <          ",
-        # Top border: 'o' + 78 dashes/characters + 'o' = exactly 80 characters
-        r"o--------.OOOo--()--oOOO.---------------------------------------m---m----------o",
+    border = "+" + "-" * 78 + "+"
+    lines = [border]
+    for can, vas in logo:
+        lines.append(f"|              {sky}{can}{navy}{vas}{reset}              |")
+    title = "Computational Atomistic Neural-network Versatile Analysis Suite"
+    words = [
+        (sky if i < 3 else navy) + word[0] + reset + word[1:]
+        for i, word in enumerate(title.split())
     ]
+    padding = (78 - len(title)) // 2
+    lines.append("|" + " " * padding + " ".join(words) + " " * (78 - padding - len(title)) + "|")
+    for label in (
+        _version_label(),
+        "https://github.com/vaspkit/canvas",
+        "Lead Developer: Vei WANG (wangvei@icloud.com)",
+    ):
+        left = (78 - len(label)) // 2
+        lines.append("|" + " " * left + green + label + reset + " " * (78-left-len(label)) + "|")
+    print("\n".join([*lines, border]), file=sys.stderr)
 
-    # Main content lines:
-    # 1 (Left '|') + 25 (CAN) + 25 (VAS) + 28 (Meta) + 1 (Right '|') = exactly 80 characters
-    for i in range(5):
-        art_lines.append(
-            f"|{SKY}{BOLD}{can_rows[i]}{RESET}"
-            f"{NAVY}{BOLD}{vas_rows[i]}{RESET}"
-            f"{GREEN}{meta_rows[i]}{RESET}|"
-        )
 
-    # Empty row, subtitle row, bottom border and footprint mascot (all strictly 80 characters wide)
-    art_lines.extend([
-        # 1 + 78 spaces + 1 = 80 characters
-        "|                                                                              |",
-        # 1 + 4 spaces + 70 title chars + 4 spaces + 1 = 80 characters
-        f"|        {highlighted_title}       |",
-        # Bottom border: 'o' + 78 dashes/characters + 'o' = exactly 80 characters
-        "o------.oooO-------------------------------------------------------------------o",
-        r"       (   )   Oooo.                                                            ",
-        r"        \ (    (   )                                                            ",
-        r"         \_)    ) /                                                             ",
-        r"               (_/                                                              ",
-    ])
+def _model_action_lines():
+    """Render the registered model commands for both help screens."""
+    from canvas.validation.schema import MODEL_ACTION_HELP
 
-    sys.stdout.write("\n".join(art_lines) + "\n")
-    sys.stdout.flush()
+    return [f"  {'--model ' + name:<33}{help_text}"
+            for name, help_text in MODEL_ACTION_HELP.items()]
+
+
+class _CanvasParser(argparse.ArgumentParser):
+    """Keep general help synchronized with the registered CLI options."""
+
+    def format_help(self):
+        import textwrap
+
+        lines = [" CANVAS Command-Line Help ".center(80, "="),
+                 "Usage: canvas task.in [OPTIONS]",
+                 "       canvas --run task.json [OPTIONS]",
+                 "       canvas --model ACTION [OPTIONS]",
+                 "       canvas --task NAME [OPTIONS]",
+                 "       canvas --describe NAME [--json]"]
+        groups = {
+            "Run Tasks": "task run overwrite_results validate_only resume extend_steps extension_id",
+            "Model Actions": None,
+            "Results & Plotting": "result_format result_file result_data plot_only plot_data plot_receipt plot_config_file analysis",
+            "Workflows": "workflow_status workflow_summary",
+            "Tasks & Templates": "list_tasks describe schema template format output json version help",
+            "Agent Access": "mcp root allow_execute allow_operation vasp_executable",
+        }
+        options = {item.dest: item for item in self._actions if item.option_strings}
+        for title, names in groups.items():
+            lines.extend(["", f" {title} ".center(80, "-")])
+            if names is None:
+                lines.extend(_model_action_lines())
+                continue
+            for name in names.split():
+                item = options.pop(name)
+                label = item.option_strings[0]
+                if item.metavar:
+                    label += " " + item.metavar
+                elif item.choices:
+                    label += " " + "|".join(item.choices)
+                message = textwrap.wrap(item.help, width=45)
+                lines.append(f"  {label:<33}{message[0]}")
+                lines.extend(" " * 35 + part for part in message[1:])
+        for item in options.values():
+            lines.append(f"  {item.option_strings[0]:<33}{item.help}")
+        return "\n".join([*lines, "", *textwrap.wrap(self.epilog, width=80), ""])
 
 
 def _parser():
-    parser = argparse.ArgumentParser(
+    parser = _CanvasParser(
         prog="canvas", allow_abbrev=False, add_help=False,
         description="Computational Atomistic Neural-network Versatile Analysis Suite",
         epilog="Examples: canvas task.in | canvas --template md.rdf | "
@@ -137,8 +130,15 @@ def _parser():
     parser.add_argument("--output", metavar="FILE", help="Template or figure destination.")
     parser.add_argument("--json", action="store_true", help="JSON for list, description or status.")
     parser.add_argument("--validate-only", action="store_true", help="Preflight without computation.")
+    parser.add_argument("--extend-steps", type=int, help="Additional MC attempts.")
+    parser.add_argument("--extension-id", help="Unique ID for this extension.")
+    parser.add_argument("--overwrite-results", "--overwrite", dest="overwrite_results",
+                        action=argparse.BooleanOptionalAction, default=None,
+                        help="Replace previous results by default. Use --no-overwrite-results to protect them.")
     parser.add_argument("--resume", action="store_true", help="Continue a supported checkpoint.")
     parser.add_argument("--plot-data", metavar="FILE", help="Data archive for --plot-only.")
+    parser.add_argument("--plot-receipt", metavar="FILE",
+                        help="Verify archived data against an execution receipt.")
     parser.add_argument("--plot-config-file", metavar="FILE", help="Figure preset for --plot-only.")
     parser.add_argument("--analysis", metavar="NAME", help="Property of unlabeled saved MD data.")
     parser.add_argument("--result-format", choices=("text", "json"), help="Terminal result format.")
@@ -172,11 +172,11 @@ def _action(args):
 
 def _validate_options(action, args):
     flags = {
-        "run": {"validate_only", "resume", "result_format", "result_file", "result_data"},
+        "run": {"overwrite_results", "extend_steps", "extension_id", "validate_only", "resume", "result_format", "result_file", "result_data"},
         "list_tasks": {"json"}, "describe": {"json"},
         "template": {"format", "output"},
         "workflow_status": {"json"}, "workflow_summary": {"json"},
-        "plot_only": {"plot_data", "plot_config_file", "analysis", "output",
+        "plot_only": {"plot_data", "plot_receipt", "plot_config_file", "analysis", "output",
                       "validate_only", "result_format", "result_file", "result_data"},
         "mcp": {"root", "allow_execute", "allow_operation", "vasp_executable"},
     }
@@ -206,6 +206,7 @@ def _input(args, action):
     if action == "plot_only":
         return {
             "plot_request_version": 1, "plot_data": args.plot_data,
+            "plot_receipt": args.plot_receipt,
             "plot_config_file": args.plot_config_file, "plot_output": args.output,
             "analysis": args.analysis,
         }, Path.cwd(), None
@@ -216,6 +217,7 @@ def _input(args, action):
     }, Path.cwd(), None
 
 
+@mpi.collective
 def main(argv=None, *, config_overrides=None):
     """Dispatch all public commands through the operation catalog."""
     from canvas.cli.discovery import (
@@ -225,7 +227,38 @@ def main(argv=None, *, config_overrides=None):
 
     parser = _parser()
     tokens = list(sys.argv[1:] if argv is None else argv)
-    if not tokens:
+    if tokens and tokens[0] in ("--model", "model"):
+        from canvas.validation.schema import MODEL_ACTIONS, canonical_model_action
+
+        if len(tokens) < 2 or tokens[1] in ("-h", "--help"):
+            print("canvas --model ACTION [--input-structure POSCAR --potential-file FILE ...]")
+            print("", " Model Actions ".center(80, "-"), *_model_action_lines(), sep="\n")
+            return 0 if len(tokens) > 1 else 2
+        action = canonical_model_action(tokens[1])
+        if action not in MODEL_ACTIONS:
+            print(f"Unknown model action: {tokens[1]}", file=sys.stderr)
+            return 2
+        if action == "assess" and tokens[2:] in (["--help"], ["-h"]):
+            from canvas.validation.presets import PRESETS
+
+            print("canvas --model assess [--preset NAME] [OPTIONS]")
+            print("Assess model reliability for a structure and potential.")
+            print("Presets: " + ", ".join(PRESETS))
+            print("Use --validation.automation for limits and reference files.")
+            print("See canvas --task validation --help for all input options.")
+            return 0
+        if action == "benchmark" and tokens[2:] in (["--help"], ["-h"]):
+            print("canvas --model benchmark [--suite quick | --suite standard [--live]] [OPTIONS]")
+            print("quick probes the input. standard reuses archived evidence unless --live.")
+            print("Use canvas --task validation --help for potential and input controls.")
+            return 0
+        if action == "benchmark" and "--live" in tokens:
+            pos = tokens.index("--live") + 1
+            if pos == len(tokens) or tokens[pos].startswith("--"):
+                tokens.insert(pos, "true")
+        tokens = ["--task", "validation", "--model-action", *tokens[1:]]
+    if not tokens or tokens == ["--help"]:
+        print_welcome_banner()
         parser.print_help()
         return 0
     try:
@@ -246,7 +279,7 @@ def main(argv=None, *, config_overrides=None):
             action = _action(args)
             _validate_options(action, args)
         if action == "version":
-            print(f"CANVAS version {__version__} (Release: {__date__})")
+            print(_version_label())
         elif action == "list_tasks":
             entries = list(operations().values())
             if args.json:
@@ -286,7 +319,29 @@ def main(argv=None, *, config_overrides=None):
                 base, source = Path.cwd(), None
             else:
                 document, base, source = _input(args, action)
+            if getattr(args, "extend_steps", None) is not None or getattr(
+                    args, "extension_id", None):
+                if (not args.resume or not args.extension_id
+                        or not args.extend_steps or args.extend_steps <= 0):
+                    raise ValueError("Use --resume --extend-steps N --extension-id ID")
+                config_overrides = dict(config_overrides or {})
+                config_overrides["mc"] = dict(
+                    config_overrides.get("mc", {}), extend_steps=args.extend_steps,
+                    extension_id=args.extension_id,
+                )
+            if getattr(args, "overwrite_results", None) is not None:
+                if document is None:
+                    config_overrides = dict(config_overrides or {})
+                    config_overrides["system"] = dict(
+                        config_overrides.get("system", {}), overwrite_results=args.overwrite_results,
+                    )
+                else:
+                    section = document if "workflow_version" in document else document["system"]
+                    section.pop("overwrite", None)
+                    section["overwrite_results"] = args.overwrite_results
             as_json = args.json or args.result_format == "json"
+            if action in {"direct", "run", "plot_only"} and not args.validate_only:
+                print_welcome_banner()
             if as_json:
                 with redirect_stdout(sys.stderr):
                     result = execute(document, base, source=source,
@@ -316,10 +371,13 @@ def main(argv=None, *, config_overrides=None):
     except (ValueError, TypeError, KeyError, OSError, RuntimeError, ImportError) as exc:
         print(f"CANVAS: {exc}", file=sys.stderr)
         if "args" in locals() and args.result_format == "json":
-            _print_json({"result_version": 2, "status": "failed", "error": str(exc)})
+            _print_json(getattr(exc, "canvas_receipt", {
+                "result_version": 2, "status": "failed", "error": str(exc),
+            }))
         return 2
 
 
+@mpi.collective
 def run_task(operation, *, base_dir=None, validate_only=False,
              result_file=None, result_data="summary", resume=False, **parameters):
     """Run a registered operation using native Python values and section mappings."""
@@ -331,7 +389,9 @@ def run_task(operation, *, base_dir=None, validate_only=False,
     if "schema_version" in document:
         sections.update(task.strip() for task in operation.split(","))
     for name, value in parameters.items():
-        if ("", name) in fields:
+        if name in ("overwrite", "overwrite_results") and "system" in document:
+            document["system"][name] = value
+        elif ("", name) in fields:
             document[name] = value
         elif isinstance(value, dict) and name in sections:
             if name == "system" and "task_type" in value:

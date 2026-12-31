@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "charged_levels"
+payload = {"states": [{"charge": 1, "base_ev": 0.2, "alignment_ev": 0.05, "image_ev": 0.1, "correction_source": "analytic"}, {"charge": 0, "base_ev": 0.65}], "vbm_ev": 0.0, "cbm_ev": 1.0, "dielectric": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]}

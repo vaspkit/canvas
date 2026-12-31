@@ -103,6 +103,7 @@ class ModelGeometry:
             new_lattice,
             new_species,
             np.array(new_coords),
+            pbc=getattr(structure, "pbc", True),
             coords_are_cartesian=True,
             site_properties=site_properties(
                 [(structure, list(range(structure.num_atoms)) * (nx * ny * nz))]
@@ -220,6 +221,8 @@ class ModelGeometry:
             lattice=final_lat,
             species=raw_species,
             coords=raw_coords,
+            pbc=np.logical_and(getattr(struct_bottom, "pbc", True),
+                               getattr(struct_top, "pbc", True)),
             coords_are_cartesian=True,
             site_properties=site_properties(
                 [
@@ -300,7 +303,14 @@ class ModelGeometry:
         gx, gy, gz = np.meshgrid(rx, ry, rz, indexing="ij")
         shifts = np.column_stack([gx.ravel(), gy.ravel(), gz.ravel()])
 
+        periodic = np.asarray(getattr(structure, "pbc", [True]*3), dtype=bool)
+        output_pbc = ~np.any(p_mat[:, ~periodic], axis=1)
+        if output_pbc.sum() != periodic.sum():
+            raise ValueError("Mixed open and periodic rows cannot represent this periodic subspace")
         prim_frac = np.array(structure.frac_coords, dtype=float) % 1.0
+        # Choose finite replicas independently of the site's open coordinates.
+        # Restore the unwrapped offsets after enumerating the integer images.
+        prim_frac[:, ~periodic] = .5
         prim_species = list(structure.atomic_species)
 
         eps = 1e-6
@@ -338,12 +348,17 @@ class ModelGeometry:
             raise RuntimeError(
                 "Integer supercell population does not match its determinant."
             )
+        if not periodic.all():
+            offsets = structure.frac_coords[source_indices][:, ~periodic] - .5
+            coords_frac_arr += offsets @ inv_p[~periodic]
+            coords_frac_arr[:, output_pbc] %= 1.
         cart_coords = coords_frac_arr @ new_lat
         output = Structure(
             new_lat,
             species_list,
             cart_coords,
             coords_are_cartesian=True,
+            pbc=output_pbc,
             site_properties=site_properties([(structure, source_indices)]),
         )
 

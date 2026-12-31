@@ -1,0 +1,102 @@
+{
+  "workflow_version": "1.0",
+  "output_directory": "run",
+  "cpu_budget": 1,
+  "defaults": {
+    "potential": {
+      "potential_type": "lj",
+      "lj_epsilon": 0.01032,
+      "lj_sigma": 3.405,
+      "lj_cutoff": 5.5
+    }
+  },
+  "inputs": {
+    "host": {
+      "file": "host.POSCAR",
+      "lattice_dim": "3D"
+    },
+    "defect": {
+      "file": "defect.POSCAR",
+      "lattice_dim": "3D"
+    }
+  },
+  "nodes": [
+    {
+      "id": "ifc",
+      "task_type": "phonon",
+      "inputs": {
+        "structure": "@inputs.defect"
+      },
+      "parameters": {
+        "supercell_matrix": [
+          2,
+          2,
+          2
+        ],
+        "finite_disp": 0.004,
+        "auto_relax": false,
+        "calculate_dos": false,
+        "auto_kpath": false,
+        "qpath_segments": [
+          [
+            "GAMMA",
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "L",
+            [
+              0.5,
+              0.5,
+              0.5
+            ],
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "id": "unfold",
+      "task_type": "unfolding",
+      "inputs": {
+        "force_constants": "@ifc.force_constants",
+        "reference_primitive": "@inputs.host"
+      },
+      "parameters": {
+        "auto_relax": false,
+        "auto_kpath": false,
+        "calculate_dos": true,
+        "select_atoms": "1",
+        "complement_channel": true,
+        "qpoint_mesh": [
+          3,
+          3,
+          3
+        ],
+        "dos_method": "gaussian",
+        "omega_points": 80,
+        "qpath_segments": [
+          [
+            "GAMMA",
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "L",
+            [
+              0.5,
+              0.5,
+              0.5
+            ],
+            7
+          ]
+        ]
+      }
+    }
+  ],
+  "outputs": {
+    "unfolding": "@unfold.unfolding_result"
+  }
+}

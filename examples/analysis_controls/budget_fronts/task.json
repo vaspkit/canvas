@@ -1,0 +1,47 @@
+{
+  "analysis_version": 1,
+  "tool": "budget_fronts",
+  "payload": {
+    "records": [
+      {
+        "trial_id": 1,
+        "force_calls": 2,
+        "status": "Converged",
+        "enthalpy_per_atom": -0.3
+      },
+      {
+        "trial_id": 2,
+        "force_calls": 1,
+        "status": "Failed",
+        "enthalpy_per_atom": -0.8
+      },
+      {
+        "trial_id": 3,
+        "force_calls": 2,
+        "status": "Converged",
+        "enthalpy_per_atom": -0.1
+      },
+      {
+        "trial_id": 4,
+        "force_calls": 2,
+        "status": "Converged",
+        "enthalpy_per_atom": -0.9
+      }
+    ],
+    "force_budget": 5,
+    "diagnostics": {
+      "1": {
+        "stability": 1.0,
+        "disagreement": 0.2
+      },
+      "3": {
+        "stability": 1.0,
+        "disagreement": 0.2
+      },
+      "4": {
+        "stability": 1.0,
+        "disagreement": 0.2
+      }
+    }
+  }
+}

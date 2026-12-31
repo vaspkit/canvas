@@ -1,0 +1,18 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "non_gaussian",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "dimension": 3,
+    "max_lag": 80
+  },
+  "analysis_output": "non_gaussian_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

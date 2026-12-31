@@ -1,0 +1,14 @@
+[system]
+task_type = fracture
+input_structure = Cu.vasp
+lattice_dim = '3D'
+
+[potential]
+potential_type = eam
+potential_file = CuNi.eam.alloy
+
+[fracture]
+fracture_type = cleavage
+separation_range = [-0.4, 8.0]
+separation_step = 0.05
+output_prefix = result

@@ -25,8 +25,8 @@ result = analyze_structure(Structure.from_poscar(), params)
 print(result["dxa"]["family_lengths_a"])
 ```
 
-The [CLI flags](../../benchmark/phase6c_20261213/routes/cli/command.json)
-and [MCP payload](../../benchmark/phase6c_20261213/routes/mcp/command.json)
+The CLI flags (local archive `benchmark/phase6c_20261213/routes/cli/command.json`)
+and MCP payload (local archive `benchmark/phase6c_20261213/routes/mcp/command.json`)
 use the same deck. Substitute your executable and working directory.
-The [verification record](../../benchmark/phase6c_20261213/README.md)
+The verification record (local archive `benchmark/phase6c_20261213/README.md`)
 describes the imposed displacement and scope.

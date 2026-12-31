@@ -61,6 +61,8 @@ def _states(p, samples):
     matrix = np.concatenate(samples).T
     method = p["method"]
     args = dict(p, estimator=method)
+    # The atomistic hill factor is unrelated to these equilibrium estimators.
+    args.pop("bias_factor", None)
     if method == "mbar":
         args.update(energies_ev=matrix.tolist(), sample_counts=counts)
     else:
@@ -94,6 +96,13 @@ def enhanced(structure, potential, p):
             total_forces_ev_a=forces.tolist(),
             collective_variables=specs,
         )
+    journal = None
+    if p.get("checkpoint_file"):
+        from canvas.free_energy.metadynamics_checkpoint import _Journal
+
+        journal = _Journal(structure, potential, p)
+        if journal.result is not None:
+            return journal.result
     multistate = method in ("fep", "bar", "mbar")
     if multistate:
         count = 1 if method == "fep" else len(p["state_scales"])
@@ -115,17 +124,23 @@ def enhanced(structure, potential, p):
             seed=seed,
         )
         md.velocities = md.rng.normal(size=md.positions.shape) * np.sqrt(kt / md.masses)
-        md.run(p["equilibration_steps"])
+        restoring = journal is not None and journal.state is not None
+        if not restoring:
+            md.run(p["equilibration_steps"])
         if method == "abf":
             model.history = DistanceABF(axes[0], kt, p["full_samples"])
         elif method in ("metadynamics", "well_tempered"):
             model.history = Hills(p, periodic, kt)
         series = []
-        for _ in md.irun(p["sampling_steps"]):
+        if restoring:
+            series, forces, bias = journal.restore(md, model)
+        for _ in md.irun(p["sampling_steps"] - len(series)):
             series.append(model.cross if multistate else model.x)
             if model.history is not None:
                 forces.append(model.generalized)
                 bias.append(model.projected if method == "abf" else model.bias)
+                if journal is not None and model.step % model.history.interval == 0:
+                    journal.save(md, model, series, forces, bias)
         samples.append(np.asarray(series))
     if multistate:
         out = _states(p, samples)
@@ -150,4 +165,6 @@ def enhanced(structure, potential, p):
         "collective_variables",
     ):
         out[key] = p[key]
+    if journal is not None:
+        journal.write(out, complete=True)
     return out

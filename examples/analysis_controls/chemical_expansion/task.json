@@ -1,0 +1,24 @@
+{
+  "analysis_version": 1,
+  "tool": "chemical_expansion",
+  "payload": {
+    "params": {
+      "working_ion": "Li",
+      "metal_energy_ev": 0,
+      "host_mass_g_mol": 120,
+      "insertion_states": [
+        {
+          "x": 0,
+          "energy_ev": 0,
+          "volume_a3": 20
+        },
+        {
+          "x": 1,
+          "energy_ev": -1,
+          "volume_a3": 21
+        }
+      ]
+    },
+    "stress_boundary": "relaxed"
+  }
+}

@@ -1,0 +1,12 @@
+2
+Lattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=0
+Si 0 0 0 1
+Si 1 1 1 2
+2
+Lattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=10
+Si 0.1 0 0 1
+Si 1 1 1 2
+2
+Lattice="5.01 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=10
+Si 0.1 0 0 1
+Si 1 1 1 2

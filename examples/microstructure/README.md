@@ -67,4 +67,4 @@ as the `request` argument. The worker must be able to import OVITO in
 the installed environment without a shell-specific PYTHONPATH.
 
 See the [methods](../../src/local_structure/README.md) and
-[paired values](../../benchmark/phase6a_20261213/README.md).
+paired values (local archive `benchmark/phase6a_20261213/README.md`).

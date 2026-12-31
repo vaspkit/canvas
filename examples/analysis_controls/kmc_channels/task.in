@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "kmc_channels"
+payload = {"events": [[1, 1, 1, 1.0, 0, 0], [2, 1, 1, -1.0, 0, 0], [3, 1, 1, 0, 1.0, 0], [4, 1, 1, 0, -1.0, 0]], "occupied": [1], "lags_s": [0.2, 0.4, 0.6], "edges": [{"initial_site": 1, "final_site": 1, "saddle_id": 1, "displacement_A": [1.0, 0.0, 0.0]}, {"initial_site": 1, "final_site": 1, "saddle_id": 2, "displacement_A": [0.0, 1.0, 0.0]}]}

@@ -43,7 +43,7 @@ from canvas.io.schema import (
 # Autonomous discovery metadata for dynamic CLI catalog reflection
 TASK_NAME: str = "mc"
 TASK_ALIASES = ('monte_carlo', 'anneal', 'annealing', 'lmc')
-TASK_DESCRIPTION: str = "Monte Carlo, Simulated Annealing, SGCMC, & Kinetic Monte Carlo (KMC)"
+TASK_DESCRIPTION: str = "Monte Carlo, Simulated Annealing, SGCMC, GCMC, & Kinetic Monte Carlo (KMC)"
 
 # ==============================================================================
 # Canonical Parameter Specifications for Canvas Monte Carlo
@@ -447,9 +447,142 @@ MC_SPECS: List[ParamSpec] = [
 
 MC_SPECS.append(ParamSpec(
     name='mc_mode', default='sa', type=str, section='MC',
-    choices=['sa', 'canonical', 'sgcmc', 'wang_landau', 'pt', 'ga', 'kmc'],
+    choices=['sa', 'canonical', 'sgcmc', 'gcmc', 'vcsgc', 'npt', 'gibbs', 'wang_landau', 'pt', 'ga', 'kmc'],
     description='Monte Carlo workflow; independent of the atomic swap_mode.',
 ))
+
+MC_SPECS.extend([
+    ParamSpec("auto_convergence", False, bool, section="MC", category="Sampling",
+              description="Monitor independent equilibrium chains."),
+    ParamSpec("chain_count", 4, int, section="MC", category="Sampling",
+              description="Number of independent equilibrium replicas."),
+    ParamSpec("batch_steps", 1000, int, section="MC", category="Sampling",
+              description="Attempts per diagnostic batch per chain."),
+    ParamSpec("min_blocks", 20, int, section="MC", category="Sampling",
+              description="Minimum complete blocks in every chain."),
+    ParamSpec("min_effective_samples", 1000, int, section="MC", category="Sampling",
+              description="Minimum summed effective sample count."),
+    ParamSpec("convergence_targets", None, dict, section="MC", category="Sampling",
+              description="Column names and maximum standard errors."),
+    ParamSpec("record_boxes", False, bool, section="MC", category="Sampling",
+              description="Archive labelled Gibbs boxes at each production sample."),
+    ParamSpec("rigid_group_ids", None, list, section="MC", category="Sampling",
+              description="One integer molecule ID per atom, coordinates unwrapped."),
+    ParamSpec("cell_shape", "fixed", str, section="MC", category="Sampling",
+              choices=["fixed", "independent", "shear"],
+              description="NPT cell degrees of freedom under scalar pressure."),
+    ParamSpec("strain_bound", 0.15, float, section="MC", category="Sampling",
+              description="Bound on log row stretches and reduced shear."),
+    ParamSpec("measure_bounds", None, list, section="MC", category="Sampling",
+              description="Hard [lower, upper] per box in cubic or square angstrom."),
+    ParamSpec("measure_step", None, float, section="MC", category="Sampling",
+              description="Linear proposal half-width in A^3 or A^2 instead of log."),
+    ParamSpec("scale_axes", "periodic", str, section="MC", category="Sampling",
+              description="NPT cell rows to scale together, e.g. xy or z."),
+    ParamSpec("insertion_cavity", None, list, section="MC",
+              category="Grand canonical",
+              description="Fractional cavity bounds and optional mixture weight."),
+    ParamSpec("extend_steps", 0, int, section="MC",
+              category="Sampling", description="Extra attempts on resume with a unique extension_id."),
+    ParamSpec("extension_id", '', str, section="MC",
+              category="Sampling", description="Idempotency key for an extension."),
+    ParamSpec("vc_target", None, dict, section="MC",
+              category="Sampling", description="Target site fractions excluding the reference species."),
+    ParamSpec("vc_kappa_ev", None, list, section="MC",
+              category="Sampling", description="Row-major symmetric stiffness matrix in eV/site."),
+    ParamSpec("mc_pressure_gpa", 0.0, float, section="MC",
+              category="Sampling", description="3D external hydrostatic pressure in GPa."),
+    ParamSpec("surface_pressure_nm", 0.0, float, section="MC",
+              category="Sampling", description="2D compressive in-plane pressure in N/m."),
+    ParamSpec("log_volume_step", 0.05, float, section="MC",
+              category="Sampling", description="Maximum symmetric log measure or log ratio change."),
+    ParamSpec("box_fraction", 0.5, float, section="MC",
+              category="Sampling", description="Initial volume fraction in Gibbs box one."),
+    ParamSpec("cell_move_probability", 0.2, float, section="MC",
+              category="Sampling", description="Probability of a measure move per attempt."),
+    ParamSpec("transfer_probability", 0.4, float, section="MC",
+              category="Sampling", description="Probability of a Gibbs transfer attempt."),
+
+    ParamSpec("activity_a3_inv", None, dict, section="MC",
+              category="Grand canonical", description="Reservoir activities in inverse cubic angstroms by component."),
+    ParamSpec("reservoir_mu_ev", None, dict, section="MC",
+              category="Grand canonical", description="Atomic chemical potentials in eV on the potential energy scale."),
+    ParamSpec("equilibration_steps", 0, int, section="MC",
+              category="Grand canonical", description="Initial attempts excluded from production averages."),
+    ParamSpec("move_weights", None, dict, section="MC",
+              category="Grand canonical", description="Relative insert/delete/translate/rotate probabilities."),
+    ParamSpec("translation_step", 0.25, float, section="MC",
+              category="Grand canonical", description="Maximum component of a symmetric translation (angstrom)."),
+    ParamSpec("exchange_region", None, list, section="MC",
+              category="Grand canonical", description="Fractional bounds xmin,xmax,ymin,ymax,zmin,zmax for centers."),
+    ParamSpec("guest_indices", None, list, section="MC",
+              category="Grand canonical", description="One-based initial exchangeable atom indices."),
+    ParamSpec("activity_factors", None, list, section="MC",
+              category="Grand canonical", description="Scan multipliers of all reservoir activities."),
+    ParamSpec("pressures", None, list, section="MC",
+              category="Grand canonical",
+              description="Positive total pressures in pressure_unit."),
+    ParamSpec("pressure_unit", 'bar', str, section="MC",
+              category="Grand canonical",
+              description="Pa, kPa, MPa, bar or atm."),
+    ParamSpec("reservoir_model", 'ideal_gas', str, section="MC",
+              category="Grand canonical",
+              description="ideal_gas or supplied fugacity."),
+    ParamSpec("reservoir_species", None, str, section="MC",
+              category="Grand canonical",
+              description="Gas species for a pure feed."),
+    ParamSpec("guest_species", None, str, section="MC",
+              category="Grand canonical",
+              description="Exchanged species for a pure feed."),
+    ParamSpec("feed_mole_fractions", None, dict, section="MC",
+              category="Grand canonical",
+              description="Positive gas fractions keyed by guest."),
+    ParamSpec("fugacity_coefficients", None, dict, section="MC",
+              category="Grand canonical",
+              description="Guest coefficients, scalar or per point."),
+    ParamSpec("guest_reference_ev", None, dict, section="MC",
+              category="Grand canonical",
+              description="Isolated guest energies in eV for pressure and heat."),
+    ParamSpec("standard_mu_ev", None, float, section="MC",
+              category="Grand canonical",
+              description="Diatomic gas chemical potential at 1 bar and T."),
+    ParamSpec("dissociative_adsorption", False, bool, section="MC",
+              category="Grand canonical",
+              description="Equilibrate X with X2 gas."),
+    ParamSpec("calculate_loading", False, bool, section="MC",
+              category="Grand canonical",
+              description="Compute loading and selectivities."),
+    ParamSpec("calculate_isotherm", False, bool, section="MC",
+              category="Grand canonical",
+              description="Export adsorption versus pressure or activity."),
+    ParamSpec("calculate_isosteric_heat", False, bool, section="MC",
+              category="Grand canonical",
+              description="Estimate differential heat from fluctuations."),
+    ParamSpec("widom_trials", 0, int, section="MC",
+              category="Grand canonical",
+              description="Test insertions into initial geometry per species."),
+    ParamSpec("replica_exchange", False, bool, section="MC",
+              category="Grand canonical",
+              description="Exchange configurations between GCMC temperatures."),
+    ParamSpec("trace_moves", False, bool, section="MC",
+              category="Grand canonical", description="Save per-attempt proposal log ratios and outcomes."),
+    ParamSpec("scan_restart", False, bool, section="MC",
+              category="Grand canonical", description="Carry the previous scan geometry into the next point."),
+    ParamSpec("rigid_guests", None, dict, section="MC",
+              category="Grand canonical", description="Component to symbols and Cartesian positions (angstrom)."),
+    ParamSpec("trial_count", 1, int, section="MC",
+              category="Grand canonical", description="Number of whole-guest Rosenbluth proposals."),
+    ParamSpec("md_steps", 0, int, section="MC",
+              category="Grand canonical", description="Velocity Verlet steps per Metropolized MD proposal."),
+    ParamSpec("md_interval", 10, int, section="MC",
+              category="Grand canonical", description="Trial interval between MD proposals."),
+    ParamSpec("md_timestep_fs", 0.5, float, section="MC",
+              category="Grand canonical", description="Hybrid MD time step (fs)."),
+    ParamSpec("mobile_host", False, bool, section="MC",
+              category="Grand canonical", description="Allow unconstrained host components to move in hybrid MD."),
+    ParamSpec("auto_plot", True, bool, section="MC",
+              category="Grand canonical", description="Export separate GCMC diagnostic figures."),
+])
 
 SPECS: List[ParamSpec] = MC_SPECS
 
@@ -541,6 +674,63 @@ class MCParams:
     traj_interval: int = 100
     output_prefix: str = "mc"
     mc_mode: str = 'sa'
+    activity_a3_inv: Optional[dict] = None
+    reservoir_mu_ev: Optional[dict] = None
+    equilibration_steps: int = 0
+    move_weights: Optional[dict] = None
+    translation_step: float = 0.25
+    exchange_region: Optional[list] = None
+    guest_indices: Optional[list] = None
+    activity_factors: Optional[list] = None
+    trace_moves: bool = False
+    scan_restart: bool = False
+    rigid_guests: Optional[dict] = None
+    trial_count: int = 1
+    md_steps: int = 0
+    md_interval: int = 10
+    md_timestep_fs: float = 0.5
+    mobile_host: bool = False
+    auto_plot: bool = True
+    pressures: Optional[list] = None
+    pressure_unit: str = 'bar'
+    reservoir_model: str = 'ideal_gas'
+    reservoir_species: Optional[str] = None
+    guest_species: Optional[str] = None
+    feed_mole_fractions: Optional[dict] = None
+    fugacity_coefficients: Optional[dict] = None
+    guest_reference_ev: Optional[dict] = None
+    standard_mu_ev: Optional[float] = None
+    dissociative_adsorption: bool = False
+    calculate_loading: bool = False
+    calculate_isotherm: bool = False
+    calculate_isosteric_heat: bool = False
+    widom_trials: int = 0
+    replica_exchange: bool = False
+
+    auto_convergence: bool = False
+    chain_count: int = 4
+    batch_steps: int = 1000
+    min_blocks: int = 20
+    min_effective_samples: int = 1000
+    convergence_targets: Optional[dict] = None
+    measure_step: Optional[float] = None
+    scale_axes: str = "periodic"
+    insertion_cavity: Optional[list] = None
+    extend_steps: int = 0
+    extension_id: str = ''
+    vc_target: Optional[dict] = None
+    vc_kappa_ev: Optional[list] = None
+    mc_pressure_gpa: float = 0.0
+    surface_pressure_nm: float = 0.0
+    log_volume_step: float = 0.05
+    box_fraction: float = 0.5
+    cell_move_probability: float = 0.2
+    transfer_probability: float = 0.4
+    measure_bounds: Optional[list] = None
+    rigid_group_ids: Optional[list] = None
+    cell_shape: str = "fixed"
+    strain_bound: float = 0.15
+    record_boxes: bool = False
 
     def __getattr__(self, name):
         """Retain aliases consumed by existing MC workflow implementations."""
@@ -586,6 +776,32 @@ def sanitize_mc_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
                     params[norm_key] = spec.cast(raw_val)
             else:
                 params[norm_key] = raw_val
+
+    mode = params["mc_mode"]
+    if params["record_boxes"] and mode != "gibbs":
+        raise ValueError("record_boxes requires Gibbs sampling")
+    if params["rigid_group_ids"] is not None and mode not in ("npt", "gibbs"):
+        raise ValueError("Rigid groups require NPT or Gibbs sampling")
+    if params["cell_shape"] != "fixed" and mode != "npt":
+        raise ValueError("Variable shape requires NPT sampling")
+    if params["mc_mode"] in ("vcsgc", "npt", "gibbs"):
+        for key in user_params or {}:
+            key = str(key).strip().lower()
+            if MC_ALIASES.get(key, key) == "cooling_schedule":
+                schedule = str(params["cooling_schedule"]).strip().lower()
+                if SCHEDULE_ALIASES.get(schedule) != "isothermal":
+                    raise ValueError("This ensemble requires an isothermal schedule")
+        params["cooling_schedule"] = "isothermal"
+    if params["mc_mode"] == "gcmc":
+        from .gcmc import validate
+        validate(params)
+        for key in user_params or {}:
+            key = str(key).strip().lower()
+            if MC_ALIASES.get(key, key) == "cooling_schedule":
+                schedule = str(params["cooling_schedule"]).strip().lower()
+                if SCHEDULE_ALIASES.get(schedule) != "isothermal":
+                    raise ValueError("GCMC requires an isothermal reservoir")
+        params["cooling_schedule"] = "isothermal"
 
     raw_sched = str(params["cooling_schedule"]).strip().lower()
     if raw_sched not in SCHEDULE_ALIASES:
@@ -772,7 +988,13 @@ def resolve_mc_params(user_params: Optional[Union[Dict[str, Any], MCParams]] = N
     if isinstance(user_params, MCParams):
         return user_params
     clean_dict = sanitize_mc_params(user_params)
-    
+    if user_params and any(k in user_params for k in (
+        "num_workers", "inference_batch", "cpu_threads", "parallel_backend",
+    )):
+        from canvas.core.execution import validate_execution_support
+
+        validate_execution_support(clean_dict, "mc")
+
     valid_fields = set(MCParams.__dataclass_fields__.keys())
     dataclass_kwargs = {k: v for k, v in clean_dict.items() if k in valid_fields}
     return MCParams(**dataclass_kwargs)

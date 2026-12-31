@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "periodic_components"
+payload = {"site_count": 4, "paths": [{"start": 2, "end": 2, "translation": [1, 0, 0]}, {"start": 3, "end": 3, "translation": [1, 0, 0]}, {"start": 3, "end": 3, "translation": [0, 1, 0]}, {"start": 4, "end": 4, "translation": [1, 0, 0]}, {"start": 4, "end": 4, "translation": [0, 1, 0]}, {"start": 4, "end": 4, "translation": [0, 0, 1]}], "lattice": [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]]}

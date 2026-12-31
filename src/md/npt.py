@@ -61,7 +61,6 @@ class IsotropicMTKNPT(ParrinelloRahmanNPH):
         cell_mode: str = "isotropic",
     ) -> None:
         BaseIntegrator.__init__(self, structure, potential, timestep_fs, fix_com)
-        self._enable_pressure_control()
         self.target_t = float(temperature_k)
         self.target_p_ev_ang3 = float(pressure_gpa * GPA_TO_EV_PER_ANGSTROM_CUBED)
         self.taut = float(taut_fs)

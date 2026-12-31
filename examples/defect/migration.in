@@ -1,0 +1,24 @@
+[SYSTEM]
+task_type = 'defect'
+input_structure = 'POSCAR'
+pbc_dimension = 3
+
+[DEFECT]
+defect_type = 'migration'
+supercell = [2, 2, 2]
+image_count = 3
+force_tol = 0.0001
+neb_force_tol = 0.03
+output_prefix = 'sample'
+
+[POTENTIAL]
+potential_type = 'eam'
+potential_file = '../mode_validation/defect_vacancy_Al/Al_zhou.eam.alloy'
+
+[PLOT]
+auto_plot = false
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1

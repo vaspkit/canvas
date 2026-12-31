@@ -1,0 +1,17 @@
+[system]
+task_type = defect
+input_structure = POSCAR
+
+[potential]
+potential_type = eam
+potential_file = Al_zhou.eam.alloy
+
+[plot]
+auto_plot = false
+
+[defect]
+defect_type = cluster
+supercell = [2, 2, 2]
+relax_atoms = false
+output_prefix = cluster
+defect_sites = [1, 2, 3]

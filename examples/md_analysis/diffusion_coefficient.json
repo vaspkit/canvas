@@ -1,0 +1,21 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "diffusion_coefficient",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "fit_range": [
+      0.2,
+      0.5
+    ],
+    "dim": 3
+  },
+  "analysis_output": "diffusion_coefficient_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

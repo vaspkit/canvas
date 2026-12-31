@@ -1,0 +1,21 @@
+[system]
+task_type = "atomistic"
+input_structure = "POSCAR"
+lattice_dim = "3D"
+
+[potential]
+potential_type = "lj"
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[atomistic]
+method = "pimd"
+temperature_k = 5.0
+beads = 4
+timestep_fs = 1.0
+sampling_steps = 12
+equilibration_steps = 5
+friction_per_fs = 0.02
+sampling_seed = 23
+output_prefix = "result"

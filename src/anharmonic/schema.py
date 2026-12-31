@@ -32,6 +32,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+from canvas.core.task_policy import (
+    ANHARMONIC_ALIASES_CORE,
+    _has_all_force_constants,
+)
+from canvas.potentials.derivatives import derivative_spec, requested_method
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
@@ -40,7 +45,7 @@ from canvas.io.schema import (
 
 # Autonomous discovery metadata for dynamic CLI catalog reflection
 TASK_NAME: str = "anharmonic"
-TASK_ALIASES = ('anharmonicity', 'ifc3', 'third_order', 'three_phonon')
+TASK_ALIASES = ANHARMONIC_ALIASES_CORE
 TASK_DESCRIPTION: str = (
     "Third-order anharmonic force constant (IFC3) tensor extraction, 3-phonon "
     "phase space, lifetimes, and RTA or iterative thermal conductivity."
@@ -51,6 +56,7 @@ TASK_DESCRIPTION: str = (
 # ==============================================================================
 
 ANHARMONIC_SPECS: List[ParamSpec] = [
+    derivative_spec(TASK_NAME),
     # --------------------------------------------------------------------------
     # Category 1: Core Engine & Structural Pre-Conditioning
     # --------------------------------------------------------------------------
@@ -525,7 +531,7 @@ def resolve_anharmonic_params(user_params: Optional[Dict[str, Any]] = None) -> D
             "displacement_symmetry", "symmetry_check", "qpoint_symmetry",
             "triplet_symmetry", "isotope_scattering", "s3_symmetrize", "auto_plot",
         ):
-            from canvas.phonon.schema import _parse_bool
+            from canvas.io.values import parse_bool as _parse_bool
 
             resolved[canonical] = _parse_bool(val, canonical)
         elif canonical in ("scattering_memory_mb", "bte_max_iterations"):
@@ -748,16 +754,8 @@ def resolve_anharmonic_params(user_params: Optional[Dict[str, Any]] = None) -> D
     if (resolved["ifc3_interpolation"] == "r0_average"
             and resolved["triplet_cutoff"] is not None):
         raise ValueError("A finite triplet_cutoff requires ifc3_interpolation=joint.")
+    resolved["derivative_method"] = requested_method(resolved)
     return resolved
-
-
-def _has_all_force_constants(params):
-    """Identify anharmonic runs that can proceed without a potential."""
-    return bool(params.get("input_fc3_file")) and (
-        bool(params.get("input_fc2_file"))
-        or (params.get("calculate_scattering") is False
-            and not params.get("output_fc2_file"))
-    )
 
 
 def generate_template(output_filename: Union[str, Path] = "task.in") -> Path:

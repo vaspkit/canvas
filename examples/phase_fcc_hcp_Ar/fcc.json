@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "qha",
+    "input_structure": "../tutorial_calls/qha_Ar/initial.POSCAR",
+    "pbc_dimension": 3,
+    "resume_calc": false,
+    "output_prefix": "fcc"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "qha": {
+    "eos_model": "bm3",
+    "strain_range": 0.14,
+    "num_volumes": 7,
+    "relax_atoms": false,
+    "force_tol": 0.001,
+    "finite_disp": 0.01,
+    "supercell_matrix": [
+      3,
+      3,
+      3
+    ],
+    "qpoint_mesh": [
+      4,
+      4,
+      4
+    ],
+    "temp_min": 0.0,
+    "temp_max": 40.0,
+    "temp_step": 20.0
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "auto_plot": false
+  }
+}

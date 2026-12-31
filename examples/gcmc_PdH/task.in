@@ -1,0 +1,29 @@
+[system]
+task_type = "mc"
+input_structure = "initial.POSCAR"
+
+[potential]
+potential_type = "mace"
+potential_file = "../../models/mace-mh-1.model"
+compute_device = "cpu"
+tensor_dtype = "float64"
+dataset_type = "omat_pbe"
+
+[mc]
+mc_mode = "gcmc"
+temperature_k = 300
+total_steps = 20
+sample_interval = 1
+random_seed = 24
+output_prefix = "gas"
+equilibration_steps = 4
+print_interval = 250
+traj_interval = 5
+pressures = [1.0, 10.0]
+reservoir_species = "H2"
+guest_species = "H"
+standard_mu_ev = -6.819745027580377
+dissociative_adsorption = true
+calculate_loading = true
+auto_plot = false
+

@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "conditional_shape"
+payload = {"lattice": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "families": [{"orbit": [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]], "equivalent_faces": true, "candidates": [{"name": "bare", "amount": 0, "excess_ev": 2, "area_a2": 10}]}, {"orbit": [[0, 0, 1], [0, 0, -1]], "equivalent_faces": true, "candidates": [{"name": "flat", "amount": 0, "excess_ev": 2, "area_a2": 10}, {"name": "r", "amount": 1, "excess_ev": 1, "area_a2": 10}]}], "mu_range_ev": [-2, 0], "mu_ev": 0}

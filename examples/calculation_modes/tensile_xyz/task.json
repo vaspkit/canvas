@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "tensile",
+    "input_structure": "initial.POSCAR",
+    "pbc_dimension": 3,
+    "resume_calc": false,
+    "output_prefix": "result"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "tensile": {
+    "lattice_dim": "3d",
+    "deformation_mode": "xyz",
+    "max_strain": 0.02,
+    "strain_step": 0.01,
+    "relax_transverse": false,
+    "force_tol": 0.0001,
+    "max_iters": 200,
+    "noise_amplitude": 0.0,
+    "random_seed": 42
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

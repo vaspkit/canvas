@@ -1,0 +1,25 @@
+{
+  "analysis_version": 1,
+  "tool": "surface_envelope",
+  "payload": {
+    "candidates": [
+      {
+        "name": "a",
+        "excess_ev": 2,
+        "amount": 0,
+        "area_a2": 10
+      },
+      {
+        "name": "b",
+        "excess_ev": 1,
+        "amount": 1,
+        "area_a2": 10
+      }
+    ],
+    "mu_range_ev": [
+      -2,
+      0
+    ],
+    "equivalent_faces": true
+  }
+}

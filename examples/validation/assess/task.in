@@ -1,0 +1,12 @@
+[system]
+task_type = "validation"
+input_structure = "host.extxyz"
+lattice_dim = "3D"
+[potential]
+potential_type = "lj"
+lj_epsilon = 0.1
+lj_sigma = 1.0
+lj_cutoff = 2.5
+[validation]
+output_dir = "out"
+automation = {"action": "assess", "repeats": [2, 1, 1], "hessian": true, "limits": {"net_force_ev_a": 1e-09, "reciprocity_ev_a2": 1e-06, "translation_ev_a2": 1e-06, "repeat_energy_ev_atom": 1e-09, "repeat_force_ev_a": 1e-09}}

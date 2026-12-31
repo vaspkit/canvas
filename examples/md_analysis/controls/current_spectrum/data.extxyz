@@ -1,0 +1,300 @@
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=0 Frame=1 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=10 Frame=2 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749474 61.80339887498949 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=20 Frame=3 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494745 -161.80339887498945 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=30 Frame=4 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494734 -161.80339887498948 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=40 Frame=5 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749473 61.80339887498945 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=50 Frame=6 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=60 Frame=7 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749474 61.80339887498955 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=70 Frame=8 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494756 -161.80339887498945 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=80 Frame=9 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494724 -161.80339887498954 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=90 Frame=10 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749473 61.8033988749894 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=100 Frame=11 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=110 Frame=12 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749481 61.803398874989924 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=120 Frame=13 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494774 -161.8033988749894 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=130 Frame=14 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494713 -161.80339887498957 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=140 Frame=15 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749473 61.803398874989355 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=150 Frame=16 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=160 Frame=17 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749477 61.80339887498963 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=170 Frame=18 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494784 -161.80339887498937 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=180 Frame=19 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.9016994374947 -161.8033988749896 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=190 Frame=20 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749473 61.8033988749893 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=200 Frame=21 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=210 Frame=22 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749477 61.80339887498968 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=220 Frame=23 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494962 -161.80339887498894 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=230 Frame=24 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.90169943749469 -161.80339887498963 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=240 Frame=25 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.9016994374947 61.803398874989256 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=250 Frame=26 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=260 Frame=27 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749478 61.803398874989725 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=270 Frame=28 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494806 -161.80339887498934 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=280 Frame=29 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494678 -161.80339887498965 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=290 Frame=30 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.9016994374947 61.80339887498923 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=300 Frame=31 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=310 Frame=32 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749478 61.80339887498978 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=320 Frame=33 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494816 -161.8033988749893 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=330 Frame=34 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494667 -161.80339887498968 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=340 Frame=35 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749468 61.80339887498917 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=350 Frame=36 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=360 Frame=37 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.9016994374948 61.803398874989824 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=370 Frame=38 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494827 -161.80339887498926 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=380 Frame=39 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.90169943749465 -161.8033988749897 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=390 Frame=40 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749468 61.80339887498912 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=400 Frame=41 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=410 Frame=42 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749501 61.80339887499121 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=420 Frame=43 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.90169943749484 -161.80339887498926 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=430 Frame=44 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.90169943749464 -161.80339887498974 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=440 Frame=45 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749447 61.803398874987714 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=450 Frame=46 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=460 Frame=47 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749481 61.80339887498991 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=470 Frame=48 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.90169943749451 -161.80339887499005 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=480 Frame=49 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494628 -161.80339887498977 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=490 Frame=50 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749447 61.80339887498768 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=500 Frame=51 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=510 Frame=52 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749503 61.80339887499131 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=520 Frame=53 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494862 -161.80339887498917 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=530 Frame=54 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494955 -161.80339887498894 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=540 Frame=55 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749467 61.80339887498899 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=550 Frame=56 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=560 Frame=57 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749483 61.80339887499001 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=570 Frame=58 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.90169943749521 -161.80339887498835 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=580 Frame=59 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494614 -161.80339887498982 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=590 Frame=60 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749444 61.80339887498758 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=600 Frame=61 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=610 Frame=62 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749463 61.8033988749887 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=620 Frame=63 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.90169943749489 -161.8033988749891 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=630 Frame=64 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494933 -161.80339887498903 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=640 Frame=65 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749466 61.80339887498889 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=650 Frame=66 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=660 Frame=67 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749484 61.80339887499009 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=670 Frame=68 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.90169943749524 -161.80339887498826 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=680 Frame=69 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494585 -161.80339887498988 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=690 Frame=70 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749486 61.80339887499019 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=700 Frame=71 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=710 Frame=72 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749463 61.803398874988794 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=720 Frame=73 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494912 -161.80339887498906 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=730 Frame=74 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494234 -161.80339887499073 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=740 Frame=75 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749463 61.803398874988794 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=750 Frame=76 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=760 Frame=77 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749486 61.80339887499019 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=770 Frame=78 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494585 -161.80339887498988 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=780 Frame=79 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.90169943749456 -161.80339887498994 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=790 Frame=80 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749484 61.8033988749901 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=800 Frame=81 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=810 Frame=82 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749507 61.803398874991586 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=820 Frame=83 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437495605 -161.80339887498735 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=830 Frame=84 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.90169943749489 -161.8033988749891 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=840 Frame=85 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749463 61.8033988749887 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=850 Frame=86 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=860 Frame=87 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749487 61.80339887499029 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=870 Frame=88 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437495285 -161.80339887498815 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=880 Frame=89 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437493857 -161.80339887499167 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=890 Frame=90 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749483 61.80339887499001 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=900 Frame=91 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=910 Frame=92 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749508 61.803398874991686 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=920 Frame=93 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.901699437494955 -161.80339887498894 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=930 Frame=94 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437494184 -161.80339887499088 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=940 Frame=95 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749503 61.80339887499131 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=950 Frame=96 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -100.0 200.0 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=960 Frame=97 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -80.90169943749488 61.80339887499038 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=970 Frame=98 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 -30.901699437495306 -161.8033988749881 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=980 Frame=99 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 30.90169943749384 -161.8033988749917 0.0
+1
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1:vel:R:3 pbc="T T T" Time=990 Frame=100 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+Ar 0.0 0.0 0.0 10 80.90169943749481 61.80339887498991 0.0

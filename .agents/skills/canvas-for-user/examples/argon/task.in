@@ -1,0 +1,17 @@
+[system]
+task_type = 'single_point'
+input_structure = 'initial.POSCAR'
+output_prefix = 'argon'
+
+[potential]
+potential_type = 'lj'
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[single_point]
+
+[execution]
+cpu_threads = none
+num_workers = 1
+inference_batch = 1

@@ -1,0 +1,64 @@
+{
+  "analysis_version": 1,
+  "tool": "edit_sites",
+  "payload": {
+    "structure": {
+      "lattice_a": [
+        [
+          16.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          16.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          16.0
+        ]
+      ],
+      "fractional": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0.25,
+          0,
+          0
+        ]
+      ],
+      "elements": [
+        "Li",
+        "F"
+      ],
+      "pbc": [
+        true,
+        true,
+        true
+      ]
+    },
+    "operation": "replace_species",
+    "parameters": {
+      "select_atoms": "1",
+      "element": "Na"
+    },
+    "info": {
+      "total_charge": 0
+    },
+    "properties": {
+      "mass": [
+        6,
+        19
+      ],
+      "charge": [
+        1,
+        -1
+      ]
+    }
+  }
+}

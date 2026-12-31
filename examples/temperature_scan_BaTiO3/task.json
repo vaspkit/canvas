@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "ferroelectricity",
+    "input_structure": "POSCAR",
+    "lattice_dim": "3D",
+    "output_prefix": "sample"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_file": "../../models/MACEField-MH-1.model",
+    "dataset_type": "pt_head",
+    "tensor_dtype": "float64",
+    "compute_device": "cpu"
+  },
+  "ferroelectricity": {
+    "fe_mode": "temperature_scan",
+    "polar_temperatures": [
+      100.0,
+      150.0,
+      200.0
+    ],
+    "polar_seeds": [
+      11,
+      22,
+      33
+    ],
+    "polar_steps": 6,
+    "polar_equil": 2,
+    "polar_interval": 1,
+    "polar_timestep": 0.5,
+    "polar_block": 2,
+    "polar_ensemble": "nvt_bussi",
+    "polar_supercell": [
+      1,
+      1,
+      1
+    ],
+    "reversible_branch": true
+  },
+  "execution": {
+    "cpu_threads": 1
+  }
+}

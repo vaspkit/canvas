@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from canvas.core.execution import execution_context, validate_execution_support
+from canvas.core.parameters import EXECUTION_SPECS
 from canvas.md.schema import sanitize_md_params
 
 from .schema import SELECTION_PARAMETERS
@@ -21,8 +22,10 @@ def execute_deck(params, filename, *, check, resume, receipt=None):
     mode = params.pop("active_learning_mode", "select")
     if mode not in ("select", "explore"):
         raise ValueError("active_learning_mode must be select or explore")
-    resources = {key: params.pop(key) for key in ("cpu_threads", "num_workers",
-                                                 "inference_batch") if key in params}
+    resources = {
+        spec.name: params.pop(spec.name)
+        for spec in EXECUTION_SPECS if spec.name in params
+    }
     validate_execution_support(resources, task="active_learning")
     potential_type = params.pop("potential_type", "mace")
     if potential_type != "mace":
@@ -45,11 +48,13 @@ def execute_deck(params, filename, *, check, resume, receipt=None):
             raise ValueError("explore requires positive integer total_steps")
         md_keys = ("ensemble_type", "timestep_fs", "temperature_k", "random_seed",
                    "friction_per_fs", "fix_com", "zero_angular_momentum",
+                   "cell_mode", "target_pressure", "target_pressure_2d", "target_force_1d",
+                   "taut_fs", "taup_fs", "nhc_length", "num_subcycles",
                    "exact_initial_temperature")
         md = {key: params.pop(key) for key in md_keys if key in params}
         md.setdefault("ensemble_type", "nve")
-        if md["ensemble_type"] not in ("nve", "nvt_langevin"):
-            raise ValueError("explore requires ensemble_type nve or nvt_langevin")
+        if md["ensemble_type"] not in ("nve", "nvt_langevin", "npt_mtk", "npt_berendsen"):
+            raise ValueError("explore requires NVE, Langevin NVT or NPT")
         sanitize_md_params(dict(md, total_steps=steps))
     selection_keys = {spec.name for spec in SELECTION_PARAMETERS}
     if params.keys() - selection_keys:

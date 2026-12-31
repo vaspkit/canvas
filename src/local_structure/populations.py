@@ -105,3 +105,55 @@ def occupancy(structure, filename, rows):
         interstitials=sum(max(0, s["occupancy"] - 1) for s in sites),
         substitutions=sum(s["substitution"] for s in sites),
     )
+
+
+def track_groups(frames, cell, pbc=(True, True, True)):
+    """Track groups by persistent member IDs and their supplied Cartesian centers.
+
+    Each group has keys atom_ids and center_a. One-to-one overlap retains
+    identity. Splits and mergers start new tracks with explicit parent links.
+    """
+    from canvas.core.geometry import minimum_image
+
+    previous, events, tracked = [], [], []
+    serial = 0
+    for t, groups in enumerate(frames):
+        seen, current = set(), []
+        for group in groups:
+            ids = group.get("atom_ids")
+            if not ids or len(set(ids)) != len(ids) or seen.intersection(ids):
+                raise ValueError("Ambiguous group identity. Supply unique persistent member IDs.")
+            seen.update(ids)
+            center = np.asarray(group["center_a"], float)
+            if center.shape != (3,) or not np.isfinite(center).all():
+                raise ValueError("Require a resolved Cartesian group center.")
+            parents = [old for old in previous if set(old["atom_ids"]).intersection(ids)]
+            current.append(dict(atom_ids=sorted(ids), center_a=center, parents=parents))
+        children = {row["id"]:sum(any(x["id"] == row["id"] for x in g["parents"]) for g in current)
+                    for row in previous}
+        for old in previous:
+            if not children[old["id"]]:
+                events.append(dict(frame=t, kind="annihilation", id=old["id"]))
+        for row in sorted(current,key=lambda r:r["atom_ids"]):
+            parents = row.pop("parents")
+            origins = [x["id"] for x in parents]
+            if len(origins) == 1 and children[origins[0]] == 1:
+                row["id"] = origins[0]
+                dx = row["center_a"]-parents[0]["center_a"]
+                step = minimum_image(dx, cell, pbc)
+                if not np.allclose(dx,step,rtol=0,atol=1e-9):
+                    events.append(dict(frame=t,kind="boundary_crossing",id=row["id"],
+                                       image_shift=np.rint((step-dx)@np.linalg.inv(cell)).astype(int).tolist()))
+            else:
+                row["id"] = serial
+                serial += 1
+                types = ["nucleation"] if not origins else []
+                if len(origins) > 1:
+                    types.append("merge")
+                if any(children[i] > 1 for i in origins):
+                    types.append("split")
+                for kind in types:
+                    events.append(dict(frame=t,kind=kind,id=row["id"],parents=origins))
+        tracked.append([row["id"] for row in current])
+        previous = current
+    return dict(track_ids=tracked, events=events)

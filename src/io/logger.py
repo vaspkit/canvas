@@ -37,6 +37,12 @@ def resolve_output_logfile(params: Dict[str, Any]) -> str:
     return DEFAULT_OUTPUT_LOG
 
 
+def trajectory_interval(params, interval):
+    """Keep explicit zero and use the log stride for an unset trajectory stride."""
+    stride = params.get("traj_interval", params.get("ntraj"))
+    return interval if stride is None else int(stride)
+
+
 class OutputManager:
     """
     Function:
@@ -56,9 +62,7 @@ class OutputManager:
         self.print_interval = int(
             params.get("print_interval", params.get("nprint", 2))
         )
-        self.traj_interval = int(
-            params.get("traj_interval", params.get("ntraj", self.print_interval))
-        )
+        self.traj_interval = trajectory_interval(params, self.print_interval)
         self.unwrap_positions = bool(
             params.get("unwrap_positions", params.get("unwrap", False))
         )
@@ -127,7 +131,7 @@ class OutputManager:
             "╔══════════════════════════════════════════════════════════════════════════════╗",
             "║                                                                              ║",
             "║             ____     _      _   _  __     __    _      ____              ║",
-            "║            / ___|   / \    | \ | | \ \   / /   / \    / ___|             ║",
+            r"║            / ___|   / \    | \ | | \ \   / /   / \    / ___|             ║",
             r"║           | |      / _ \   |  \| |  \ \ / /   / _ \   \___ \             ║",
             r"║           | |___  / ___ \  | |\  |   \ V /   / ___ \   ___) |            ║",
             r"║            \____|/_/   \_\ |_| \_|    \_/   /_/   \_\ |____/             ║",

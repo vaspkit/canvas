@@ -29,6 +29,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from canvas.potentials.derivatives import derivative_spec, requested_method
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
@@ -45,6 +46,7 @@ TASK_DESCRIPTION: str = "Second-order elastic constants (SOEC) & polycrystalline
 # ==============================================================================
 
 SOEC_SPECS: List[ParamSpec] = [
+    derivative_spec(TASK_NAME),
     # --------------------------------------------------------------------------
     # Category 1: Continuum Dimensionality & Core Calculation Formalism
     # --------------------------------------------------------------------------
@@ -336,6 +338,8 @@ def resolve_soec_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[st
         resolved["section_plane"] = " ".join(map(str, indices))
 
     # Backward compatibility bridge for elasticity tensor solvers
+    if resolved["lattice_dim"] is not None:
+        resolved["lattice_dim"] = str(resolved["lattice_dim"]).lower()
     resolved["dimension"] = resolved["lattice_dim"]
     resolved["dim"] = resolved["lattice_dim"]
     resolved["method"] = resolved.get("soec_method", resolved.get("toec_method"))
@@ -349,6 +353,7 @@ def resolve_soec_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[st
     resolved["temperature"] = resolved.get("temperature_k", 0.0)
     resolved["temp"] = resolved.get("temperature_k", 0.0)
 
+    resolved["derivative_method"] = requested_method(resolved)
     return resolved
 
 

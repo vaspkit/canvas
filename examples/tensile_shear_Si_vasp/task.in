@@ -1,0 +1,30 @@
+[SYSTEM]
+task_type = tensile
+input_structure = initial.POSCAR
+lattice_dim = 3D
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[POTENTIAL]
+potential_type = vasp
+vasp_binary = ./vasp_std
+vasp_mpi_launcher = ./mpirun
+vasp_mpi_ranks = 2
+incar_file = INCAR
+kpoints_file = KPOINTS
+potcar_file = POTCAR
+
+[TENSILE]
+output_prefix = Si
+deformation_mode = x
+max_strain = 0.03
+strain_step = 0.03
+relax_transverse = true
+relax_shear = true
+transverse_method = joint_lbfgs
+transverse_stress_tol = 0.05
+force_tol = 0.001
+noise_amplitude = 0.0

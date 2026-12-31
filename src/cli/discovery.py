@@ -33,6 +33,7 @@ def operations():
             for name in sorted(OPERATIONS)
         },
         "postprocessing": {
+            "analyze": "Evaluate registered scientific analyses on inline data.",
             "md.concat": "Concatenate sequential ExtXYZ trajectory segments.",
             "replot": "Render a figure from saved scientific data.",
         },
@@ -116,9 +117,16 @@ def _node_template(name):
         "select_candidates": {"count": 1},
         "filter_candidates": {},
         "collect_structures": {},
+        "materials_profile": {},
     }
     port = "candidates" if name.endswith("_candidates") else "structure"
     inputs = {port: f"@inputs.{port}"}
+    if name == "analyze":
+        from canvas.analysis_tools import template
+
+        request = template()
+        values[name] = {k: request[k] for k in ("tool", "payload")}
+        inputs = {}
     if name == "collect_structures":
         inputs = {"first": "@inputs.structure"}
     return {
@@ -149,6 +157,7 @@ def describe_operation(name):
             for section, specs in groups.items()
         }
     elif family == "md_analysis":
+        from canvas.core.parameters import EXECUTION_SPECS
         from canvas.md.request import TRAJECTORY_SPECS, template
 
         document = template(short_name)
@@ -160,6 +169,10 @@ def describe_operation(name):
                 for spec in TRAJECTORY_SPECS
             },
         }
+        if "execution" in document:
+            entry["sections"]["execution"] = {
+                spec.name: parameter(spec, spec.default) for spec in EXECUTION_SPECS
+            }
         document["analysis_params"] = {
             key: field["default"] for key, field in fields.items()
             if field["required"]
@@ -188,6 +201,13 @@ def describe_operation(name):
     elif family == "workflow":
         document = {"workflow_inspection_version": 1, "operation": short_name,
                     "run": "workflow_output"}
+    elif name == "analyze":
+        from canvas.analysis_tools import template, tools
+
+        document = template()
+        entry["tools"] = {
+            key: str(inspect.signature(fn)) for key, fn in tools().items()
+        }
     elif name == "md.concat":
         document = {"md_concat_version": 1,
                     "trajectories": ["segment-1.extxyz", "segment-2.extxyz"],
@@ -282,6 +302,10 @@ def request_schema(name):
             {"required": ["filename"], "properties": {"filename": {"type": "string"}}},
             {"required": ["temperatures_k", "diffusion_cm2_s"]},
         ]
+    if name == "analyze":
+        properties["tool"]["enum"] = sorted(entry["tools"])
+        properties["payload"] = {"type": "object"}
+        required.extend(["tool", "payload"])
     if name == "md.concat":
         properties["trajectories"].update(minItems=1, items={"type": "string"})
     if entry["family"] == "calculation":
@@ -303,6 +327,12 @@ def request_schema(name):
 
 def render_template(name, format_name="json"):
     """Serialize the canonical request, or the native calculation INI deck."""
+    if name == "materials_profile":
+        from canvas.workflow.template import profile_template
+
+        if format_name != "json":
+            raise ValueError("A materials profile is a JSON workflow preset")
+        return json.dumps(profile_template(), indent=2)
     entry = describe_operation(name)
     if format_name not in entry["formats"]:
         raise ValueError(f"{name} does not support {format_name} templates.")

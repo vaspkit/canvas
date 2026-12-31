@@ -1,0 +1,83 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "hysteresis_BaTiO3",
+  "output_directory": "workflow_output",
+  "max_workers": 1,
+  "cpu_budget": 1,
+  "inputs": {
+    "structure": {
+      "file": "POSCAR",
+      "lattice_dim": "3D"
+    }
+  },
+  "defaults": {
+    "potential": {
+      "potential_type": "mace_field",
+      "potential_file": "../../models/MACEField-MH-1.model",
+      "dataset_type": "pt_head",
+      "tensor_dtype": "float64",
+      "compute_device": "cpu"
+    }
+  },
+  "nodes": [
+    {
+      "id": "soft",
+      "task_type": "ferroelectricity",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "fe_mode": "soft_mode",
+        "polar_reference": "reference.vasp",
+        "path_points": 3
+      },
+      "plot": {
+        "auto_plot": false
+      }
+    },
+    {
+      "id": "positive",
+      "task_type": "ferroelectricity",
+      "inputs": {
+        "structure": "@soft.positive_structure"
+      },
+      "parameters": {
+        "fe_mode": "hysteresis",
+        "field_values": [
+          0.001,
+          0,
+          -0.001,
+          0,
+          0.001
+        ],
+        "switch_force_tol": 0.0001,
+        "field_refinements": 0
+      },
+      "plot": {
+        "auto_plot": false
+      }
+    },
+    {
+      "id": "negative",
+      "task_type": "ferroelectricity",
+      "inputs": {
+        "structure": "@soft.negative_structure"
+      },
+      "parameters": {
+        "fe_mode": "hysteresis",
+        "field_values": [
+          0.001,
+          0,
+          -0.001,
+          0,
+          0.001
+        ],
+        "switch_force_tol": 0.0001,
+        "field_refinements": 0
+      },
+      "plot": {
+        "auto_plot": false
+      }
+    }
+  ]
+}

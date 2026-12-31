@@ -22,6 +22,8 @@ import numpy as np
 from scipy.integrate import trapezoid
 
 from canvas.constants import HBAR_PLANCK_EV_PER_THZ
+from canvas.core import _native
+from canvas.core.execution import current_execution
 from canvas.core.selector import AtomGroup, AtomSelector
 from canvas.core.structure import Structure
 from canvas.phonon.dos import PhononDosIntegrator
@@ -66,6 +68,9 @@ class PhononUnfoldingEngine:
         """
         self.fc = fc_data
         self.params = resolve_unfolding_params(params)
+        from canvas.io.plot_runtime import automatic_plot
+
+        self._auto_plot = automatic_plot(params)
         sources = getattr(params, "sources", {})
         explicit = {
             UNFOLDING_ALIASES.get(str(key).strip().lower(), str(key).strip().lower())
@@ -135,6 +140,7 @@ class PhononUnfoldingEngine:
             enforce_asr=self.enforce_asr,
             asr_mode=self.params["asr_type"],
         )
+        self.solver._execution_params = current_execution(self.params)
         self.projector = UnfoldingProjector(self.mapper)
 
         # Resolve declarative atom selection groups via canvas.core.selector.AtomSelector
@@ -337,12 +343,31 @@ class PhononUnfoldingEngine:
         w_min = min(-1.5, float(np.min(flat_w)) * 1.15 - 1.0)
         w_grid = np.linspace(w_min, w_max, self.num_omega, dtype=np.float64)
 
+        return self._gaussian_map(freqs, weights, w_grid, self.smearing)
+
+    @staticmethod
+    def _gaussian_map(freqs, weights, w_grid, sigma):
         n_q = len(freqs)
-        ebs_map = np.zeros((self.num_omega, n_q), dtype=np.float64)
 
-        two_sigma2 = 2.0 * (self.smearing**2)
-        prefactor = 1.0 / (math.sqrt(2.0 * math.pi) * self.smearing)
+        two_sigma2 = 2.0 * (sigma**2)
+        prefactor = 1.0 / (math.sqrt(2.0 * math.pi) * sigma)
 
+        if (isinstance(freqs, np.ndarray) and isinstance(weights, np.ndarray)
+                and isinstance(w_grid, np.ndarray) and w_grid.ndim == 1
+                and freqs.ndim == 2 and weights.shape == freqs.shape
+                and freqs.dtype == weights.dtype == w_grid.dtype == np.float64
+                and np.isfinite(two_sigma2) and two_sigma2 > 0):
+            native = _native.select("gaussian", n_q >= 4 and
+                                    freqs.size * len(w_grid) >= 65536)
+            if native:
+                out = np.zeros((n_q, len(w_grid)))
+                native(n_q, freqs.shape[1], len(w_grid),
+                       np.ascontiguousarray(freqs), np.ascontiguousarray(weights),
+                       np.ascontiguousarray(w_grid), float(two_sigma2),
+                       float(prefactor), out)
+                return w_grid, out.T.copy()
+
+        ebs_map = np.zeros((len(w_grid), n_q), dtype=np.float64)
         for i_q in range(n_q):
             q_freqs = freqs[i_q]
             q_weights = weights[i_q]
@@ -477,9 +502,8 @@ class PhononUnfoldingEngine:
             irred_freqs = np.zeros((n_irred, dim_sc), dtype=np.float64)
             irred_proj = np.zeros((n_irred, dim_sc, n_channels), dtype=np.float64)
 
-            for i_irr, kf in enumerate(irred_k_frac):
-                k_cart = kf @ b_sc
-                freqs, evecs = self.solver.solve(k_cart)
+            solutions = self.solver._ordered_solutions(kf @ b_sc for kf in irred_k_frac)
+            for i_irr, (freqs, evecs) in enumerate(solutions):
                 irred_freqs[i_irr] = freqs
                 prob = np.abs(evecs) ** 2
                 for ch_i, dofs in enumerate(channel_dof_indices):
@@ -600,9 +624,8 @@ class PhononUnfoldingEngine:
         unique_evecs: List[np.ndarray] = []
         log_step_k = max(1, n_unique // 5)
 
-        for idx_k, k_frac in enumerate(unique_k_sc, start=1):
-            k_cart = k_frac @ b_sc
-            freqs, evecs = self.solver.solve(k_cart)
+        solutions = self.solver._ordered_solutions(k @ b_sc for k in unique_k_sc)
+        for idx_k, (freqs, evecs) in enumerate(solutions, start=1):
             unique_evals.append(freqs)
             unique_evecs.append(evecs)
 
@@ -734,6 +757,8 @@ class PhononUnfoldingEngine:
             zpe_ev=zpe_ev,
             reference_primitive=self.mapper.primitive,
             unfolding_supercell=self.mapper.supercell,
+            gamma_only=self.solver.gamma_only,
+            numerical_smearing_thz=self.smearing,
         )
         if generated_path:
             result._automatic_path_restarts = tuple(sorted(self._path_restarts - {0}))
@@ -760,7 +785,8 @@ class PhononUnfoldingEngine:
             result.save_dos_dat(f"{prefix}_phonon_unfolded_dos.dat")
         report = self.params.get("output_phonon_file") or f"{prefix}_phonon_unfolding_report.txt"
         result.save_report_txt(report)
-        result.plot_both(prefix=f"{prefix}_phonon",
+        if self._auto_plot:
+            result.plot_both(prefix=f"{prefix}_phonon",
                          kdos_file=self.params.get("output_phonon_plot"),
                          fatbands_file=self.params.get("output_fatband_plot"))
         if output_fc := self.params.get("output_fc_file"):

@@ -1,0 +1,9 @@
+[request]
+name = md.layer_profile
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+follow_selection = [0]
+bins = 4
+block_frames = 2

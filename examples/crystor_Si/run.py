@@ -25,7 +25,7 @@ CONFIG = {
     "system": {
         "task_type": "crystor",
         "input_structure": "initial.POSCAR",
-        "pbc_dimension": 3,
+        "lattice_dim": "3D",
         "resume_calc": False,
     },
     "potential": {
@@ -37,7 +37,6 @@ CONFIG = {
     },
     "crystor": {
         "target_formula": "Si",
-        "lattice_dim": "3D",
         "formula_units": "8",
         "symmetry_groups": "227",
         "target_phases": 1,

@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "spatial_fields"
+payload = {"labels": [0, 0, 2], "volumes_a3": [10, 10, 10], "masses_amu": [40, 40, 40], "velocities_m_s": [[100, 0, 0], [-100, 0, 0], [1, 0, 0]], "virial_ev": [[[0, 0, 0], [0, 0, 0], [0, 0, 0]], [[0, 0, 0], [0, 0, 0], [0, 0, 0]], [[0, 0, 0], [0, 0, 0], [0, 0, 0]]], "heat_ev_a_fs": [[1, 0, 0], [1, 0, 0], [0, 0, 0]], "displacement_a": [[1, 0, 0], [1, 0, 0], [1, 0, 0]], "duration_fs": 10, "order": [0.0, 1.0, 0.0]}

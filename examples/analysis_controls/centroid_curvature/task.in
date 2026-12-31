@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "centroid_curvature"
+payload = {"steps_a": [0.1, 0.2], "seeds": [1, 2], "free_energy_ev": [[[-0.01, 0, -0.01], [-0.04, 0, -0.04]], [[-0.01, 0, -0.01], [-0.04, 0, -0.04]]], "temperature_k": 125.0, "direction": [[1.0, 0, 0]], "auxiliary_frequency_thz": 3.0}

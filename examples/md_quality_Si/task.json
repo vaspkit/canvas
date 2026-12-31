@@ -1,0 +1,13 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "trajectory_quality",
+  "trajectories": [],
+  "trajectory_options": {},
+  "analysis_params": {
+    "filename": "OSZICAR",
+    "timestep_fs": 3.0,
+    "block_frames": 20
+  },
+  "analysis_output": "result.json",
+  "plot": true
+}

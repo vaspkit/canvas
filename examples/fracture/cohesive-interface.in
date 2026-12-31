@@ -1,0 +1,15 @@
+[SYSTEM]
+task_type = 'fracture'
+input_structure = 'CuNi.extxyz'
+pbc_dimension = 2
+
+[POTENTIAL]
+potential_type = 'eam'
+potential_file = '../mode_validation/fracture_relaxed_Cu/CuNi.eam.alloy'
+
+[FRACTURE]
+fracture_type = 'interface'
+separation_range = [-0.4, 8.0]
+separation_step = 0.05
+split_after = 8
+output_prefix = 'sample'

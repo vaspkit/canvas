@@ -20,7 +20,7 @@ canvas task.in
 canvas --run task.json
 ```
 
-All calculation outputs are written under [the benchmark tree](../../benchmark/coexistence/). After an INI or JSON run, `python run.py --report-only` reads the summary from the output directory configured in `task.json`. For an independent confirmation campaign, give both `output_directory` and `output_prefix` new paths and choose a new master seed.
+All calculation outputs are written under the benchmark tree (local archive `benchmark/coexistence`). After an INI or JSON run, `python run.py --report-only` reads the summary from the output directory configured in `task.json`. For an independent confirmation campaign, give both `output_directory` and `output_prefix` new paths and choose a new master seed.
 
 ## Sampling protocol
 
@@ -44,4 +44,4 @@ CANVAS locates the interfaces from a smoothed profile of local crystalline order
 
 The reference is the **933.473 K** ITS-90 aluminium freezing fixed point at **101 325 Pa**. The Python report prints the model zero-velocity temperature, its bootstrap interval, the signed difference in kelvin and the relative difference only for a resolved bracket at the reference pressure. The fixed point is independent of endpoint selection. [NIST ITS-90](https://www.nist.gov/si-redefinition/kelvin/kelvin-its-90) · [NIST SRM 1744](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication260-124.pdf)
 
-The separately archived short feasibility runs start from a deliberately joined solid and liquid block to measure local cost and tracking. Their sampling history differs from the independent preparation used by this deck. [Budget pilot and archived-data replay](../../benchmark/coexistence/al-budget-20261212/report.md)
+The separately archived short feasibility runs start from a deliberately joined solid and liquid block to measure local cost and tracking. Their sampling history differs from the independent preparation used by this deck. Budget pilot and archived-data replay (local archive `benchmark/coexistence/al-budget-20261212/report.md`)

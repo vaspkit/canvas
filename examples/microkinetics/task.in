@@ -1,0 +1,13 @@
+[system]
+task_type = microkinetics
+
+[microkinetics]
+mk_species = ["empty", "A"]
+mk_stoich = [[-1, 1]]
+mk_rates_s = [[3.0, 1.0]]
+mk_initial = [1.0, 0.0]
+mk_times_s = [0.0, 0.25, 1.0, 4.0]
+mk_temperature_k = 300.0
+mk_valid_k = [250.0, 350.0]
+mk_source = Analytic adsorption pair
+mk_standard_state = unit gas activity at 1 bar

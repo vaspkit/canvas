@@ -1,0 +1,14 @@
+{
+  "active_learning_version": 2,
+  "command": "refresh-feedback",
+  "parameters": {
+    "reports": [
+      "results/measured.json"
+    ],
+    "dataset": "results/dataset",
+    "committee": "initial/accepted_models.json",
+    "output": "results/refreshed",
+    "lower_threshold": 0.05,
+    "force_error_threshold": 0.3
+  }
+}

@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "thermal_desorption"
+payload = {"temperature_k": [300, 320, 340, 360], "heating_k_s": 2, "initial": [1, 0], "capacities": [1], "release_ev": [0.6], "release_hz": [1000000], "escape_ev": 0, "escape_hz": 0.05, "recapture_hz": [0]}

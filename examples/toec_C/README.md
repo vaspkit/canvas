@@ -10,7 +10,7 @@ The repeat length is 2.56 Å along x and the two transverse axes have vacuum. Sa
 
 ## Reproduce
 
-The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
+The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `models/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
 
 Use this directory as the working directory for the three companion decks.
 Outputs go to separate benchmark directories.
@@ -51,9 +51,9 @@ the quantities and tolerance windows listed below.
 - Strain energies measured 0 to 0.02175049 eV. The maximum difference was 3.55271e-15 eV against a 2e-06 eV tolerance.
 - Axial third-order modulus measured -1489.5282 nN. The maximum difference was 7.04858e-12 nN against a 2 nN tolerance.
 
-- [Execution receipt](../../benchmark/example_outputs/toec_C/small_mace_20261124/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/toec_C/small_mace_20261124/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/toec_C/small_mace_20261124/publication/strain_energy.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/toec_C/small_mace_20261124/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/toec_C/small_mace_20261124/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/toec_C/small_mace_20261124/publication/strain_energy.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

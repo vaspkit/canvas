@@ -1,0 +1,104 @@
+{
+  "analysis_version": 1,
+  "tool": "phase_field_parameters",
+  "payload": {
+    "records": [
+      {
+        "property": "C",
+        "unit": "GPa",
+        "values": [
+          [
+            120,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            120,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            120,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            120,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            120,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            120
+          ]
+        ],
+        "axes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ],
+        "uncertainty": 0.1,
+        "temperature_k": 300,
+        "reference_phase": "cubic",
+        "fit_range": [
+          -0.01,
+          0.01
+        ],
+        "boundary": "fixed E",
+        "shear": "engineering",
+        "voigt_order": [
+          "xx",
+          "yy",
+          "zz",
+          "yz",
+          "xz",
+          "xy"
+        ],
+        "source": "analytic"
+      }
+    ],
+    "required": {
+      "C": "GPa",
+      "L": "m3/J/s"
+    },
+    "kinetics": [
+      "L"
+    ]
+  }
+}

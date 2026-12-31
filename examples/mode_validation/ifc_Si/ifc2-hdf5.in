@@ -1,0 +1,21 @@
+[SYSTEM]
+task_type = 'phonon'
+input_structure = 'POSCAR'
+pbc_dimension = 3
+
+[PHONON]
+input_fc_file = 'fc2.hdf5'
+ifc_supercell_file = 'SPOSCAR'
+supercell_matrix = [3, 3, 3]
+auto_relax = false
+asr_type = 'none'
+output_fc_file = 'exported-fc2.hdf5'
+output_prefix = 'result'
+
+[PLOT]
+auto_plot = false
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1

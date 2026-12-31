@@ -1,0 +1,39 @@
+{
+  "analysis_version": 1,
+  "tool": "basin_escape",
+  "payload": {
+    "internal_s": [
+      [
+        0,
+        4
+      ],
+      [
+        6,
+        0
+      ]
+    ],
+    "exits_s": [
+      [
+        1,
+        0
+      ],
+      [
+        0,
+        2
+      ]
+    ],
+    "entry": 0,
+    "exit_jumps_a": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        -1,
+        0,
+        0
+      ]
+    ]
+  }
+}

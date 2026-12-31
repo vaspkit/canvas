@@ -25,7 +25,7 @@ CONFIG = {
     "system": {
         "task_type": "tensile",
         "input_structure": "initial.POSCAR",
-        "pbc_dimension": 3,
+        "lattice_dim": "3D",
         "resume_calc": False,
     },
     "potential": {
@@ -36,7 +36,6 @@ CONFIG = {
         "dataset_type": "omat_pbe",
     },
     "tensile": {
-        "lattice_dim": "3d",
         "deformation_mode": "z",
         "max_strain": 0.4,
         "strain_step": 0.01,

@@ -65,7 +65,7 @@ class SavedPlotTests(unittest.TestCase):
         write_receipt(path, records)
         before = path.read_bytes()
         records["_arrays"]["value"] = np.array([22])
-        with patch("canvas.workflow.artifacts.atomic_write", side_effect=OSError("disk")):
+        with patch("canvas.io.json_files.atomic_write", side_effect=OSError("disk")):
             with self.assertRaises(OSError):
                 write_receipt(path, records)
         self.assertEqual(before, path.read_bytes())
@@ -264,7 +264,8 @@ class SavedPlotTests(unittest.TestCase):
                    return_value=self.root / "feedback.json") as run:
             self.assertEqual(main(["--run", str(deck)]), 0)
             run.assert_called_once_with(self.root / "selection", self.root / "dataset",
-                                        self.root / "feedback.json", force_error_threshold=.15)
+                                        self.root / "feedback.json", property_limits={},
+                                        force_error_threshold=.15)
 
     def test_active_learning_saved_uncertainty_replots_without_a_model(self):
         report = self.root / 'selection.json'

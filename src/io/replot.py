@@ -10,11 +10,11 @@ from canvas.io.plot_config import load_plot_config
 def template():
     """Return a relocatable request with optional fields shown explicitly."""
     return dict(plot_request_version=1, plot_data='result.pdf.plot.json',
-                plot_config_file=None, plot_output=None, analysis=None)
+                plot_config_file=None, plot_output=None, analysis=None, plot_receipt=None)
 
 
 def render_request(request, base=None, *, validate_only=False, request_path=None,
-                   protected_paths=()):
+                   protected_paths=(), observe=None):
     """Resolve all request paths from the CLI directory or request file."""
     if (not isinstance(request, dict) or type(request.get('plot_request_version')) is not int
             or request['plot_request_version'] != 1
@@ -36,7 +36,8 @@ def render_request(request, base=None, *, validate_only=False, request_path=None
     output = resolve('plot_output')
     config = load_plot_config({'plot_config_file': resolve('plot_config_file')},
                               launch_dir=base)
-    inputs = [path, resolve("plot_config_file"), request_path]
+    receipt = resolve("plot_receipt")
+    inputs = [path, *config.files, request_path, receipt]
     for protected in protected_paths:
         if protected is not None:
             check_output_path(protected, inputs)
@@ -44,6 +45,13 @@ def render_request(request, base=None, *, validate_only=False, request_path=None
     if output is not None:
         check_output_path(output, inputs)
     saved = json.loads(path.read_text(encoding='utf-8'))
+    if observe is not None:
+        observed = [path, *config.files]
+        if receipt:
+            observed.append(receipt)
+        if isinstance(saved, dict) and saved.get("arrays") and 'plot_data_version' in saved:
+            observed.append(path.parent / saved["arrays"])
+        observe("input_files", observed)
     if isinstance(saved, dict) and 'plot_data_version' in saved:
         from canvas.io.plot_data import read_plot_archive, replot_data
 
@@ -57,9 +65,11 @@ def render_request(request, base=None, *, validate_only=False, request_path=None
         output = output.with_suffix('.' + config['figure_format'])
         check_output_path(output, [*inputs, path.parent / saved.get("arrays", "")])
         if validate_only:
-            read_plot_archive(path)
+            read_plot_archive(path, receipt=receipt, config=config)
             return []
-        return replot_data(path, output, config)
+        return replot_data(path, output, config, receipt=receipt)
+    if receipt is not None:
+        raise ValueError("plot_receipt requires a .plot.json archive")
     if isinstance(saved, dict) and request.get('analysis') is None:
         if {'model_name', 'raw_volumes', 'raw_energies', 'fitted_params'} <= saved.keys():
             from canvas.eos.result import EOSResult

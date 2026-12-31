@@ -4,11 +4,12 @@ from collections import Counter
 from copy import deepcopy
 from functools import reduce
 from math import gcd
+from pathlib import Path
 
 import numpy as np
 
 from canvas.core.structure import Structure
-from canvas.potentials.ml import ML_TYPES
+from canvas.potentials.mlip.ml import INFERENCE_TYPES
 from canvas.workflow.artifacts import clone_structure, digest, digest_file
 
 FILTER_DEFAULTS = {
@@ -22,6 +23,7 @@ FILTER_DEFAULTS = {
     "position_tolerance_angstrom": 0.05,
     "strain_tolerance": 0.03,
     "mapping_search_limit": 2000000,
+    "objectives": {},
 }
 
 
@@ -57,11 +59,17 @@ def relaxed_candidate(result, structure, params):
         "dataset_type": native.get("dataset_type"),
         "tensor_dtype": native.get("tensor_dtype", "auto"),
     }
-    if potential_type in ("mace", "hyff", "sw", "tersoff", "meam", *ML_TYPES):
+    if potential_type in ("mace", "mace_field", "sw", "tersoff", "meam", *INFERENCE_TYPES):
         model["model_sha256"] = digest_file(native["potential_file"])
+        if potential_type == "hyff":
+            model["architecture_sha256"] = digest_file(
+                Path(native["potential_file"]).with_suffix(".json")
+            )
         if potential_type == "meam":
             model["library_sha256"] = digest_file(native["library_file"])
             model["meam_elements"] = native["meam_elements"]
+    elif potential_type == "vasp":
+        model = dict(potential_type="vasp", **native["vasp_identity"])
     elif potential_type == "eam":
         model["model_sha256"] = native.get("eam_model_sha256") or digest_file(native["potential_file"])
         model["pair_style"] = native.get("pair_style")
@@ -164,6 +172,11 @@ def validate_filter(parameters):
             or (key == "position_tolerance_angstrom" and value == 0)
         ):
             raise ValueError(f"{key} must be finite and nonnegative")
+    goals = values["objectives"]
+    if (not isinstance(goals, dict) or any(
+            not isinstance(key, str) or not key or goal not in ("min", "max")
+            or key in ("energy_ev", "enthalpy_ev") for key, goal in goals.items())):
+        raise ValueError("Use per-atom objectives mapped to min or max")
     return values
 
 
@@ -183,6 +196,51 @@ def candidate_record(candidate, *, index, status="succeeded", **provenance):
 def records_envelope(records, **metadata):
     """Keep record collections typed after portable JSON serialization."""
     return {"candidate_records_version": "1.0", "records": records, **metadata}
+
+
+def _pareto(rows, objectives, limit):
+    """Minimize finite signed objectives in one model/composition group.
+
+    The optional quota uses greedy farthest-point sampling in the normalized
+    objective space. Start at the existing energy-ranked representative.
+    """
+    valid, vectors = [], []
+    for row in rows:
+        values = [row["candidate"]["metrics"].get(key) for key in objectives]
+        if any(value is None or not np.isfinite(value) for value in values):
+            row["selection_reasons"].append("missing_objective")
+            continue
+        valid.append(row)
+        vectors.append([v if goal == "min" else -v
+                        for v, goal in zip(values, objectives.values())])
+    if not valid:
+        return []
+    matrix = np.array(vectors, float)
+    front = []
+    for i, vector in enumerate(matrix):
+        dominated = np.all(matrix <= vector, axis=1) & np.any(matrix < vector, axis=1)
+        if dominated.any():
+            valid[i]["selection_reasons"].append("dominated")
+            valid[i]["dominated_by"] = valid[np.flatnonzero(dominated)[0]]["candidate_id"]
+        else:
+            front.append(i)
+    if limit and len(front) > limit:
+        raw = matrix[front]
+        span = np.ptp(raw, axis=0)
+        scaled = (raw - raw.min(axis=0)) / np.where(span > 0, span, 1)
+        nearest = np.full(len(front), np.inf)
+        chosen = []
+        for _ in range(limit):
+            i = int(nearest.argmax())
+            chosen.append(i)
+            delta = scaled - scaled[i]
+            nearest = np.minimum(nearest, np.einsum("ij,ij->i", delta, delta))
+            nearest[i] = -1
+        for i, index in enumerate(front):
+            if i not in chosen:
+                valid[index]["selection_reasons"].append("representative_quota")
+        front = [front[i] for i in chosen]
+    return [valid[index] for index in front]
 
 
 def filter_candidates(envelope, parameters):
@@ -313,12 +371,17 @@ def filter_candidates(envelope, parameters):
             if row["selection_reasons"]:
                 continue
             maximum = values["max_candidates"]
-            if maximum is not None and len(retained) >= maximum:
+            if not values["objectives"] and maximum is not None and len(retained) >= maximum:
                 row["selection_reasons"].append("maximum_candidates")
                 continue
-            row["selection_status"] = "selected"
-            row["selection_rank"] = len(retained) + 1
             retained.append(row)
+        if values["objectives"]:
+            if pressure and "energy_per_atom_ev" in values["objectives"]:
+                raise ValueError("Use enthalpy at nonzero pressure")
+            retained = _pareto(retained, values["objectives"], values["max_candidates"])
+        for rank, row in enumerate(retained, 1):
+            row["selection_status"] = "selected"
+            row["selection_rank"] = rank
             selected.append(row)
     return {
         "structures": [

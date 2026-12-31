@@ -166,6 +166,9 @@ class NEBPlotter:
                 else:
                     raw_slope = float(pchip_deriv[k])
 
+                if self.res.enthalpy_slopes is not None:
+                    raw_slope = self.res.enthalpy_slopes[k - 1]
+
                 # Secant slopes on left and right intervals
                 sec_left = (rel_e[k] - rel_e[k - 1]) / max(s_safe[k] - s_safe[k - 1], 1e-6)
                 sec_right = (rel_e[k + 1] - rel_e[k]) / max(s_safe[k + 1] - s_safe[k], 1e-6)
@@ -223,6 +226,15 @@ class NEBPlotter:
 
         return dists_dense, spline(dists_dense), label
 
+    def _mark_candidates(self, ax, distances, profile, color):
+        """Mark sampled maxima without implying Hessian certification."""
+        peaks = self.res.saddle_candidates
+        if peaks:
+            ids = [p["image"] for p in peaks]
+            ax.scatter(distances[ids], profile[ids], color=color, marker="^",
+                       s=110, edgecolors="black", linewidths=0.8, zorder=5,
+                       label="Path peaks (" + ", ".join(map(str, ids)) + ")")
+
     def plot_mep(
         self,
         filename: Union[str, Path] = "neb_mep.pdf",
@@ -241,7 +253,9 @@ class NEBPlotter:
         self._apply_global_rcparams(self.dpi)
 
         dists = np.asarray(self.res.reaction_coordinates, dtype=np.float64)
-        rel_e = np.asarray(self.res.energies, dtype=np.float64) - self.res.energies[0]
+        use_h = self.res.enthalpies is not None
+        profile = self.res.enthalpies if use_h else self.res.energies
+        rel_e = np.asarray(profile, dtype=np.float64) - profile[0]
         num_images = len(dists)
 
         fig, ax = plt.subplots(figsize=figsize, dpi=self.dpi, layout="constrained")
@@ -291,7 +305,9 @@ class NEBPlotter:
                 label="Intermediate Images",
             )
 
-        if 0 < ci_idx < num_images - 1:
+        if getattr(self.res, "saddle_candidates", None) is not None:
+            self._mark_candidates(ax, dists, rel_e, color_ts)
+        elif 0 < ci_idx < num_images - 1:
             ax.scatter(
                 [dists[ci_idx]],
                 [rel_e[ci_idx]],
@@ -309,6 +325,12 @@ class NEBPlotter:
             f"$E_a^{{\\mathrm{{r}}}} = {self.res.reverse_barrier:.3f}$ eV\n"
             f"$\\Delta E_{{\\mathrm{{rxn}}}} = {self.res.reaction_energy:.3f}$ eV"
         )
+        if use_h:
+            metrics_text = (
+                f"Forward ΔH = {max(rel_e):.3f} eV\n"
+                f"Reverse ΔH = {max(rel_e) - rel_e[-1]:.3f} eV\n"
+                f"Reaction ΔH = {rel_e[-1]:.3f} eV"
+            )
         ax.text(
             0.03,
             0.95,
@@ -331,11 +353,12 @@ class NEBPlotter:
             fontsize=LAYOUT_CONFIG["axis_label_fontsize"],
         )
         ax.set_ylabel(
+            r"Relative Enthalpy $\Delta H$ (eV)" if use_h else
             r"Relative Energy $\Delta E$ (eV)",
             fontsize=LAYOUT_CONFIG["axis_label_fontsize"],
         )
         ax.set_title(
-            "Minimum Energy Path (MEP) Profile",
+            "Minimum Enthalpy Path" if use_h else "Minimum Energy Path (MEP) Profile",
             fontsize=LAYOUT_CONFIG["title_fontsize"],
             pad=10,
         )
@@ -375,7 +398,9 @@ class NEBPlotter:
         self._apply_global_rcparams(self.dpi)
 
         dists = np.asarray(self.res.reaction_coordinates, dtype=np.float64)
-        rel_e = np.asarray(self.res.energies, dtype=np.float64) - self.res.energies[0]
+        use_h = self.res.enthalpies is not None
+        profile = self.res.enthalpies if use_h else self.res.energies
+        rel_e = np.asarray(profile, dtype=np.float64) - profile[0]
         num_images = len(dists)
 
         conv_forces = self.res.get_max_convergence_force_per_image()
@@ -422,7 +447,9 @@ class NEBPlotter:
             linewidths=0.7,
         )
         ci_idx = getattr(self.res, "climbing_index", -1)
-        if 0 < ci_idx < num_images - 1:
+        if getattr(self.res, "saddle_candidates", None) is not None:
+            self._mark_candidates(ax1, dists, rel_e, LAYOUT_CONFIG["color_ts"])
+        elif 0 < ci_idx < num_images - 1:
             ax1.scatter(
                 [dists[ci_idx]],
                 [rel_e[ci_idx]],
@@ -432,15 +459,16 @@ class NEBPlotter:
                 zorder=4,
                 edgecolors="black",
                 linewidths=0.8,
-                label=f"TS (#{ci_idx}, $E_a^f={self.res.forward_barrier:.3f}$ eV)",
+                label=f"Peak (#{ci_idx})" if use_h else f"TS (#{ci_idx}, $E_a^f={self.res.forward_barrier:.3f}$ eV)",
             )
         ax1.axhline(0.0, color="#64748B", linestyle=":", lw=0.8, zorder=1)
         ax1.set_ylabel(
+            r"Relative Enthalpy $\Delta H$ (eV)" if use_h else
             r"Relative Energy $\Delta E$ (eV)",
             fontsize=LAYOUT_CONFIG["axis_label_fontsize"],
         )
         ax1.set_title(
-            "(a) Minimum Energy Path & Transition State",
+            "(a) Minimum Enthalpy Path" if use_h else "(a) Minimum Energy Path & Transition State",
             fontsize=LAYOUT_CONFIG["title_fontsize"],
             pad=8,
         )
@@ -554,4 +582,50 @@ __all__ = [
     "NEBPlotter",
     "plot_mep",
     "plot_neb",
+    "plot_kinetics",
 ]
+
+
+@configured_plot
+def plot_kinetics(report, prefix, *, plot_config=None):
+    """Plot verified steps from a segments/curvature archive, one property per file.
+
+    Frequencies use signed THz. Log rates avoid dropping transitions whose
+    exponentials underflow. No interpolation between stationary points.
+    """
+    from canvas.constants import PLANCK_CONSTANT_EV_S
+
+    if report["status"] != "verified":
+        raise ValueError("Only verified stationary points support kinetic plots")
+    peaks = report["steps"]
+    groups = {"barriers": ("Step", "Barrier (eV)", [])}
+    for direction in ("forward", "reverse"):
+        groups["barriers"][2].append((
+            np.arange(1, len(peaks)+1), [p[direction+"_eV"] for p in peaks], direction))
+    for i, peak in enumerate(peaks, 1):
+        if peak.get("rates"):
+            group = groups.setdefault("rates", ("Temperature (K)", "ln(k / s⁻¹)", []))
+            for d in ("forward", "reverse"):
+                group[2].append(([r["temperature_K"] for r in peak["rates"]],
+                                 [r[d+"_log_rate"] for r in peak["rates"]], f"{i} {d}"))
+    for point in report["points"]:
+        if "stable_quanta_eV" not in point:
+            continue
+        quanta = list(point["stable_quanta_eV"])
+        if "imaginary_quantum_abs_eV" in point:
+            quanta.insert(0, -point["imaginary_quantum_abs_eV"])
+        freq = np.asarray(quanta)/(PLANCK_CONSTANT_EV_S*1e12)
+        group = groups.setdefault("frequencies", ("Mode", "Frequency (THz)", []))
+        group[2].append((np.arange(1, len(freq)+1), freq, f"Image {point['image']}"))
+    paths = []
+    for name, (x_label, y_label, curves) in groups.items():
+        fig, ax = plt.subplots(layout="constrained")
+        try:
+            for x, y, label in curves:
+                ax.plot(x, y, "o-", label=label)
+            ax.set(xlabel=x_label, ylabel=y_label)
+            ax.legend()
+            paths.append(save_plot(fig, f"{prefix}_{name}.pdf"))
+        finally:
+            plt.close(fig)
+    return paths

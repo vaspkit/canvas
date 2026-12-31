@@ -1,0 +1,19 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "velocity_spectrum",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "source": "difference",
+    "max_lag": 100,
+    "quantity": "both"
+  },
+  "plot": true,
+  "plot_config_file": "plot.json",
+  "analysis_output": "results/analysis.json"
+}

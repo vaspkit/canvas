@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "chemical_order"
+payload = {"expected": ["Cu", "Au", "Cu", "Au", "Cu", "Au", "Cu", "Au"], "actual": ["Au", "Cu", "Cu", "Au", "Cu", "Au", "Cu", "Au"], "bonds": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0]]}

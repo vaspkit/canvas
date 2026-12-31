@@ -240,6 +240,16 @@ class WangLandauEngine:
         step = 0
         converged = False
 
+        from .checkpoint import RunState
+
+        state = RunState(
+            self,
+            "rng struct current_energy histogram log_dos ",
+        )
+        (ln_f, current_bin, converged, f_history) = state.recover(
+            ln_f, current_bin, converged, f_history,
+        )
+        step = state.step
         while step < self.max_steps and ln_f >= self.f_final:
             step += 1
 
@@ -265,7 +275,9 @@ class WangLandauEngine:
             if step % 20 == 0:
                 active_mask = self.histogram > 0
                 visited_count = int(np.sum(active_mask))
-                if visited_count > 1:
+                complete = (visited_count == self.num_bins
+                            or not getattr(self, "_strict_window", False))
+                if complete and visited_count > 1:
                     h_min = float(np.min(self.histogram[active_mask]))
                     h_mean = float(np.mean(self.histogram[active_mask]))
                     current_flatness = h_min / max(h_mean, 1e-9)
@@ -277,8 +289,11 @@ class WangLandauEngine:
                         self.histogram[:] = 0.0  # Reset histogram for next refinement stage
                         if ln_f < self.f_final:
                             converged = True
-                            break
 
+            state.save(step, ln_f, current_bin, converged, f_history,
+                       final=converged or step == self.max_steps)
+            if converged:
+                break
             if step % self.log_interval == 0 or step == self.max_steps:
                 active_mask = self.histogram > 0
                 visited_count = int(np.sum(active_mask))

@@ -1,0 +1,55 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "potential_scope",
+  "output_directory": "switch_results",
+  "cpu_budget": 1,
+  "max_workers": 1,
+  "defaults": {
+    "potential": {"potential_type": "mace", "lj_epsilon": 0.02064}
+  },
+  "inputs": {
+    "structure": {"file": "initial.POSCAR", "lattice_dim": "3D"}
+  },
+  "nodes": [
+    {
+      "id": "direct",
+      "task_type": "single_point",
+      "inputs": {"structure": "@inputs.structure"},
+      "potential": {"potential_type": "lj", "lj_cutoff": 5.0}
+    },
+    {
+      "id": "nested",
+      "node_type": "workflow",
+      "inputs": {"structure": "@inputs.structure"},
+      "workflow": {
+        "workflow_version": "1.0",
+        "inputs": {"structure": {"type": "structure"}},
+        "defaults": {
+          "potential": {"potential_type": "lj", "lj_cutoff": 5.0}
+        },
+        "nodes": [
+          {
+            "id": "inherited",
+            "task_type": "single_point",
+            "inputs": {"structure": "@inputs.structure"}
+          },
+          {
+            "id": "overridden",
+            "task_type": "single_point",
+            "inputs": {"structure": "@inputs.structure"},
+            "potential": {"lj_epsilon": 0.00516}
+          }
+        ],
+        "outputs": {
+          "same": "@inherited.single_point_result",
+          "half": "@overridden.single_point_result"
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "direct": "@direct.single_point_result",
+    "same": "@nested.same",
+    "half": "@nested.half"
+  }
+}

@@ -104,6 +104,10 @@ class MDCheckpoint:
             initial_structure.info,
         ]
         params = {name: engine.params[name] for name in _IDENTITY_PARAMS}
+        if params["cell_mode"] in ("in_plane", "axial"):
+            # Bind physical, vacuum-independent loads as well as the cell/PBC.
+            for key in ("target_pressure_2d", "target_force_1d"):
+                params[key] = engine.params[key]
         # Protocol changes can alter which runtime controls are authenticated.
         # Bind the reader/writer too; old states lacking those controls cannot
         # be distinguished from unsafe ones and must not resume silently.
@@ -111,6 +115,8 @@ class MDCheckpoint:
             "base.py", "nve.py", "nvt.py", "npt.py", "nph.py", "barostat.py",
             "checkpoint.py",
         )
+        if not np.all(initial_structure.selective_mask):
+            implementation += ("constraints.py", "initialization.py")
         params["integrator_sha256"] = {
             name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
             for name in implementation
@@ -166,6 +172,18 @@ class MDCheckpoint:
         if self.digest.hexdigest() != saved["history_sha256"]:
             raise ValueError("MD checkpoint observation history does not match.")
         _restore_integrator(self.engine.integrator, saved["integrator"])
+        state = self.engine.integrator
+        motion = getattr(state, "_motion", None)
+        if motion is not None:
+            # Reject off-manifold data. Never fix a corrupt restart by
+            # projecting the saved positions (angstrom) or velocities (A/fs).
+            if not np.allclose(
+                state.positions, motion.anchor(state.positions), atol=1e-12, rtol=0
+            ) or not np.allclose(
+                state.velocities, motion.velocities(state.velocities, state.fix_com),
+                atol=1e-14, rtol=0,
+            ):
+                raise ValueError("MD checkpoint violates selective dynamics.")
         self.last_step = self.engine.integrator.step_count
         return saved["origin_step"]
 

@@ -1,0 +1,33 @@
+[SYSTEM]
+task_type = 'mc'
+input_structure = 'initial.POSCAR'
+pbc_dimension = 3
+resume_calc = false
+traj_interval = 100
+
+[POTENTIAL]
+potential_type = 'mace'
+potential_file = '../../../models/mace-mh-1.model'
+compute_device = 'cpu'
+tensor_dtype = 'float64'
+dataset_type = 'omat_pbe'
+
+[MC]
+mc_mode = 'sa'
+total_steps = 120
+cooling_schedule = 'exponential'
+initial_temperature_k = 1200.0
+temperature_k = 100.0
+random_seed = 42
+relax_substeps = 0
+neighbor_cutoff = 3.2
+print_interval = 30
+output_prefix = 'calculation'
+
+[EXECUTION]
+cpu_threads = None
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'plot.in'

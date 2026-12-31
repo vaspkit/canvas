@@ -12,7 +12,7 @@ python -m canvas.defect --run task.json
 ```
 
 Compare the **sample_defects.json** files under
-[Al/n2](../../benchmark/defect/Al/n2/) in the in and json directories.
+Al/n2 (local archive `benchmark/defect/Al/n2`) in the in and json directories.
 There are 32 perfect-cell atoms and 192 unordered nearest-neighbor pairs
 in a single orbit. The first row gives the pair formation and binding energies.
 The isolated energies give the monovacancy formation energy after subtracting
@@ -51,7 +51,7 @@ print(result.candidates[0]["forward_ev"])
 ```
 
 Review the [module guide](../../src/defect/README.md) for the workflow,
-selection rules and limits and the [benchmark](../../benchmark/defect/README.md)
+selection rules and limits and the benchmark (local archive `benchmark/defect/README.md`)
 for measured errors.
 
 ## Al vacancy walk

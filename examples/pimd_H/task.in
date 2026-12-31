@@ -1,0 +1,12 @@
+[system]
+task_type = "free_energy"
+
+[free_energy]
+estimator = "pimd"
+temperature_k = 300.0
+anchor_mass_amu = 1.0
+beads = 8
+potential_curve = [[-3, 45], [-2, 20], [-1, 5], [0, 0], [1, 5], [2, 20], [3, 45]]
+ring_dt_fs = 0.5
+sampling_steps = 12000
+

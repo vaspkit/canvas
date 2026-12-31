@@ -7,7 +7,7 @@ from scipy.optimize import minimize
 
 from canvas.core.neighborlist import half_neighbors
 from canvas.core.structure import Structure
-from canvas.potentials.eam import EAMPotential
+from canvas.potentials.empirical.eam import EAMPotential
 from canvas.relax.solvers import InvalidGeometry, guarded_lbfgs
 from canvas.surface.energy import evaluate
 

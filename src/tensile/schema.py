@@ -39,13 +39,17 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
+
 import numpy as np
 
+from canvas.potentials.derivatives import derivative_spec, requested_method
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
     specs_to_defaults,
 )
+from canvas.io.values import normalize_selector_value as _normalize_selector_value
+from canvas.io.values import parse_bool
 
 # Autonomous discovery metadata for dynamic CLI catalog reflection
 TASK_NAME: str = "tensile"
@@ -57,6 +61,7 @@ TASK_DESCRIPTION: str = "Ideal tensile/shear strength and stress-strain deformat
 # ==============================================================================
 
 TENSILE_SPECS: List[ParamSpec] = [
+    derivative_spec(TASK_NAME),
     # --------------------------------------------------------------------------
     # Category 1: Continuum Dimensionality & Loading Mode
     # --------------------------------------------------------------------------
@@ -121,6 +126,33 @@ TENSILE_SPECS: List[ParamSpec] = [
         description="Incremental engineering/shear strain applied at each quasi-static loading step.",
     ),
     ParamSpec(
+        name="stop_on_stress_drop",
+        default=True,
+        type=bool,
+        section="TENSILE",
+        category="2. Strain Schedule & Convergence Criteria",
+        description="Stop after a qualifying post-peak drop. Disable for a full sweep.",
+    ),
+    ParamSpec(
+        name="stress_drop_ratio",
+        default=0.40,
+        type=float,
+        section="TENSILE",
+        category="2. Strain Schedule & Convergence Criteria",
+        description="Stop below this fraction of the previous peak (strictly 0 to 1).",
+    ),
+    ParamSpec(
+        name="stress_drop_min_peak",
+        default=None,
+        type=float,
+        section="TENSILE",
+        category="2. Strain Schedule & Convergence Criteria",
+        description=(
+            "Require the previous peak to exceed this value. "
+            "Defaults to 2 GPa (3D), 1 N/m (2D) or 1 nN (1D)."
+        ),
+    ),
+    ParamSpec(
         name="force_tol",
         default=1e-4,
         type=float,
@@ -152,13 +184,41 @@ TENSILE_SPECS: List[ParamSpec] = [
         description="Relax transverse lattice dimensions to maintain true uniaxial/biaxial stress boundary conditions.",
     ),
     ParamSpec(
+        name="relax_shear",
+        default=False,
+        type=bool,
+        section="TENSILE",
+        category="3. Transverse Poisson Stress Relaxation",
+        description="Relax all three shear stresses during 3D uniaxial extension "
+                    "at fixed loading vector. Requires relax_transverse.",
+    ),
+    ParamSpec(
+        name="transverse_method",
+        default="joint_lbfgs",
+        type=str,
+        choices=["joint_lbfgs", "nested_bfgs"],
+        section="TENSILE",
+        category="3. Transverse Poisson Stress Relaxation",
+        description="Joint ionic and transverse L-BFGS with nested BFGS fallback, "
+                    "or nested BFGS alone.",
+    ),
+    ParamSpec(
+        name="joint_max_iters",
+        default=None,
+        type=int,
+        section="TENSILE",
+        category="3. Transverse Poisson Stress Relaxation",
+        description="Joint L-BFGS iteration budget before fallback. Defaults to "
+                    "max_iters. Nested ionic solves retain their own max_iters.",
+    ),
+    ParamSpec(
         name="transverse_damping",
         default=0.20,
         type=float,
         aliases=("trans_damping", "damping"),
         section="TENSILE",
         category="3. Transverse Poisson Stress Relaxation",
-        description="Under-relaxation damping coefficient for iterative transverse strain updates. [Active only when relax_transverse=True].",
+        description="Initial damping for nested BFGS. [Active only when relax_transverse=True].",
     ),
     ParamSpec(
         name="effective_modulus",
@@ -167,7 +227,7 @@ TENSILE_SPECS: List[ParamSpec] = [
         aliases=("youngs_modulus", "modulus"),
         section="TENSILE",
         category="3. Transverse Poisson Stress Relaxation",
-        description="Estimated effective Young's/bulk modulus (GPa) governing Poisson adjustment steps. [Active only when relax_transverse=True].",
+        description="Initial transverse stiffness (GPa) for nested BFGS. [Active only when relax_transverse=True].",
     ),
     ParamSpec(
         name="max_trans_cycles",
@@ -176,7 +236,7 @@ TENSILE_SPECS: List[ParamSpec] = [
         aliases=("trans_cycles", "max_cycles"),
         section="TENSILE",
         category="3. Transverse Poisson Stress Relaxation",
-        description="Maximum iterative transverse stress relaxation sub-cycles per strain point. [Active only when relax_transverse=True].",
+        description="Maximum nested BFGS lattice updates per strain point. [Active only when relax_transverse=True].",
     ),
     ParamSpec(
         name="transverse_stress_tol",
@@ -185,7 +245,7 @@ TENSILE_SPECS: List[ParamSpec] = [
         aliases=("stress_tol", "trans_stress_tol"),
         section="TENSILE",
         category="3. Transverse Poisson Stress Relaxation",
-        description="Target threshold for transverse Cauchy stress convergence (GPa). [Active only when relax_transverse=True].",
+        description="Tolerance on each free normal and enabled shear stress (GPa). [Active only when relax_transverse=True].",
     ),
 
     # --------------------------------------------------------------------------
@@ -303,6 +363,47 @@ TENSILE_SPECS: List[ParamSpec] = [
         description="Custom destination path for the generated stress-strain diagnostic PDF/PNG figure.",
         is_path=True,
     ),
+    ParamSpec(
+        name="stability_check",
+        default="off",
+        type=str,
+        choices=["off", "gamma", "phonon"],
+        section="TENSILE",
+        category="7. Fixed-cell lattice stability",
+        description="Off by default. gamma checks the fixed-cell Hessian. phonon also checks all commensurate nonzero q points.",
+    ),
+    ParamSpec(
+        name="stability_supercell",
+        default=[2, 2, 2],
+        type=list,
+        section="TENSILE",
+        category="7. Fixed-cell lattice stability",
+        description="Diagonal phonon repetitions. Use 1 on nonperiodic axes.",
+    ),
+    ParamSpec(
+        name="stability_interval",
+        default=1,
+        type=int,
+        section="TENSILE",
+        category="7. Fixed-cell lattice stability",
+        description="Check every N strain steps, always including the initial and final states.",
+    ),
+    ParamSpec(
+        name="stability_displacement",
+        default=0.01,
+        type=float,
+        section="TENSILE",
+        category="7. Fixed-cell lattice stability",
+        description="Positive central displacement amplitude in Angstrom.",
+    ),
+    ParamSpec(
+        name="stability_imag_tol",
+        default=0.05,
+        type=float,
+        section="TENSILE",
+        category="7. Fixed-cell lattice stability",
+        description="Flag signed frequencies strictly below minus this tolerance (THz).",
+    ),
 ]
 
 SPECS: List[ParamSpec] = TENSILE_SPECS
@@ -350,30 +451,6 @@ _LEGACY_MODE_MAP: Dict[str, str] = {
 }
 
 
-def _normalize_selector_value(val: Any) -> Optional[str]:
-    """
-    Normalizes user-supplied AtomSelector arguments (str, list, tuple, or ndarray)
-    into a bracket-free string compatible with AtomSelector.resolve_groups()
-    and AtomSelector.parse_range().
-    """
-    if val is None:
-        return None
-    if isinstance(val, str):
-        cleaned = val.strip()
-        if not cleaned or cleaned.lower() in ("none", "null"):
-            return None
-        return cleaned
-    if isinstance(val, (list, tuple, np.ndarray)):
-        if len(val) == 0:
-            return None
-        if isinstance(val[0], (list, tuple, np.ndarray)):
-            channels = [
-                ", ".join(str(item).strip() for item in sub if str(item).strip())
-                for sub in val
-            ]
-            return " ; ".join(ch for ch in channels if ch) or None
-        return ", ".join(str(x).strip() for x in val if str(x).strip()) or None
-    return str(val).strip()
 
 
 def resolve_tensile_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -408,6 +485,49 @@ def resolve_tensile_params(user_params: Optional[Dict[str, Any]] = None) -> Dict
                     raw_d = f"{raw_d}d"
                 resolved[canonical] = _SPEC_MAP[canonical].cast(raw_d)
 
+        elif canonical == "transverse_method":
+            method = str(val).strip().lower()
+            if method not in _SPEC_MAP[canonical].choices:
+                raise ValueError("transverse_method must be joint_lbfgs or nested_bfgs")
+            resolved[canonical] = method
+        elif canonical in ("stop_on_stress_drop", "relax_shear", "relax_transverse"):
+            resolved[canonical] = parse_bool(val, canonical)
+        elif canonical in ("stress_drop_min_peak", "joint_max_iters") and (
+            val is None or str(val).strip().lower() in ("none", "null")
+        ):
+            resolved[canonical] = None
+        elif canonical == "stability_supercell":
+            from canvas.phonon.schema import _parse_integer_mesh
+
+            resolved[canonical] = _parse_integer_mesh(val, canonical, False)
+        elif canonical == "stability_check":
+            # Unquoted INI "off" is parsed as a boolean by the shared reader.
+            resolved[canonical] = "off" if val is False else str(val).strip().lower()
+        elif canonical in (
+            "stability_interval",
+            "stability_displacement",
+            "stability_imag_tol",
+            "stress_drop_ratio",
+            "stress_drop_min_peak",
+            "transverse_stress_tol",
+            "max_trans_cycles",
+            "joint_max_iters",
+            "effective_modulus",
+            "transverse_damping",
+        ):
+            if val is None or isinstance(val, (bool, np.bool_)):
+                raise ValueError(f"Invalid {canonical}")
+            number = float(val)
+            if not np.isfinite(number) or number < 0:
+                raise ValueError(f"Invalid {canonical}")
+            if canonical == "stress_drop_ratio" and not 0 < number < 1:
+                raise ValueError("stress_drop_ratio must be strictly between 0 and 1")
+            if canonical in ("stability_interval", "max_trans_cycles", "joint_max_iters"):
+                if not number.is_integer() or number == 0:
+                    raise ValueError(f"{canonical} must be a positive integer")
+            if canonical == "transverse_stress_tol" and number == 0:
+                raise ValueError("transverse_stress_tol must be positive")
+            resolved[canonical] = _SPEC_MAP[canonical].type(number)
         elif canonical in _SPEC_MAP:
             spec = _SPEC_MAP[canonical]
             if val is None or (isinstance(val, str) and val.lower() in ("none", "null")):
@@ -427,6 +547,20 @@ def resolve_tensile_params(user_params: Optional[Dict[str, Any]] = None) -> Dict
                 resolved[canonical] = val
         else:
             resolved[canonical] = val
+
+    if resolved["stability_check"] not in _SPEC_MAP["stability_check"].choices:
+        raise ValueError("stability_check must be off, gamma or phonon")
+    if resolved["stability_check"] == "phonon" and max(resolved["stability_supercell"]) == 1:
+        raise ValueError("stability_supercell must sample a nonzero q point")
+    if not resolved["stability_interval"] or not resolved["stability_displacement"]:
+        raise ValueError("stability_interval and stability_displacement must be positive")
+
+    if resolved["relax_shear"] and (
+        not resolved["relax_transverse"]
+        or resolved["deformation_mode"] not in ("x", "y", "z")
+        or resolved["lattice_dim"] not in (None, "3d")
+    ):
+        raise ValueError("relax_shear requires 3D uniaxial loading and relax_transverse")
 
     # Physical boundary and consistency verification
     if resolved["max_strain"] <= 0.0:
@@ -472,6 +606,7 @@ def resolve_tensile_params(user_params: Optional[Dict[str, Any]] = None) -> Dict
     resolved["output_tensile_file"] = resolved["output_report"]
     resolved["output_tensile_plot"] = resolved["output_plot"]
 
+    resolved["derivative_method"] = requested_method(resolved)
     return resolved
 
 

@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "curvature_response"
+payload = {"curvature_per_m": [10000000.0, 20000000.0], "polarization": [[[-0.01, -0.01, -0.01], [0.01, 0.01, 0.01]], [[-0.02, -0.02, -0.02], [0.02, 0.02, 0.02]]], "homogeneous": [[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]], "dimension": 2, "thickness_m": 1e-09, "gradient_axis": "z", "reference_plane": "mid", "boundary": "open"}

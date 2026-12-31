@@ -37,6 +37,12 @@ SELECTION_PARAMETERS = (
           is_path=True),
     _spec("feedback_radius", None, float, "Maximum descriptor distance for feedback audits."),
     _spec("feedback_weight", None, float, "Maximum additive feedback contribution to the audit score."),
+    _spec("property_acquisition", {}, dict,
+          "Unlabelled material probes and noise scales for variance reduction."),
+    _spec("property_budget", {}, dict,
+          "Candidate slots by target_property, excluding reserved audits."),
+    _spec("stratify_by", [], list,
+          "Balance defect_environment, strain_bin and/or reaction_channel groups."),
     _spec("balance_trajectories", False, bool,
           "Prioritize trajectories with fewer selected frames."),
     _spec("seed", 42, int, "Random seed for low-disagreement audits."),
@@ -91,6 +97,22 @@ def _resolve_selection(params, *, base_dir, offline):
             raise ValueError(f"{spec.name} requires a finite {spec.type.__name__} value")
         if spec.is_path:
             values[spec.name] = str((base / Path(value).expanduser()).resolve())
+    if values["property_acquisition"]:
+        from .properties import PropertyAcquisition
+
+        PropertyAcquisition(values["property_acquisition"])
+    quotas = values["property_budget"]
+    if quotas:
+        if (any(not isinstance(k, str) or not k.strip() or type(v) is not int or v < 1
+                for k, v in quotas.items())
+                or sum(quotas.values()) != values["budget"] - round(
+                    values["budget"] * values["audit_fraction"])):
+            raise ValueError("property_budget must allocate exactly the non-audit slots")
+    strata = values["stratify_by"]
+    if (any(field not in ("defect_environment", "strain_bin", "reaction_channel")
+            for field in strata) or len(set(strata)) != len(strata)):
+        raise ValueError("stratify_by needs distinct defect_environment, strain_bin "
+                         "or reaction_channel fields")
     committee_path = values["accepted_committee"]
     if values["committee_type"] != "mace":
         from canvas.potentials import list_available_potentials

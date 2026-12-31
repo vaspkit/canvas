@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "ordered_crystal"
+payload = {"elements": ["Cu", "Au", "Cu", "Au"], "sublattices": [0, 1, 0, 1], "masses_amu": [63.0, 197.0, 63.0, 197.0], "anchor": 0, "volume_a3": 150.0, "spring_ev_a2": 2.0, "kt_ev": 0.025, "pinned_delta_ev": 0.1, "site_history": [[0, 1, 2, 3]]}

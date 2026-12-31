@@ -1,0 +1,21 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "trajectory_export",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "frame_start": 1,
+    "frame_end": 41,
+    "frame_stride": 20,
+    "format": "frames",
+    "output": "ag-frames"
+  },
+  "analysis_output": "result_export_frames.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

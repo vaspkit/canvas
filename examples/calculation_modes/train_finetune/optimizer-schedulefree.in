@@ -1,0 +1,41 @@
+[SYSTEM]
+task_type = 'train'
+
+[POTENTIAL]
+potential_type = 'mace'
+compute_device = 'cpu'
+tensor_dtype = 'float64'
+potential_path = '../models/9460266fb151d2.model'
+
+[TRAIN]
+train_file = 'dimer_train.extxyz'
+valid_file = 'dimer_valid.extxyz'
+auto_split = false
+random_seed = 42
+total_epochs = 2
+batch_size = 4
+channel_width = 4
+interaction_layers = 1
+max_harmonic_l = 0
+correlation_order = 2
+cutoff_radius = 3.0
+reference_energies = '{1: 0.0}'
+compute_stress = false
+learning_rate = 0.001
+energy_weight = 10.0
+forces_weight = 10.0
+energy_key = 'REF_energy'
+forces_key = 'forces'
+eval_interval = 1
+output_dir = 'artifacts'
+output_prefix = 'result'
+optimizer_type = 'schedulefree'
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'PLOT.json'
+auto_plot = false

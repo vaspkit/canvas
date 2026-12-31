@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "validation",
+    "input_structure": "host.extxyz",
+    "lattice_dim": "3D"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.1,
+    "lj_sigma": 1.0,
+    "lj_cutoff": 2.5
+  },
+  "validation": {
+    "output_dir": "out",
+    "automation": {
+      "action": "physical",
+      "step_a": 0.0001,
+      "scales": [
+        0.9,
+        1.1
+      ],
+      "displacements_a": [
+        0.02
+      ],
+      "seed": 7,
+      "vacancies": [
+        0
+      ],
+      "open_axes": [
+        2
+      ],
+      "pairs": [
+        {
+          "elements": [
+            "Ar",
+            "Ar"
+          ],
+          "cutoff_a": 2.5,
+          "repulsive_until_a": 1.0,
+          "distances_a": [
+            0.95,
+            1.12,
+            1.5,
+            2.5,
+            3.0
+          ]
+        }
+      ],
+      "phase": {
+        "path": "phase.extxyz",
+        "expected_sign": [
+          1
+        ]
+      },
+      "nve": {
+        "md_steps": 4,
+        "temperature": 300.0,
+        "time_step": 0.1
+      },
+      "checks": {
+        "md": {
+          "drift_ev_atom": 1e-06,
+          "force_error_ev_a": 1e-06
+        },
+        "phonon": {
+          "jump_force_ev_a": 1e-05
+        },
+        "ranking": {
+          "ordering_errors": 0
+        }
+      }
+    }
+  }
+}

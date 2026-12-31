@@ -59,3 +59,64 @@ def plot_profile(data, prefix):
         ax.set(xlabel=labels[0], ylabel=labels[1])
         save_plot(fig, f"{prefix}_{name}.pdf", plot_config=config)
         plt.close(fig)
+
+
+def plot_windows(data, prefix, *, settings=None):
+    """Render WHAM sample counts and shared occupied bins, without smoothing."""
+    import matplotlib.pyplot as plt
+
+    config = load_plot_config(settings)
+    paths = []
+    for key, label in (("window_counts", "Samples"),
+                       ("shared_bins", "Shared occupied bins")):
+        values = np.asarray(data[key])
+        fig, ax = plt.subplots(layout="constrained")
+        try:
+            if key == "window_counts" and np.isscalar(data["bin_edges"][0]):
+                edges = np.asarray(data["bin_edges"])
+                for i, counts in enumerate(values, 1):
+                    ax.plot(np.repeat(edges, 2)[1:-1], np.repeat(counts, 2),
+                            label=f"Window {i}")
+                ax.legend()
+                ax.set(xlabel="Coordinate", ylabel=label)
+            else:
+                image = ax.pcolormesh(values, cmap=config["color_map"])
+                ax.set(ylabel="Window index (zero-based)",
+                       xlabel="Flat bin index" if key == "window_counts" else "Window index")
+                if config["display_colorbar"]:
+                    fig.colorbar(image, ax=ax, label=label, **colorbar_options(config))
+            paths.append(save_plot(fig, f"{prefix}_{key}.pdf", plot_config=config))
+        finally:
+            plt.close(fig)
+    return paths
+
+
+def plot_ti_convergence(params, prefix, *, settings=None):
+    """Integrate cumulative means over λ for each common sample count.
+
+    All windows must use ordered production data (eV). Compare matched
+    prefixes only. Successive points are correlated, not independent runs.
+    """
+    import matplotlib.pyplot as plt
+    from scipy.integrate import trapezoid
+
+    from .engine import estimate
+
+    if params.get("estimator") != "ti":
+        raise ValueError("Supply thermodynamic integration inputs")
+    base = estimate(dict(params, bootstrap_replicates=0))
+    series = params["derivatives_ev"]
+    count = min(map(len, series))
+    if count < 2:
+        raise ValueError("At least two samples per window are required")
+    n = np.arange(1, count+1)
+    means = np.cumsum([row[:count] for row in series], axis=1, dtype=float)/n
+    delta = trapezoid(means, base["lambda_grid"], axis=0)
+    fig, ax = plt.subplots(layout="constrained")
+    try:
+        ax.plot(n, delta)
+        ax.set(xlabel="Samples per window", ylabel="Free energy difference (eV)")
+        return save_plot(fig, f"{prefix}_ti_convergence.pdf",
+                         plot_config=load_plot_config(settings))
+    finally:
+        plt.close(fig)

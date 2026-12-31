@@ -85,4 +85,4 @@ re-evaluates forces on stored CANVAS frames without advancing them.
   is the [NIST estimate for this potential](https://www.ctcms.nist.gov/potentials/entry/2008--Mendelev-M-I-Kramer-M-J-Becker-C-A-Asta-M--Al/2008--Mendelev-M-I--Al--LAMMPS--ipr1.html).
   Each engine uses its own time axis. In the phase PDF the cross marks the
   first unresolved pair. Results and limitations are in the
-  [archived report](../../../../benchmark/coexistence/eam-al-three-20261212/report.md).
+  archived report (local archive `benchmark/coexistence/eam-al-three-20261212/report.md`).

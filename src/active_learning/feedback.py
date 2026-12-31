@@ -15,7 +15,22 @@ from canvas.workflow.schema import read_json
 from .labeling import _geometry_key, _same_geometry, read_reference, structure_from_frame, verify_dataset
 
 
-def measure_feedback(selection_dir, dataset_dir, output_file, *, force_error_threshold):
+def _property_scores(models, refs, rows, limits, lower, error):
+    """Keep force selection unchanged. Report stress and energy-pair misses separately."""
+    if not limits:
+        return {}
+    from .calibration import check_property_limits, property_calibration
+
+    check_property_limits(limits)
+    scores = property_calibration(
+        models, refs, [r.structure.info for r in refs],
+        dict(limits, forces=[lower, error]), 1, rows,
+    )
+    return {"properties": scores}
+
+
+def measure_feedback(selection_dir, dataset_dir, output_file, *, force_error_threshold,
+                     property_limits=None):
     """Re-evaluate only the newly labeled frames with the original committee.
 
     The force RMSE is computed over all Cartesian components of the difference
@@ -50,7 +65,9 @@ def measure_feedback(selection_dir, dataset_dir, output_file, *, force_error_thr
     if set(ids) != set(manifest["label_provenance"]):
         raise ValueError("Imported label IDs do not match the selection")
     # import_labels appends this batch in the original selection order.
-    references = read_reference(dataset / "train.extxyz")[-len(ids):]
+    references = read_reference(
+        dataset / "train.extxyz", allow_missing_energy=True
+    )[-len(ids):]
     if len(references) != len(ids):
         raise ValueError("Imported labels are incomplete")
     for ref, key, frame in zip(references, ids, requested):
@@ -100,6 +117,8 @@ def measure_feedback(selection_dir, dataset_dir, output_file, *, force_error_thr
         "candidates_sha256": candidate_hash,
         "lower_threshold_ev_per_angstrom": lower,
         "force_error_threshold_ev_per_angstrom": force_error_threshold,
+        **_property_scores(models, references, rows, property_limits, lower,
+                           force_error_threshold),
         "audit_by_strategy": audit_by_strategy,
         "audit_count": len(audits),
         "audit_hits": sum(row["low_disagreement_high_error"] for row in audits),
@@ -173,7 +192,8 @@ def _check_thresholds(lower, error):
 
 
 def refresh_feedback(feedback_paths, dataset_dir, committee_path, output_dir, *,
-                     lower_threshold, force_error_threshold, device="cpu", dtype="float64"):
+                     lower_threshold, force_error_threshold, device="cpu", dtype="float64",
+                     property_limits=None):
     """Re-evaluate distinct historical configurations with the accepted committee.
 
     References come only from the current cumulative training snapshot. These
@@ -195,7 +215,10 @@ def refresh_feedback(feedback_paths, dataset_dir, committee_path, output_dir, *,
             key = _geometry_key(structure)
             historical[key] = historical.get(key, False) or row["low_disagreement_high_error"]
     train_path = dataset / "train.extxyz"
-    references = {_geometry_key(row.structure): row for row in read_reference(train_path)}
+    references = {
+        _geometry_key(row.structure): row
+        for row in read_reference(train_path, allow_missing_energy=True)
+    }
     if digest_file(train_path) != train_hash:
         raise ValueError("Training data changed while being read")
     if historical.keys() - references.keys():
@@ -228,6 +251,10 @@ def refresh_feedback(feedback_paths, dataset_dir, committee_path, output_dir, *,
         atomic_dump_json({
             "schema_version": 1,
             "kind": "current_committee_training_recheck",
+            **_property_scores(
+                models, [references[key] for key in sorted(historical)], rows,
+                property_limits, lower_threshold, force_error_threshold,
+            ),
             "model_sha256": {row["model_path"]: row["sha256"] for row in committee["models"]},
             "inference": options,
             "feedback_sources": receipts,

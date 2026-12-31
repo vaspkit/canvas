@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "defect",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "eam",
+    "potential_file": "Al_zhou.eam.alloy"
+  },
+  "defect": {
+    "defect_type": "divacancy",
+    "supercell": [
+      2,
+      2,
+      2
+    ],
+    "force_tol": 0.0001,
+    "output_prefix": "sample"
+  }
+}

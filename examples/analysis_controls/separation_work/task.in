@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "separation_work"
+payload = {"bulk": {"host": "Fe", "insertion_ev": -2}, "joined": {"host": "Fe", "dry_ev": -10, "counts": [4], "insertion_ev": [-2.5]}, "cleaved": {"host": "Fe", "dry_ev": -8, "counts": [4], "insertion_ev": [-2.7]}, "area_a2": 10, "temperature_k": 400, "h_total": 2}

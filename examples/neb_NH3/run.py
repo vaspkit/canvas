@@ -30,7 +30,7 @@ CONFIG = {
                 "system": {
                     "task_type": "relax",
                     "input_structure": "initial.POSCAR",
-                    "pbc_dimension": 0,
+                    "lattice_dim": "0D",
                     "resume_calc": False,
                 },
                 "potential": {
@@ -60,7 +60,7 @@ CONFIG = {
                 "system": {
                     "task_type": "relax",
                     "input_structure": "final.POSCAR",
-                    "pbc_dimension": 0,
+                    "lattice_dim": "0D",
                     "resume_calc": False,
                 },
                 "potential": {
@@ -90,7 +90,7 @@ CONFIG = {
                 "system": {
                     "task_type": "neb",
                     "input_structure": "initial.POSCAR",
-                    "pbc_dimension": 0,
+                    "lattice_dim": "0D",
                     "resume_calc": False,
                 },
                 "potential": {

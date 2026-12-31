@@ -119,8 +119,13 @@ def _scalar(result, field):
 def run_convergence(structure, potential, params=None):
     """Run isolated calculations in the supplied order without changing their input."""
     from canvas.controller import CalculateController
+    from canvas.convergence.checks import AXES, profile, screen
+    from canvas.core.progress import CalculationCancelled, report_progress
+    from canvas.io.checkpoint import atomic_dump_json
     from canvas.io.json_config import task_specs
-    from canvas.phonon.schema import _parse_bool
+    from canvas.io.values import parse_bool as _parse_bool
+
+    from .presets import inactive_axes, trial_method
 
     p = resolve_convergence_params(params)
     prefix = Path(p["output_prefix"]).resolve()
@@ -151,12 +156,19 @@ def run_convergence(structure, potential, params=None):
     )
 
     digest = code_digest() if p["reuse_trials"] else None
+    guarded = bool(set(AXES.get(task, ())) & {key, *p["scan_axes"]})
+    if guarded and digest:
+        # A scalar cache from a different scan can have identical trial options.
+        digest += ":scientific-profile"
+    profiles = []
     settings = []
     observations = []
     elapsed = []
     heat_reports = []
     uncertainties = []
     actual = []
+    trials = []
+    inactive = set()
     joint = bool(p["scan_axes"])
     total = len(p["scan_values"]) * prod(map(len, p["scan_axes"].values()))
     if min(total, p["scan_budget"] or total) > 100000:
@@ -173,6 +185,7 @@ def run_convergence(structure, potential, params=None):
                 structure, concrete["cell_repeat"]
             )[0]
         measurements = []
+        runs = []
         half_width = [0.0]
         heat = task == "md" and p["observable"] == "thermal_conductivity.plateau_w_m_k"
         pooled = []
@@ -199,7 +212,11 @@ def run_convergence(structure, potential, params=None):
                     output_trajectory=str(folder / "trajectory.extxyz"),
                 )
 
+            reused = True
+
             def compute():
+                nonlocal reused
+                reused = False
                 (folder / "settings.json").write_text(json.dumps(options, indent=2))
                 result = CalculateController(trial_cell.copy(), potential, options).run(
                     task
@@ -251,20 +268,31 @@ def run_convergence(structure, potential, params=None):
                     pooled.append(data)
                     if data["plateau_w_m_k"] is None:
                         return np.nan
-                return _scalar(result, p["observable"])
+                value = _scalar(result, p["observable"])
+                data = profile(task, result, options) if guarded else {}
+                data["executed_method"] = trial_method(task, result, options, potential)
+                return value, data
 
-            measurements.append(
-                observe(
-                    folder,
-                    task,
-                    trial_cell,
-                    potential,
-                    options,
-                    p["observable"],
-                    digest,
-                    compute,
-                )
+            observation = observe(
+                folder, task, trial_cell, potential, options, p["observable"],
+                digest, compute,
             )
+            # An unresolved thermal plateau can return NaN without metadata.
+            if isinstance(observation, tuple):
+                observation, data = observation
+                method = data["executed_method"]
+                inactive.update(inactive_axes(task, concrete, p["observable"], method))
+                if guarded:
+                    profiles.insert(position, data)
+            else:
+                method = None
+            runs.append(dict(
+                derivative_method=method,
+                random_seed=options.get("random_seed"),
+                reused=reused,
+                settings_file=str(folder / "settings.json"),
+            ))
+            measurements.append(observation)
         if heat:
             from canvas.md.thermal import pool_heat
 
@@ -282,20 +310,111 @@ def run_convergence(structure, potential, params=None):
                 )
         settings.insert(position, setting if joint else setting[key])
         actual.insert(position, concrete)
+        trials.insert(position, dict(parameters=concrete, replicas=runs))
         uncertainties.insert(position, half_width[0])
         observations.insert(position, measurements)
         elapsed.insert(position, time.monotonic() - start)
 
-    for i, setting in enumerate(settings_for(p, structure.pbc)):
-        trial(setting, i, i)
-    for step in range(p["refine_steps"] + 1):
-        report = assess_scan(
-            settings,
-            observations,
+    scan_file = Path(f"{prefix}_convergence.json")
+    started = time.monotonic()
+    stop_reason = "scan_complete"
+
+    def expired():
+        return p["max_walltime_s"] and time.monotonic() - started >= p["max_walltime_s"]
+
+    def observation_report(offset=0):
+        return assess_scan(
+            settings[offset:], observations[offset:],
             absolute_tolerance=p["absolute_tolerance"],
             relative_tolerance=p["relative_tolerance"],
             stable_steps=p["stable_steps"],
         )
+
+    def check_window(report):
+        if not guarded:
+            return
+        axes = {key: p["scan_values"], **p["scan_axes"]} if joint else {key: settings}
+        points = settings if joint else [{key: x} for x in settings]
+        start = report["stable_start"] if report["status"] == "stable" else None
+        report["scalar_status"] = report["status"]
+        if task in ("anharmonic", "phonon"):
+            report["unchecked_axes"] = [
+                name for name in AXES[task] if name not in axes
+                and (name != "triplet_cutoff" or fixed.get(name) is not None)
+                and (
+                    name != "smearing_width"
+                    or fixed.get("integration_method", "gaussian") == "gaussian"
+                )
+            ]
+        while True:
+            checks = screen(task, points, profiles, axes, start, p["stable_steps"])
+            report["convergence_checks"] = checks
+            issues = [c for c in checks.values() if c["status"] != "within_tolerance"]
+            if start is None:
+                return
+            if not issues:
+                report.update(stable_start=start, recommended=settings[start])
+                if not joint:
+                    for row in report["rows"][:start + p["stable_steps"]]:
+                        row["stable"] = False
+                return
+            if joint:
+                break
+            # A sensitive coarse comparison need not invalidate a finer plateau.
+            start = issues[0]["rows"][0] + 1
+            if len(settings) - start <= p["stable_steps"]:
+                break
+            suffix = observation_report(start)
+            if suffix["status"] != "stable":
+                break
+            start += suffix["stable_start"]
+        for row in report["rows"]:
+            row["stable"] = False
+        report.update(status="unresolved", recommended=None, stable_start=None)
+
+    def save_partial():
+        partial = observation_report()
+        atomic_dump_json(dict(
+            partial, status="cancelled", recommended=None, stable_start=None,
+            task=task, parameter=key, observable=p["observable"],
+            unit=p["observable_unit"], stop_reason="cancelled",
+            elapsed_s=elapsed, evaluated_settings=len(settings), planned_settings=total,
+            trials=trials,
+        ), scan_file)
+        return {"scan_state": str(scan_file)}
+
+    def boundary():
+        report_progress(
+            "convergence_settings", completed_settings=len(settings),
+            planned_settings=total, scan_state=str(scan_file), on_cancel=save_partial,
+        )
+
+    def run_trial(setting, number, position):
+        try:
+            trial(setting, number, position)
+        except CalculationCancelled:
+            save_partial()
+            raise
+
+    for i, setting in enumerate(settings_for(p, structure.pbc)):
+        boundary()
+        if expired():
+            stop_reason = "walltime_budget"
+            break
+        run_trial(setting, i, i)
+        if inactive:
+            stop_reason = "inactive_parameter"
+            break
+        if p["stop_when_stable"]:
+            current = observation_report()
+            if current["status"] == "stable":
+                check_window(current)
+                if current["status"] == "stable":
+                    stop_reason = "target_reached"
+                    break
+
+    for step in range(p["refine_steps"] + 1):
+        report = observation_report()
         if any(uncertainties):
             for row, h in zip(report["rows"], uncertainties):
                 row["half_width_95"] = h
@@ -306,16 +425,23 @@ def run_convergence(structure, potential, params=None):
                     stable_start=index,
                     recommended=None if index is None else settings[index],
                 )
-        if step == p["refine_steps"] or (
-            p["scan_budget"] and len(settings) >= p["scan_budget"]
-        ):
+        if step == p["refine_steps"] or stop_reason != "scan_complete":
             break
         new = midpoint(p, report["rows"], specs[key].type is int)
         if not new:
             break
+        if p["scan_budget"] and len(settings) >= p["scan_budget"]:
+            stop_reason = "setting_budget"
+            break
+        boundary()
+        if expired():
+            stop_reason = "walltime_budget"
+            break
         _, position, value = new
-        trial({key: value}, len(settings), position)
+        run_trial({key: value}, len(settings), position)
     truncated = len(settings) < total
+    if truncated and stop_reason == "scan_complete":
+        stop_reason = "setting_budget"
     if joint:
         status, index = joint_window(p, report["rows"], not truncated)
         report.update(
@@ -328,15 +454,48 @@ def run_convergence(structure, potential, params=None):
     report.update(
         task=task,
         parameter=key,
+        trials=trials,
+        fixed_parameters=fixed,
+        planned_axes={key: p["scan_values"], **p["scan_axes"]},
+        criterion=dict(
+            absolute_tolerance=p["absolute_tolerance"],
+            relative_tolerance=p["relative_tolerance"],
+            stable_steps=p["stable_steps"],
+        ),
         observable=p["observable"],
         unit=p["observable_unit"],
         truncated=truncated,
         elapsed_s=elapsed,
+        stop_reason=stop_reason,
+        planned_settings=total,
+        evaluated_settings=len(settings),
+        setting_budget=p["scan_budget"],
+        walltime_budget_s=p["max_walltime_s"],
     )
     if heat_reports:
         report["heat_replicas"] = heat_reports
-    if report["truncated"]:
+    if stop_reason in {"walltime_budget", "setting_budget"}:
         report.update(status="budget_exhausted", recommended=None, stable_start=None)
+    if inactive:
+        report.update(
+            status="inactive_parameter", inactive_axes=sorted(inactive),
+            recommended=None, stable_start=None,
+        )
+        for row in report["rows"]:
+            row["stable"] = False
+    else:
+        check_window(report)
+    from canvas.convergence.advice import joint_support, next_step
+
+    if joint:
+        report["joint_support"] = joint_support(
+            settings, {key: p["scan_values"], **p["scan_axes"]}, report["rows"]
+        )
+    report["next_step"] = next_step(report)
+    for axis, check in report.get("convergence_checks", {}).items():
+        print(f"{axis}: {check['status']}. {check['message']}")
+    if report.get("unchecked_axes"):
+        print("Not checked in this scan: " + ", ".join(report["unchecked_axes"]))
     if p["export_settings"] and report["recommended"] is None:
         report["settings_file"] = None
     if report["recommended"] is not None:
@@ -356,9 +515,7 @@ def run_convergence(structure, potential, params=None):
             lines.insert(0, "# CANVAS recommended task section")
             target.write_text("\n".join(lines) + "\n")
             report["settings_file"] = str(target)
-    Path(f"{prefix}_convergence.json").write_text(
-        json.dumps(report, indent=2, allow_nan=False)
-    )
+    atomic_dump_json(report, scan_file)
     if _parse_bool((params or {}).get("auto_plot", True), "auto_plot"):
         import matplotlib.pyplot as plt
         from canvas.io.plot_runtime import save_plot

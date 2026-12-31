@@ -10,7 +10,7 @@ Extend the z vector in 1% increments while holding both transverse vectors fixed
 
 ## Reproduce
 
-The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
+The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `models/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
 
 Use this directory as the working directory for the three companion decks.
 Outputs go to separate benchmark directories.
@@ -45,9 +45,9 @@ the quantities and tolerance windows listed below.
 
 - Axial cauchy stress measured -1.963209 to 2.397797 GPa. The maximum difference was 4.44089e-16 GPa against a 0.003 GPa tolerance.
 
-- [Execution receipt](../../benchmark/example_outputs/tensile_Si/small_mace_20261124/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/tensile_Si/small_mace_20261124/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/tensile_Si/small_mace_20261124/publication/stress_strain.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/tensile_Si/small_mace_20261124/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/tensile_Si/small_mace_20261124/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/tensile_Si/small_mace_20261124/publication/stress_strain.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

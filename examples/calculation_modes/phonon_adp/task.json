@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "phonon",
+    "pbc_dimension": 3,
+    "output_prefix": "result",
+    "input_structure": "initial.POSCAR"
+  },
+  "phonon": {
+    "auto_relax": false,
+    "supercell_matrix": [
+      2,
+      2,
+      2
+    ],
+    "qpoint_mesh": [
+      4,
+      4,
+      4
+    ],
+    "qpath_spacing": 0.12,
+    "calculate_adp": true,
+    "adp_temperatures": [
+      10.0,
+      30.0
+    ]
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

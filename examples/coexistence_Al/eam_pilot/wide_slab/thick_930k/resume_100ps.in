@@ -1,0 +1,22 @@
+# Restore the saved step, cell, velocities and NPH extended variables.
+units metal
+atom_style atomic
+boundary p p p
+read_restart ${restart_file}
+pair_style eam/fs/opt
+pair_coeff * * ${pot} Al
+mass 1 26.981538
+neighbor 0.5 bin
+neigh_modify delay 0 every 1 check yes
+timestep 0.002
+thermo 50
+thermo_style custom step temp pe etotal press pxx pyy pzz lx lz econserve
+thermo_modify norm no flush yes format float %.12g
+compute q all orientorder/atom degrees 1 6 nnn NULL cutoff 3.6 components 6
+compute b all coord/atom orientorder q 0.7
+fix coexist all nph z 0 0 0.8 fixedpoint 0 0 0 ptemp 930
+dump d all custom 100 nph.dump id x y z vx vy vz c_b
+dump_modify d sort id format float %.16g flush yes first yes
+restart 5000 checkpoint.*.restart
+run 50000 upto
+write_restart final.restart

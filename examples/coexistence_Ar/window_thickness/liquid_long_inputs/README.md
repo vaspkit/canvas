@@ -38,7 +38,7 @@ The time step is 8 fs. Frames are saved every 0.2 ps. Normal NPT production targ
 
 Tracking begins at 8 ps with 48 normal bins. Each outward displacement is corrected for the motion of persistent solid atoms adjacent to that face. Positive velocity corresponds to growth of the solid. Study `windows[0]` in each engine's analysis JSON for the primary decision. A missing pair of interfaces or loss of its local lattice reference ends continuous tracking. Tracking never bridges a gap. A measurable slope can still be classified as insufficient when its uncertainty leaves the steady and transient interpretations unresolved. Shorter diagnostic windows show sensitivity to the observation period.
 
-The verification script checks the shared starting state, independently recalculates all measurable slopes by least squares, and compares per-atom ordered-bond counts against LAMMPS on the initial, terminal and first-failure frames. Both 79 K trajectories are checked against their respective archived 0–26 ps segments. Each temperature has one PDF showing both faces in both engines, one independently prepared pair, and one primary decision. [Recorded results and vector PDFs](../../../../benchmark/coexistence/lj-liquid-long-20261212/report.md)
+The verification script checks the shared starting state, independently recalculates all measurable slopes by least squares, and compares per-atom ordered-bond counts against LAMMPS on the initial, terminal and first-failure frames. Both 79 K trajectories are checked against their respective archived 0–26 ps segments. Each temperature has one PDF showing both faces in both engines, one independently prepared pair, and one primary decision. Recorded results and vector PDFs (local archive `benchmark/coexistence/lj-liquid-long-20261212/report.md`)
 
 ## Reproduce the offline interval audit
 
@@ -59,12 +59,12 @@ python "$case_dir/summarize_uncertainty.py" --out "$out"
 Each test draw has a known constant or accelerating signal. The reference
 intervals use separate calibration draws with the same assumed noise law.
 Coverage refers to all eight quantities jointly. Unresolved outcomes count
-separately from incorrect decisions. [Results and interpretation](../../../../benchmark/coexistence/lj-uncertainty-20261212/report.md)
+separately from incorrect decisions. Results and interpretation (local archive `benchmark/coexistence/lj-uncertainty-20261212/report.md`)
 
 ## Validate the revised stationarity intervals offline
 
 Use the same Python environment as CANVAS. The historical audit above now
-loads the SHA-256-checked [original estimator](../../../../benchmark/coexistence/lj-stationarity-refit-20261212/analysis_before.py).
+loads the SHA-256-checked original estimator (local archive `benchmark/coexistence/lj-stationarity-refit-20261212/analysis_before.py`).
 The paired validation below compares that snapshot with the currently imported
 CANVAS source. It only reads saved displacements and generates statistical
 controls. Neither executable starts a molecular dynamics run.
@@ -92,8 +92,8 @@ Treat coverage as approximate and check the block-length sensitivity before
 using single-window intervals to interpret results. The two faces and the
 overlapping windows belong to the same simulation replica.
 
-See the [validation protocol](../../../../benchmark/coexistence/lj-stationarity-refit-20261212/protocol.md)
-and [results](../../../../benchmark/coexistence/lj-stationarity-refit-20261212/report.md).
+See the validation protocol (local archive `benchmark/coexistence/lj-stationarity-refit-20261212/protocol.md`)
+and results (local archive `benchmark/coexistence/lj-stationarity-refit-20261212/report.md`).
 
 ## Diagnose interface position noise without MD
 
@@ -140,7 +140,7 @@ control. The NPZ files with the `-tracks` suffix contain the positions and
 corrected displacements. In `comparison.csv`, the four trajectories carry
 equal weight. The velocity shifts compare each method with the original in
 m/s. Review missing tracks and split failures before comparing mean values.
-See the [archived analysis](../../../../benchmark/coexistence/lj-interface-noise-20261212/report.md).
+See the archived analysis (local archive `benchmark/coexistence/lj-interface-noise-20261212/report.md`).
 
 ## Compare local solid motion estimators without MD
 
@@ -187,7 +187,7 @@ widths are half-widths in m/s. The two PDF plots show paired changes per face.
 A negative value indicates a narrower interval. These tests provide no
 independent thermal replicas.
 
-[Four-method results and limitations](../../../../benchmark/coexistence/lj-lattice-drift-20261212/report.md)
+Four-method results and limitations (local archive `benchmark/coexistence/lj-lattice-drift-20261212/report.md`)
 
 ## Estimate fluctuation scales and conditional sampling requirements
 
@@ -231,7 +231,7 @@ lattice. The geometric width and center in the box are checked separately.
   with the same eligibility probability. It counts eligible replicas only.
   A resolved sign and melting bracket require additional checks.
 
-[Results and limitations](../../../../benchmark/coexistence/lj-fluctuations-20261212/report.md)
+Results and limitations (local archive `benchmark/coexistence/lj-fluctuations-20261212/report.md`)
 
 ## Validate joint screening of independent replicas offline
 
@@ -295,8 +295,8 @@ counts describe statistics conditional on four stored noise records.
 
 The numerical exercise tests a candidate procedure, with no changes to
 production classification or melting inference. The detailed
-[protocol](../../../../benchmark/coexistence/lj-joint-screen-20261212/protocol.md)
-and [results](../../../../benchmark/coexistence/lj-joint-screen-20261212/report.md)
+protocol (local archive `benchmark/coexistence/lj-joint-screen-20261212/protocol.md`)
+and results (local archive `benchmark/coexistence/lj-joint-screen-20261212/report.md`)
 record controls, exclusions and limitations.
 
 ## Offline hierarchical screening of hidden transients
@@ -334,7 +334,7 @@ python "$case_dir/plot_lj_hierarchy.py" --out "$out"
   `incompatible` also counts the opposite-speed challenge. Use
   `shrinkage.csv` to identify cases whose injected path crossed the boundary
   during pooling. Prefix sizes, noise amplitudes and signals reuse draws.
-- Read the [protocol](../../../../benchmark/coexistence/lj-hierarchical-20261212/protocol.md)
-  and [validation report](../../../../benchmark/coexistence/lj-hierarchical-20261212/report.md)
+- Read the protocol (local archive `benchmark/coexistence/lj-hierarchical-20261212/protocol.md`)
+  and validation report (local archive `benchmark/coexistence/lj-hierarchical-20261212/report.md`)
   before interpreting the results. Only the original preparations count
   toward physical inference. The study leaves production screening unchanged.

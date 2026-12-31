@@ -17,11 +17,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from typing import List, Optional
 
 from canvas.cli.module import add_json_cli_options, handle_module_cli
 from canvas.train.engine import TrainEngine
+from canvas.train.schema import TRAIN_SPECS
 
 
 def _parse_cli_args(args: Optional[List[str]] = None) -> argparse.Namespace:
@@ -57,6 +59,17 @@ def _parse_cli_args(args: Optional[List[str]] = None) -> argparse.Namespace:
         "--foundation_head",
         help="Source head for a multihead foundation model.",
     )
+    parser.add_argument(
+        "--multiheads_finetuning", action="store_true",
+        help="Fit replay and downstream tasks from the selected foundation head.",
+    )
+    parser.add_argument(
+        "--additional_heads", type=json.loads,
+        help="JSON mapping of extra target names to train_file and valid_file.",
+    )
+    parser.add_argument("--pt_train_file", help="Local replay training ExtXYZ.")
+    parser.add_argument("--pt_valid_file", help="Local replay validation ExtXYZ.")
+    parser.add_argument("--huber_delta", type=float, help="Replay Huber threshold.")
     parser.add_argument(
         "--reference_energies",
         "--E0s",
@@ -127,6 +140,15 @@ def _parse_cli_args(args: Optional[List[str]] = None) -> argparse.Namespace:
         help="Floating point precision for model parameters and graph operations.",
     )
 
+    for spec in TRAIN_SPECS:
+        if spec.name.startswith(("piezo_", "born_", "dielectric_", "trend_")) or (
+            spec.name in {"field_balance", "unfreeze_layers", "replay_weight"}
+        ):
+            parser.add_argument(
+                "--" + spec.name, type=spec.type, help=spec.description
+            )
+    parser.add_argument("--property_targets_file")
+    parser.add_argument("--adaptive_training", type=json.loads)
     parser.add_argument("--test_file")
     parser.add_argument("--loss_type")
     parser.add_argument("--snes_ranking")

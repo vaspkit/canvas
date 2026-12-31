@@ -1,0 +1,18 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "four_point_susceptibility",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "overlap_cutoff": 0.8,
+    "max_lag": 80
+  },
+  "analysis_output": "four_point_susceptibility_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

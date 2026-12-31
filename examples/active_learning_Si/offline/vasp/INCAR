@@ -1,0 +1,14 @@
+SYSTEM = CANVAS silicon active-learning benchmark
+GGA = PE
+ENCUT = 400
+PREC = Accurate
+EDIFF = 1E-7
+NELM = 60
+ISMEAR = 0
+SIGMA = 0.05
+ISYM = 0
+IBRION = -1
+NSW = 0
+LREAL = .FALSE.
+LWAVE = .FALSE.
+LCHARG = .FALSE.

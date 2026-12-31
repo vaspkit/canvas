@@ -1,0 +1,12 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "atomic_msd",
+  "analysis_output": "out.json",
+  "trajectories": [
+    "data.extxyz"
+  ],
+  "analysis_params": {
+    "reference": "initial_cell",
+    "selection": "all"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "source": "benchmarks/_md_sources/Si",
+  "frames": 100,
+  "saved_step_fs": 3.0,
+  "quality_block_frames": 20,
+  "mean_temperature_K": 2027.93,
+  "temperature_block_sd_K": 1002.57861076,
+  "MD_E_drift_eV_per_ps": 0.10010810081,
+  "volume_A3": 160.191477991,
+  "diffusion_fit_sample_lags": [
+    3,
+    15
+  ],
+  "diffusion_block_frames": 25,
+  "reference_tensor_cm2_per_s": [
+    [
+      8.865874250795497e-05,
+      3.465672109660804e-05,
+      2.0791785731038645e-05
+    ],
+    [
+      3.465672109660804e-05,
+      8.273811740354714e-05,
+      5.074626318372242e-06
+    ],
+    [
+      2.0791785731038645e-05,
+      5.074626318372242e-06,
+      0.00014897205919157496
+    ]
+  ],
+  "reference_principal_values_cm2_per_s": [
+    4.9784102677248393e-05,
+    0.00011151855911854344,
+    0.00015906625730728523
+  ],
+  "max_tensor_component_absolute_error_cm2_per_s": 4.250343566686299e-16,
+  "scope": "Archived short Si trajectory. Software validation only.",
+  "validation": {
+    "gnu": {
+      "max_tensor_component_error_cm2_per_s": 4.250343566686299e-16,
+      "rendered": true
+    },
+    "intel": {
+      "max_tensor_component_error_cm2_per_s": 4.250343566686299e-16,
+      "rendered": false
+    }
+  }
+}

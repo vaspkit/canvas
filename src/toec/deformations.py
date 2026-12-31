@@ -41,6 +41,9 @@ from canvas.constants import EV_PER_ANGSTROM_CUBED_TO_GPA
 from canvas.core.structure import Structure
 
 
+from canvas.core.symmetry import voigt_to_strain_tensor as _voigt_strain
+
+
 def voigt_to_strain_tensor(eta: np.ndarray) -> np.ndarray:
     """
     Transforms a 6-dimensional Voigt Green-Lagrange strain vector into a
@@ -54,12 +57,7 @@ def voigt_to_strain_tensor(eta: np.ndarray) -> np.ndarray:
     Returns:
         np.ndarray: Symmetric strain tensor matrix of shape (3, 3).
     """
-    eta_arr = np.asarray(eta, dtype=np.float64)
-    return np.array([
-        [eta_arr[0],         0.5 * eta_arr[5], 0.5 * eta_arr[4]],
-        [0.5 * eta_arr[5], eta_arr[1],         0.5 * eta_arr[3]],
-        [0.5 * eta_arr[4], 0.5 * eta_arr[3], eta_arr[2]        ],
-    ], dtype=np.float64)
+    return _voigt_strain(np.asarray(eta, dtype=np.float64))
 
 
 def strain_tensor_to_deformation_gradient(eta_tensor: np.ndarray) -> np.ndarray:
@@ -249,7 +247,7 @@ def get_toec_stress_modes(
         modes.append(("Mode_Triaxial_hydro", (0, 1, 2), unit_vec_tri))
 
         # Triaxial shear mode: u = [0, 0, 0, 1, 1, 1]
-        # Yields direct response: B_4 = 2*C144 + 4*C166 + 2*C456
+        # For cubic axes the only shear contribution is B_4 = 2*C456.
         unit_vec_shear = np.zeros(6, dtype=np.float64)
         unit_vec_shear[3] = 1.0
         unit_vec_shear[4] = 1.0

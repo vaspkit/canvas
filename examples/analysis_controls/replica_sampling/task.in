@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "replica_sampling"
+payload = {"potential_curve": [[0, 0.0], [1, 0.0], [2, 0.0], [3, 0.0]], "temperatures_k": [300, 600], "edges": [0, 1, 2, 3], "proposal_width": 1.0, "seed": 193, "steps": 40, "equilibration": 8}

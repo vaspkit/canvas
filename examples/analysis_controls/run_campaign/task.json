@@ -1,0 +1,99 @@
+{
+  "analysis_version": 1,
+  "tool": "run_campaign",
+  "payload": {
+    "requests": [
+      {
+        "tool": "shear_response",
+        "payload": {
+          "depth_a": [
+            -1,
+            0,
+            1
+          ],
+          "flow_m_s": [
+            [
+              1,
+              0,
+              -1
+            ],
+            [
+              -2,
+              0,
+              2
+            ],
+            [
+              -4,
+              0,
+              4
+            ]
+          ]
+        },
+        "grid": {
+          "stress_xy_gpa": [
+            [
+              -0.1,
+              0.2,
+              0.4
+            ],
+            [
+              -0.2,
+              0.4,
+              0.8
+            ]
+          ]
+        },
+        "conditions": {
+          "temperature_k": 300
+        },
+        "structure_id": "synthetic-channel"
+      },
+      {
+        "tool": "shear_response",
+        "payload": {
+          "depth_a": [
+            -1,
+            0,
+            1
+          ],
+          "flow_m_s": [
+            [
+              1,
+              0,
+              -1
+            ],
+            [
+              -2,
+              0,
+              2
+            ],
+            [
+              -4,
+              0,
+              4
+            ]
+          ]
+        },
+        "grid": {
+          "stress_xy_gpa": [
+            [
+              -0.1,
+              0.2,
+              0.4
+            ],
+            [
+              -0.2,
+              0.4,
+              0.8
+            ]
+          ]
+        },
+        "conditions": {
+          "temperature_k": 300
+        },
+        "structure_id": "synthetic-channel"
+      }
+    ],
+    "budget": 1
+  }
+}

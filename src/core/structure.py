@@ -33,6 +33,69 @@ from canvas.core.structure_compat import (
 )
 
 
+class _SymmetryAttributeProxy(dict):
+    """
+    Lightweight dictionary subclass enabling dual access (item & attribute)
+    so that KPath can seamlessly read `.bravais_symbol` and `.spacegroup_number`.
+    """
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(f"'_SymmetryAttributeProxy' has no attribute '{name}'")
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self[name] = value
+
+
+def _symmetry_info(raw_info):
+    """Add the native Bravais and space group aliases required by KPath."""
+    if raw_info is None:
+        raise ValueError("Space-group identification returned no result")
+    info = _SymmetryAttributeProxy(raw_info)
+
+    sg_num = int(info.get("international_number", 0))
+    sg_sym = str(info.get("space_group", "P1"))
+
+    info["spacegroup_number"] = sg_num
+    info["spacegroup_symbol"] = sg_sym
+
+    centering = sg_sym.strip()[0] if sg_sym else "P"
+    if 1 <= sg_num <= 2:
+        bravais = "aP"
+    elif 3 <= sg_num <= 15:
+        bravais = "mP" if centering == "P" else "mC"
+    elif 16 <= sg_num <= 74:
+        if centering == "P":
+            bravais = "oP"
+        elif centering == "F":
+            bravais = "oF"
+        elif centering == "I":
+            bravais = "oI"
+        elif centering == "A":
+            bravais = "oA"
+        else:
+            bravais = "oC"
+    elif 75 <= sg_num <= 142:
+        bravais = "tI" if centering == "I" else "tP"
+    elif 143 <= sg_num <= 167:
+        bravais = "hR" if centering == "R" else "hP"
+    elif 168 <= sg_num <= 194:
+        bravais = "hP"
+    elif 195 <= sg_num <= 230:
+        if centering == "F":
+            bravais = "cF"
+        elif centering == "I":
+            bravais = "cI"
+        else:
+            bravais = "cP"
+    else:
+        bravais = "Unknown"
+
+    info["bravais_symbol"] = bravais
+    return info
+
 class Structure(StructureCompatibility):
     """
     Core crystal and molecular structure representation in CANVAS.
@@ -280,15 +343,29 @@ class Structure(StructureCompatibility):
         return self.reciprocal_lattice
 
     @property
+    def pbc_dimension(self) -> int:
+        """Count explicit periodic axes, including in-place compatibility edits."""
+        if hasattr(self, "_pbc"):
+            return int(sum(self._pbc))
+        return self._pbc_dimension
+
+    @pbc_dimension.setter
+    def pbc_dimension(self, value):
+        count = int(value)
+        if count not in range(4):
+            raise ValueError("pbc_dimension must be in 0..3")
+        if hasattr(self, "_pbc") and sum(self._pbc) != count:
+            flags = tuple(axis < count for axis in range(3))
+            self._pbc = np.array(flags) if self._pystrukit_api else flags
+        self._pbc_dimension = count
+
+    @property
     def pbc(self) -> Tuple[bool, bool, bool]:
         """Periodic boundary conditions boolean flags along lattice axes."""
-        if self._pystrukit_api and hasattr(self, "_pbc"):
-            return self._pbc
-        if hasattr(self, "_pbc") and sum(self._pbc) == self.pbc_dimension:
-            flags = self._pbc
-        else:
+        if not hasattr(self, "_pbc"):
             flags = tuple(axis < self.pbc_dimension for axis in range(3))
-        return np.array(flags) if self._pystrukit_api else flags
+            self._pbc = np.array(flags) if self._pystrukit_api else flags
+        return self._pbc
 
     @pbc.setter
     def pbc(self, flags) -> None:
@@ -382,7 +459,7 @@ class Structure(StructureCompatibility):
 
     @selective_mask.setter
     def selective_mask(self, value: np.ndarray) -> None:
-        self._selective_mask = np.asarray(value, dtype=bool)
+        self._selective_mask = np.array(value, dtype=bool, copy=True)
         if self._pystrukit_api and self._reference_fixed_atoms is not None:
             self._reference_fixed_atoms = ~self._selective_mask
 
@@ -570,6 +647,10 @@ class Structure(StructureCompatibility):
         """Queries international space group symbol, number, and crystal system."""
         if self._pystrukit_api:
             return self._call_pystrukit("get_spacegroup_info", symprec)
+        return _symmetry_info(self._native_spacegroup_info(symprec))
+
+    def _native_spacegroup_info(self, symprec):
+        """Query spglib independently of the optional phonon package."""
         cell = self.get_spglib_cell()
         dataset = spglib.get_symmetry_dataset(cell, symprec=symprec)
         if not dataset:
@@ -750,6 +831,17 @@ class Structure(StructureCompatibility):
             self.atomic_coords = fractions @ self.lattice
         return self
 
+    def _adopt_structure(self, source):
+        """Synchronize a native parent after an explicitly structural task."""
+        snapshot = Structure.coerce(source).copy()
+        for key in ("io_metadata", "history", "dislocation_metadata"):
+            if not hasattr(snapshot, key):
+                self.__dict__.pop(key, None)
+        self.__dict__.update({
+            key: value for key, value in vars(snapshot).items()
+            if key not in ("_calculator", "_calculate", "_controller")
+        })
+
     def copy(self) -> Structure:
         new_struct = Structure._from_native(
             lattice=self.lattice.copy(),
@@ -798,7 +890,7 @@ class Structure(StructureCompatibility):
     def to_extxyz(
         self,
         filename: Union[str, Path] = "structure.extxyz",
-        energy: float = 0.0,
+        energy: Optional[float] = None,
         forces: Optional[np.ndarray] = None,
         stress: Optional[np.ndarray] = None,
     ) -> None:
@@ -865,8 +957,9 @@ class Structure(StructureCompatibility):
             return cls._from_reference(result, mode)
         if not path.is_file():
             raise FileNotFoundError(f"[Structure.from_file] File not found: '{path}'")
+        dimension = kwargs.get("pbc_dimension", 3)
         if fmt_lower in ("poscar", "vasp"):
-            return read_poscar(path)
+            return _read_poscar(path, dimension)
         elif fmt_lower in ("xyz", "extxyz"):
             return read_extxyz(path)
 
@@ -875,17 +968,14 @@ class Structure(StructureCompatibility):
         if fname.endswith((".xyz", ".extxyz")):
             return read_extxyz(path)
         if "poscar" in fname or "contcar" in fname or fname.endswith(".vasp"):
-            return read_poscar(path)
+            return _read_poscar(path, dimension)
 
         # Fallback inspection by first line (POSCAR scale or XYZ atom count)
-        try:
-            with open(path, "r", encoding="utf-8") as f_chk:
-                first_line = f_chk.readline().strip()
-            if first_line.isdigit():
-                return read_extxyz(path)
-            return read_poscar(path)
-        except Exception:
-            return read_poscar(path)
+        with open(path, "r", encoding="utf-8") as f_chk:
+            first_line = f_chk.readline().strip()
+        if first_line.isdigit():
+            return read_extxyz(path)
+        return _read_poscar(path, dimension)
 
     def to_file(
         self,
@@ -917,7 +1007,10 @@ class Structure(StructureCompatibility):
             )
             return
         if fmt_lower in ("extxyz", "xyz"):
-            self.to_extxyz(filename)
+            self.to_extxyz(
+                filename, energy=kwargs.get("energy"), forces=kwargs.get("forces"),
+                stress=kwargs.get("stress"),
+            )
         else:
             self.to_poscar(filename, direct=kwargs.get("direct", True))
 
@@ -927,6 +1020,11 @@ class Structure(StructureCompatibility):
 # =============================================================================
 
 def read_poscar(filename: Union[str, Path] = "POSCAR") -> Structure:
+    """Read a fully periodic native POSCAR."""
+    return _read_poscar(filename, 3)
+
+
+def _read_poscar(filename, dimension):
     """
     Parses VASP standard geometric files (POSCAR/CONTCAR), supporting both
     direct fractional coordinates and Cartesian coordinates, while mapping
@@ -951,8 +1049,13 @@ def read_poscar(filename: Union[str, Path] = "POSCAR") -> Structure:
         comment = f_in.readline().strip()
         lines = [comment, *(line.strip() for line in f_in if line.strip())]
 
+    if len(lines) < 8:
+        raise ValueError(f"{filename}: truncated POSCAR header")
     scaling = np.asarray(list(map(float, lines[1].split())))
     raw_lattice = np.array([list(map(float, line.split())) for line in lines[2:5]])
+    # A (3, 1) row array would silently broadcast against three scale factors.
+    if raw_lattice.shape != (3, 3) or not np.all(np.isfinite(raw_lattice)):
+        raise ValueError(f"{filename}: expected three finite lattice vectors")
     if scaling.size == 1:
         scale = float(scaling[0])
         if scale < 0:
@@ -960,32 +1063,40 @@ def read_poscar(filename: Union[str, Path] = "POSCAR") -> Structure:
         if scale <= 0 or not np.isfinite(scale):
             raise ValueError("Invalid POSCAR scale")
         scaling = np.repeat(scale, 3)
-    elif scaling.size != 3 or np.any(scaling <= 0):
+    elif scaling.size != 3 or not np.all(np.isfinite(scaling)) or np.any(scaling <= 0):
         raise ValueError("POSCAR requires one scale or three positive scales")
     lattice = raw_lattice * scaling
 
     elements = lines[5].split()
     counts = list(map(int, lines[6].split()))
 
-    full_elements: List[str] = []
-    for el, count in zip(elements, counts):
-        full_elements.extend([el] * count)
+    total_atoms = sum(counts)
+    if len(counts) != len(elements) or min(counts) < 0 or not total_atoms:
+        raise ValueError(f"{filename}: invalid POSCAR species counts")
 
     curr_line = 7
     is_selective = lines[curr_line].lower().startswith("s")
     if is_selective:
         curr_line += 1
 
+    if len(lines) < curr_line + 1 + total_atoms:
+        raise ValueError(f"{filename}: truncated POSCAR coordinate records")
+    full_elements = [el for el, count in zip(elements, counts) for _ in range(count)]
     coord_type = lines[curr_line].lower()
     curr_line += 1
 
     positions = []
     masks = []
-    total_atoms = sum(counts)
     for i in range(curr_line, curr_line + total_atoms):
         parts = lines[i].split()
+        if len(parts) < 3:
+            raise ValueError(f"{filename}:{i + 1}: expected three coordinates")
         positions.append([float(x) for x in parts[:3]])
-        if is_selective and len(parts) >= 6:
+        if is_selective:
+            if len(parts) < 6 or any(x.upper() not in ("T", "F") for x in parts[3:6]):
+                raise ValueError(
+                    f"{filename}:{i+1}: expected three T/F flags, got {parts[3:6]}"
+                )
             masks.append([p.upper() == "T" for p in parts[3:6]])
         else:
             masks.append([True, True, True])
@@ -994,12 +1105,14 @@ def read_poscar(filename: Union[str, Path] = "POSCAR") -> Structure:
     if coord_type.startswith("c") or coord_type.startswith("k"):
         pos_array = np.linalg.solve(lattice.T, (pos_array * scaling).T).T
 
-    pos_array = np.mod(pos_array, 1.0)
-    pos_array[pos_array >= 1.0 - 1e-12] = 0.0
+    periodic = pos_array[:, :int(dimension)]
+    periodic %= 1.0
+    periodic[periodic >= 1.0 - 1e-12] = 0.0
 
     return Structure._from_native(
         lattice=lattice,
         frac_coords=pos_array,
+        pbc_dimension=dimension,
         elements=full_elements,
         atom_counts=counts,
         selective_mask=np.array(masks, dtype=bool),
@@ -1079,33 +1192,38 @@ def read_extxyz(filename: Union[str, Path], frame_idx: int = 0) -> Structure:
     for index, frame in enumerate(read_frames(filename)):
         if index != frame_idx:
             continue
-        structure = Structure._from_native(
-            lattice=frame["lattice"],
-            coords=frame["positions"],
-            coords_are_cartesian=True,
-            elements=frame["elements"],
-            pbc=frame["pbc"],
-            info=frame["info"],
-            comment=str(frame["info"].get("config_type", f"ExtXYZ_Frame_{index}")),
-        )
-        for name, values in frame["properties"].items():
-            if name in ("velocities", "velo", "vel"):
-                unit = frame["info"].get("velocity_unit", "angstrom/fs")
-                if unit not in ("angstrom/fs", "m/s"):
-                    raise ValueError(f"Unsupported velocity unit {unit!r}.")
-                structure.velocities = values * (1e-5 if unit == "m/s" else 1.0)
-                if "velocity_unit" in structure.info:
-                    structure.info["velocity_unit"] = "angstrom/fs"
-            elif name == "selective_mask":
-                if values.shape != (len(frame["elements"]), 3):
-                    raise ValueError(
-                        "ExtXYZ selective_mask must have shape (N, 3)"
-                    )
-                structure.selective_mask = values.astype(bool)
-            elif name not in ("species", "pos"):
-                structure.add_site_property(name, values)
-        return structure
+        return structure_from_frame(frame, index)
     raise ValueError(f"ExtXYZ frame {frame_idx} was not found in {filename}")
+
+
+def structure_from_frame(frame, index=0):
+    """Normalize velocities and constraints once for every native consumer."""
+    structure = Structure._from_native(
+        lattice=frame["lattice"],
+        coords=frame["positions"],
+        coords_are_cartesian=True,
+        elements=frame["elements"],
+        pbc=frame["pbc"],
+        info=frame["info"],
+        comment=str(frame["info"].get("config_type", f"ExtXYZ_Frame_{index}")),
+    )
+    for name, values in frame["properties"].items():
+        if name in ("velocities", "velo", "vel"):
+            unit = frame["info"].get("velocity_unit", "angstrom/fs")
+            if unit not in ("angstrom/fs", "m/s"):
+                raise ValueError(f"Unsupported velocity unit {unit!r}.")
+            structure.velocities = values / 1e5 if unit == "m/s" else values.copy()
+            if "velocity_unit" in structure.info:
+                structure.info["velocity_unit"] = "angstrom/fs"
+        elif name == "selective_mask":
+            if values.shape != (len(frame["elements"]), 3):
+                raise ValueError(
+                    "ExtXYZ selective_mask must have shape (N, 3)"
+                )
+            structure.selective_mask = values.astype(bool)
+        elif name not in ("species", "pos"):
+            structure.add_site_property(name, values)
+    return structure
 
 
 def write_extxyz(
@@ -1131,7 +1249,9 @@ def write_extxyz(
     stresses : Optional[Sequence[np.ndarray]]
         Cauchy stress tensors (eV/Å³) of shape (3, 3) per structure.
     """
-    with ExtXYZWriter(filename) as writer:
+    from canvas.io.file_output import staged_output
+
+    with staged_output(filename) as staged, ExtXYZWriter(staged) as writer:
         for index, structure in enumerate(structures):
             writer.write_frame(
                 structure,
@@ -1188,18 +1308,30 @@ class ExtXYZWriter:
             "Properties=species:S:1:pos:R:3",
         ]
 
-        if struct.info:
+        info = dict(struct.info)
+        if energy is not None:
+            for key in ("REF_energy", "Energy", "energy"):
+                info.pop(key, None)
+        elif "energy" in info and info["energy"] is not None:
+            energy = float(info["energy"])
+        if stress is not None:
+            for key in ("REF_stress", "stress", "virial", "virials"):
+                info.pop(key, None)
+        if info:
             from canvas.io.checkpoint import sanitize_for_json
 
             encoded = base64.b64encode(
-                json.dumps(sanitize_for_json(struct.info)).encode()
+                json.dumps(sanitize_for_json(info)).encode()
             ).decode()
             header_parts.append(f'canvas_info_b64="{encoded}"')
+        explicit_forces = forces is not None
         if forces is None:
             forces = struct.site_properties.get("forces")
 
         if energy is not None:
-            header_parts.append(f"energy={float(energy):.8f}")
+            value = float(energy)
+            label = f"{value:.8f}" if float(f"{value:.8f}") == value else repr(value)
+            header_parts.append(f"energy={label}")
 
         if stress is not None:
             virial = -np.asarray(stress, dtype=np.float64) * struct.volume
@@ -1235,6 +1367,7 @@ class ExtXYZWriter:
             name: np.asarray(values)
             for name, values in struct.site_properties.items()
             if name not in ("species", "pos", "forces", "selective_mask", "velocities")
+            and not (explicit_forces and name in ("REF_forces", "force"))
         }
         arrays["selective_mask"] = np.asarray(struct.selective_mask, bool)
         if getattr(struct, "velocities", None) is not None:

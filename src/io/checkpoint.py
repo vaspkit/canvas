@@ -17,6 +17,7 @@ import warnings
 import numpy as np
 
 from canvas.core.structure import Structure
+from canvas.potentials._compat import checkpoint_class, checkpoint_digest
 
 
 def sanitize_for_json(obj: Any) -> Any:
@@ -56,6 +57,8 @@ def sanitize_for_json(obj: Any) -> Any:
             "pbc": [bool(axis) for axis in obj.pbc],
             "site_properties": sanitize_for_json(obj.site_properties),
             "info": sanitize_for_json(obj.info),
+            **({"io_metadata": sanitize_for_json(obj.io_metadata)}
+               if hasattr(obj, "io_metadata") else {}),
             "velocities": sanitize_for_json(getattr(obj, "velocities", None)),
         }
     elif isinstance(obj, dict):
@@ -98,6 +101,8 @@ def reconstruct_structure(struct_dict: Dict[str, Any]) -> Structure:
         site_properties=struct_dict.get("site_properties"),
         info=struct_dict.get("info", {}),
     )
+    if "io_metadata" in struct_dict:
+        result.io_metadata = struct_dict["io_metadata"]
     if struct_dict.get("velocities") is not None:
         result.velocities = np.asarray(struct_dict["velocities"], dtype=float)
     return result
@@ -219,6 +224,11 @@ def load_checkpoint(
 def calculation_identity(structures, potential, parameters, task):
     """Hash scientific inputs and backend identity for native checkpoint reuse."""
 
+    return _calculation_identity(structures, potential, parameters, task)
+
+
+def _calculation_identity(structures, potential, parameters, task, legacy_engine=None):
+    """Recompute a historical fingerprint only for known engine versions."""
     def file_hash(path):
         digest = hashlib.sha256()
         with Path(path).open("rb") as stream:
@@ -259,22 +269,43 @@ def calculation_identity(structures, potential, parameters, task):
             f"Cannot fingerprint scientific state of type {type(value).__name__}"
         )
 
+    from canvas.core.parameters import EXECUTION_SPECS
+
+    resources = {spec.name for spec in EXECUTION_SPECS}
     configuration = {
         key: value
         for key, value in parameters.items()
-        if not key.startswith(("output", "checkpoint", "__"))
-        and key not in ("resume_calc", "resume", "restart_latest")
+        if key not in resources and not key.startswith(("output", "checkpoint", "__"))
+        # The original sampling checkpoints predate the explicit selector.
+        and not (key == "derivative_method" and value == "finite_difference")
+        and key not in ("resume_calc", "resume", "restart_latest", "overwrite_results", "overwrite")
     }
-    backend = {"class": type(potential).__module__ + "." + type(potential).__qualname__}
+    backend = {"class": checkpoint_class(type(potential))}
     loaded_model = getattr(potential, "_loaded_model_file_identity", None)
+    monitor = getattr(potential, "_deployment_monitor", None)
+    portable = getattr(monitor, "policy", {}).get("portable", False)
     if loaded_model:
         backend["loaded_model_file"] = dict(loaded_model)
+    if portable:
+        # A sealed deployment verifies every member, head and precision. Only
+        # the path to the same loaded byte stream may change across machines.
+        if not loaded_model or file_hash(potential.model_path) != loaded_model["sha256"]:
+            raise ValueError("Portable resume requires unchanged loaded weights")
+        backend["loaded_model_file"].pop("path", None)
+    transient = getattr(type(potential), "_checkpoint_transient_fields", ())
     for key, value in getattr(potential, "__dict__", {}).items():
-        if not key.startswith("_") and not callable(value):
+        if key not in transient and not key.startswith("_") and not callable(value):
             try:
                 backend[key] = plain(value)
             except TypeError:
                 continue
+    if portable:
+        for attributes in (backend, backend.get("config", {})):
+            if "model_path" in attributes:
+                item = attributes["model_path"]
+                if item != loaded_model:
+                    raise ValueError("Conflicting model file identity")
+                attributes["model_path"] = {"sha256": loaded_model["sha256"]}
     try:
         module_path = (
             inspect.getsourcefile(type(potential)) if potential is not None else None
@@ -282,16 +313,18 @@ def calculation_identity(structures, potential, parameters, task):
     except TypeError:
         module_path = None
     if module_path and Path(module_path).is_file():
-        backend["implementation_sha256"] = file_hash(module_path)
+        backend["implementation_sha256"] = checkpoint_digest(file_hash(module_path))
     engine_name = task.lower().removesuffix("engine")
     engine_path = Path(__file__).resolve().parents[1] / engine_name / "engine.py"
-    implementation = file_hash(engine_path) if engine_path.is_file() else None
+    implementation = (
+        checkpoint_digest(file_hash(engine_path)) if engine_path.is_file() else None
+    )
     state = {
         "task": task,
         "inputs": plain(structures),
         "parameters": plain(configuration),
         "backend": backend,
-        "engine_sha256": implementation,
+        "engine_sha256": legacy_engine or implementation,
     }
     payload = json.dumps(state, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(payload.encode()).hexdigest()

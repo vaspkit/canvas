@@ -1,0 +1,7 @@
+[request]
+name = md.local_temperature
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+bins = 2

@@ -1,0 +1,8 @@
+[request]
+name = md.reactive_analysis
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+thresholds = {"H-O": [0.8, 1.2]}
+min_frames = 2

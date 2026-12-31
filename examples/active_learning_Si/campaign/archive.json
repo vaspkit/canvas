@@ -1,0 +1,67 @@
+{
+  "reference_method": {
+    "source": "Local VASP static silicon primitive-cell labels",
+    "code": "VASP 6.5.1",
+    "binary": "vasp_std",
+    "binary_sha256": "38ff55878e4438c46927e1de339e224ac0d11cac65fb32e61f46750a03b34110",
+    "functional": "PBE",
+    "potcar_sha256": "79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb",
+    "encut_ev": 400,
+    "kmesh": [
+      4,
+      4,
+      4
+    ],
+    "ediff_ev": 1e-07,
+    "sigma_ev": 0.05,
+    "energy_field": "e_fr_energy",
+    "receipts": "vasp_labels.json"
+  },
+  "units": {
+    "energy": "eV",
+    "forces": "eV/Angstrom"
+  },
+  "labels_sha256": "fef6354be0033fd7d040b029f598e5215c7afb8ee2473afdbc209b1699cbba85",
+  "calculations": {
+    "e4cf28f35f195d60ea5a1b23f3fc2b21870dfe57107f143e69f8f1df1a8832ae": {
+      "energy_ev": -10.46082486,
+      "max_force_ev_per_angstrom": 2.513358927450038,
+      "vasprun_sha256": "3f49a7916ba700250abbe7bf9385b1606658f569b377e00154e2d66fe9ee9165",
+      "outcar_sha256": "8f9011ff38cbb9336b24c75d3ecf7b84e5117402aed8ad4dedf15b9f5742a412",
+      "electronic_converged": true,
+      "evidence": "reference/vasp_labels.json#pool_00"
+    },
+    "c8f3b53a030253d965d15c829b61a7c66b52b112c3f28d92b9b42ab29540b4ab": {
+      "energy_ev": -10.61020537,
+      "max_force_ev_per_angstrom": 1.229500624747328,
+      "vasprun_sha256": "4986ecb2815c364a1f0708e5daf61dd29a8bef28619f469be6b0e83145843849",
+      "outcar_sha256": "2698698f52caa7a6dad088d42b7cc57578929f0acd11fd3f24c885eba275df27",
+      "electronic_converged": true,
+      "evidence": "reference/vasp_labels.json#pool_01"
+    },
+    "38db708f4b856935fece63d290ead54621cebdb393b462342a5926dfeccb6bc0": {
+      "energy_ev": -10.64374169,
+      "max_force_ev_per_angstrom": 0.5709507744684861,
+      "vasprun_sha256": "c0f6bac90f7d69115d386e345935c8cf2488bfe7eaaaf61f135673bc48b52ae8",
+      "outcar_sha256": "a5f3927896e1224178ad35d0b3b4caec8b3005825b90f85265885a5447ca8c61",
+      "electronic_converged": true,
+      "evidence": "reference/vasp_labels.json#pool_02"
+    },
+    "f2a7f34900959766a95a5f48534f0c3c54589c8b801a78c5ec4bbbe66866da77": {
+      "energy_ev": -10.58065215,
+      "max_force_ev_per_angstrom": 1.1078971538332525,
+      "vasprun_sha256": "06297c452652575d02bf287bbd3b91296c3368b8b2a7f25a26dc53607513a15c",
+      "outcar_sha256": "328861399c37a32b8121e0dad7c9904791d73dd3b43274c0282e695f56c774f1",
+      "electronic_converged": true,
+      "evidence": "reference/vasp_labels.json#pool_03"
+    },
+    "08fc4ff138750a8b42a0bada2a7511deba84680196fc77af251b41a13ef4bca1": {
+      "energy_ev": -10.51124114,
+      "max_force_ev_per_angstrom": 1.5503688045793653,
+      "vasprun_sha256": "92c57d6eda85f6f99d0ff3b8426c7356e060f548b73c42512c440c34f27958b7",
+      "outcar_sha256": "bd9233e958bb193e8d5342f447750a7300263ea1d9cf882fdd46af3566d37335",
+      "electronic_converged": true,
+      "evidence": "reference/vasp_labels.json#pool_04"
+    }
+  }
+}

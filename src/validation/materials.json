@@ -1,0 +1,1122 @@
+{
+  "models": {
+    "MH1": {
+      "identity": "MACE-MH-1",
+      "head": "omat_pbe",
+      "sha256": "a522eb7f59c7879963d41586528f4980baf33e086c94aa92e3eafdeccad3be47"
+    },
+    "transport": {
+      "identity": "01bfe22100139f424713cf921144e5509cbe353d67aa9fa1be9c6e1e0ed35845"
+    },
+    "LJ-Ar": {
+      "identity": "LJ sigma=1 A"
+    },
+    "LJ-Ne": {
+      "identity": "LJ sigma=1.1 A"
+    },
+    "lj": {
+      "identity": "epsilon=0.1 eV sigma=1.25 A rc=4.1 A"
+    },
+    "MH1-omol": {
+      "identity": "MACE-MH-1",
+      "head": "omol",
+      "sha256": "a522eb7f59c7879963d41586528f4980baf33e086c94aa92e3eafdeccad3be47"
+    }
+  },
+  "cases": [
+    {
+      "id": "Ar-pair-energy",
+      "material": "Ar",
+      "crystal": "pair",
+      "dimension": "0D",
+      "elements": [
+        "Ar"
+      ],
+      "property": "pair-energy",
+      "unit": "eV",
+      "source": "ASE 3.29 LJ",
+      "evidence": "solver",
+      "conditions": "r/sigma=0.9,1.2,1.75,2.7; epsilon=0.1 eV, rc=2.5 sigma",
+      "reference": [
+        0.6652435844388913,
+        -0.08746483964470761,
+        -0.011809635562226294,
+        0.0
+      ],
+      "atol": 1e-11,
+      "predictions": {
+        "LJ-Ar": {
+          "unit": "eV",
+          "values": [
+            0.6652435844388911,
+            -0.08746483964470766,
+            -0.011809635562226308,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "Ar-radial-force",
+      "material": "Ar",
+      "crystal": "pair",
+      "dimension": "0D",
+      "elements": [
+        "Ar"
+      ],
+      "property": "radial-force",
+      "unit": "eV/A",
+      "source": "ASE 3.29 LJ",
+      "evidence": "solver",
+      "conditions": "r/sigma=0.9,1.2,1.75,2.7; epsilon=0.1 eV, rc=2.5 sigma",
+      "reference": [
+        13.865962399427675,
+        -0.22116933422230786,
+        -0.04442221417186695,
+        0.0
+      ],
+      "atol": 1e-11,
+      "predictions": {
+        "LJ-Ar": {
+          "unit": "eV/A",
+          "values": [
+            13.86596239942767,
+            -0.22116933422230767,
+            -0.044422214171867,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "Ne-pair-energy",
+      "material": "Ne",
+      "crystal": "pair",
+      "dimension": "0D",
+      "elements": [
+        "Ne"
+      ],
+      "property": "pair-energy",
+      "unit": "eV",
+      "source": "ASE 3.29 LJ",
+      "evidence": "solver",
+      "conditions": "r/sigma=0.9,1.2,1.75,2.7; epsilon=0.1 eV, rc=2.5 sigma",
+      "reference": [
+        0.6652435844388913,
+        -0.08746483964470764,
+        -0.011809635562226294,
+        0.0
+      ],
+      "atol": 1e-11,
+      "predictions": {
+        "LJ-Ne": {
+          "unit": "eV",
+          "values": [
+            0.6652435844388911,
+            -0.08746483964470766,
+            -0.01180963556222629,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "Ne-radial-force",
+      "material": "Ne",
+      "crystal": "pair",
+      "dimension": "0D",
+      "elements": [
+        "Ne"
+      ],
+      "property": "radial-force",
+      "unit": "eV/A",
+      "source": "ASE 3.29 LJ",
+      "evidence": "solver",
+      "conditions": "r/sigma=0.9,1.2,1.75,2.7; epsilon=0.1 eV, rc=2.5 sigma",
+      "reference": [
+        12.605420363116068,
+        -0.20106303111118884,
+        -0.04038383106533359,
+        0.0
+      ],
+      "atol": 1e-11,
+      "predictions": {
+        "LJ-Ne": {
+          "unit": "eV/A",
+          "values": [
+            12.60542036311606,
+            -0.20106303111118878,
+            -0.04038383106533359,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "Al-sampled energies",
+      "material": "Al",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Al"
+      ],
+      "property": "sampled energies",
+      "unit": "eV",
+      "source": "ASE 3.29 EOS",
+      "evidence": "solver",
+      "conditions": "Independent numerical method with shared MACE checkpoint",
+      "reference": [
+        -3.7506448977919478,
+        -3.75415784097467,
+        -3.7562135618262134,
+        -3.7569077761762326,
+        -3.756332365420688,
+        -3.75457537605264,
+        -3.7517209950248778,
+        -3.7478495125022904,
+        -3.7430372816113344
+      ],
+      "atol": 2e-06,
+      "predictions": {
+        "MH1": {
+          "unit": "eV",
+          "values": [
+            -3.750644897791949,
+            -3.75415784097467,
+            -3.756213561826214,
+            -3.7569077761762326,
+            -3.756332365420688,
+            -3.754575376052638,
+            -3.7517209950248778,
+            -3.7478495125022904,
+            -3.7430372816113344
+          ]
+        }
+      }
+    },
+    {
+      "id": "Al-equilibrium volume",
+      "material": "Al",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Al"
+      ],
+      "property": "equilibrium volume",
+      "unit": "Å³",
+      "source": "ASE 3.29 EOS",
+      "evidence": "solver",
+      "conditions": "Independent numerical method with shared MACE checkpoint",
+      "reference": 16.426890628466065,
+      "atol": 0.015,
+      "predictions": {
+        "MH1": {
+          "unit": "Å³",
+          "values": 16.426890629152233
+        }
+      }
+    },
+    {
+      "id": "Al-bulk modulus",
+      "material": "Al",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Al"
+      ],
+      "property": "bulk modulus",
+      "unit": "GPa",
+      "source": "ASE 3.29 EOS",
+      "evidence": "solver",
+      "conditions": "Independent numerical method with shared MACE checkpoint",
+      "reference": 95.29004646665274,
+      "atol": 0.5,
+      "predictions": {
+        "MH1": {
+          "unit": "GPa",
+          "values": 95.29004610371322
+        }
+      }
+    },
+    {
+      "id": "diamond-Gamma",
+      "material": "diamond",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "C"
+      ],
+      "property": "Gamma",
+      "unit": "cm^-1",
+      "source": "https://doi.org/10.1103/PhysRevB.1.1687",
+      "evidence": "experiment",
+      "conditions": "Fixed-cell FD and effective TDEP optical Γ triplet vs Raman.",
+      "reference": 1332.0,
+      "atol": 66.6,
+      "predictions": {
+        "MH1": {
+          "unit": "cm^-1",
+          "values": 1229.7517593177354
+        }
+      }
+    },
+    {
+      "id": "graphene-Young",
+      "material": "graphene",
+      "crystal": "hexagonal",
+      "dimension": "2D",
+      "elements": [
+        "C"
+      ],
+      "property": "Young",
+      "unit": "N/m",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/18635798/",
+      "evidence": "experiment",
+      "conditions": "Static in-plane relaxed-ion membrane modulus vs suspended monolayer AFM.",
+      "reference": 340.0,
+      "atol": 34.0,
+      "predictions": {
+        "MH1": {
+          "unit": "N/m",
+          "values": 343.91565918864853
+        }
+      }
+    },
+    {
+      "id": "GeSe-switch",
+      "material": "GeSe",
+      "dimension": "2D",
+      "elements": [
+        "Ge",
+        "Se"
+      ],
+      "crystal": "orthorhombic",
+      "property": "SSNEB",
+      "unit": "meV/cell",
+      "reference": 19.23,
+      "source": "doi:10.1088/2053-1583/4/1/015042",
+      "conditions": "4 atoms, zero stress, 90 degree switching",
+      "evidence": "DFT",
+      "predictions": {
+        "MH1": {
+          "values": 57.230248,
+          "unit": "meV/cell"
+        }
+      }
+    },
+    {
+      "id": "AgI-D-difference",
+      "material": "AgI",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Ag",
+        "I"
+      ],
+      "property": "D-difference",
+      "unit": "cm^2/s",
+      "source": "tidynamics 1.1.2",
+      "evidence": "same trajectories",
+      "conditions": "max discrepancy per seed, material sampling insufficient",
+      "reference": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "atol": 1e-13,
+      "predictions": {
+        "transport": {
+          "unit": "cm^2/s",
+          "values": [
+            1.6263032587282567e-19,
+            1.4230153513872246e-19,
+            1.3552527156068805e-19
+          ]
+        }
+      }
+    },
+    {
+      "id": "AgI-sigma-difference",
+      "material": "AgI",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Ag",
+        "I"
+      ],
+      "property": "sigma-difference",
+      "unit": "S/m",
+      "source": "tidynamics 1.1.2",
+      "evidence": "same trajectories",
+      "conditions": "max discrepancy per seed, material sampling insufficient",
+      "reference": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "atol": 1e-09,
+      "predictions": {
+        "transport": {
+          "unit": "S/m",
+          "values": [
+            5.115907697472721e-13,
+            4.263256414560601e-13,
+            3.517186542012496e-13
+          ]
+        }
+      }
+    },
+    {
+      "id": "AgI-H-difference",
+      "material": "AgI",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Ag",
+        "I"
+      ],
+      "property": "H-difference",
+      "unit": "1",
+      "source": "tidynamics 1.1.2",
+      "evidence": "same trajectories",
+      "conditions": "max discrepancy per seed, material sampling insufficient",
+      "reference": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "atol": 1e-09,
+      "predictions": {
+        "transport": {
+          "unit": "1",
+          "values": [
+            1.199040866595169e-14,
+            1.865174681370263e-14,
+            7.283063041541027e-14
+          ]
+        }
+      }
+    },
+    {
+      "id": "Li3N-D-difference",
+      "material": "Li3N",
+      "crystal": "hexagonal",
+      "dimension": "3D",
+      "elements": [
+        "Li",
+        "N"
+      ],
+      "property": "D-difference",
+      "unit": "cm^2/s",
+      "source": "tidynamics 1.1.2",
+      "evidence": "same trajectories",
+      "conditions": "max discrepancy per seed, material sampling insufficient",
+      "reference": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "atol": 1e-13,
+      "predictions": {
+        "transport": {
+          "unit": "cm^2/s",
+          "values": [
+            2.710505431213761e-20,
+            5.082197683525802e-20,
+            4.0657581468206416e-20
+          ]
+        }
+      }
+    },
+    {
+      "id": "Li3N-sigma-difference",
+      "material": "Li3N",
+      "crystal": "hexagonal",
+      "dimension": "3D",
+      "elements": [
+        "Li",
+        "N"
+      ],
+      "property": "sigma-difference",
+      "unit": "S/m",
+      "source": "tidynamics 1.1.2",
+      "evidence": "same trajectories",
+      "conditions": "max discrepancy per seed, material sampling insufficient",
+      "reference": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "atol": 1e-09,
+      "predictions": {
+        "transport": {
+          "unit": "S/m",
+          "values": [
+            7.958078640513122e-13,
+            7.958078640513122e-13,
+            1.7053025658242404e-12
+          ]
+        }
+      }
+    },
+    {
+      "id": "Li3N-H-difference",
+      "material": "Li3N",
+      "crystal": "hexagonal",
+      "dimension": "3D",
+      "elements": [
+        "Li",
+        "N"
+      ],
+      "property": "H-difference",
+      "unit": "1",
+      "source": "tidynamics 1.1.2",
+      "evidence": "same trajectories",
+      "conditions": "max discrepancy per seed, material sampling insufficient",
+      "reference": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "atol": 1e-09,
+      "predictions": {
+        "transport": {
+          "unit": "1",
+          "values": [
+            3.6637359812630166e-15,
+            1.7208456881689926e-15,
+            2.5579538487363607e-11
+          ]
+        }
+      }
+    },
+    {
+      "id": "Fe",
+      "material": "Fe",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "property": "E",
+      "elements": [
+        "Fe"
+      ],
+      "unit": "eV/atom",
+      "conditions": "Geometry fixture only",
+      "source": "explicit periodic pair sum",
+      "evidence": "algorithm",
+      "reference": -0.03222244288751662,
+      "atol": 1e-11,
+      "rtol": 1e-11,
+      "predictions": {
+        "lj": {
+          "values": -0.032222442887516634,
+          "unit": "eV/atom"
+        }
+      }
+    },
+    {
+      "id": "Cu",
+      "material": "Cu",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "property": "E",
+      "elements": [
+        "Cu"
+      ],
+      "unit": "eV/atom",
+      "conditions": "Geometry fixture only",
+      "source": "explicit periodic pair sum",
+      "evidence": "algorithm",
+      "reference": -0.03152805849499628,
+      "atol": 1e-11,
+      "rtol": 1e-11,
+      "predictions": {
+        "lj": {
+          "values": -0.03152805849499626,
+          "unit": "eV/atom"
+        }
+      }
+    },
+    {
+      "id": "NaCl",
+      "material": "NaCl",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "property": "E",
+      "elements": [
+        "Cl",
+        "Na"
+      ],
+      "unit": "eV/atom",
+      "conditions": "Geometry fixture only",
+      "source": "explicit periodic pair sum",
+      "evidence": "algorithm",
+      "reference": -0.008417804731702075,
+      "atol": 1e-11,
+      "rtol": 1e-11,
+      "predictions": {
+        "lj": {
+          "values": -0.008417804731702073,
+          "unit": "eV/atom"
+        }
+      }
+    },
+    {
+      "id": "MgO",
+      "material": "MgO",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "property": "E",
+      "elements": [
+        "Mg",
+        "O"
+      ],
+      "unit": "eV/atom",
+      "conditions": "Geometry fixture only",
+      "source": "explicit periodic pair sum",
+      "evidence": "algorithm",
+      "reference": -0.06181392145578487,
+      "atol": 1e-11,
+      "rtol": 1e-11,
+      "predictions": {
+        "lj": {
+          "values": -0.061813921455784904,
+          "unit": "eV/atom"
+        }
+      }
+    },
+    {
+      "id": "Mg",
+      "material": "Mg",
+      "crystal": "hexagonal",
+      "dimension": "3D",
+      "property": "E",
+      "elements": [
+        "Mg"
+      ],
+      "unit": "eV/atom",
+      "conditions": "Geometry fixture only",
+      "source": "explicit periodic pair sum",
+      "evidence": "algorithm",
+      "reference": -0.006515865551809518,
+      "atol": 1e-11,
+      "rtol": 1e-11,
+      "predictions": {
+        "lj": {
+          "values": -0.006515865551809517,
+          "unit": "eV/atom"
+        }
+      }
+    },
+    {
+      "id": "MoS2",
+      "material": "MoS2",
+      "crystal": "hexagonal",
+      "dimension": "2D",
+      "property": "E",
+      "elements": [
+        "Mo",
+        "S"
+      ],
+      "unit": "eV/atom",
+      "conditions": "Geometry fixture only",
+      "source": "explicit periodic pair sum",
+      "evidence": "algorithm",
+      "reference": -0.018662866627252,
+      "atol": 1e-11,
+      "rtol": 1e-11,
+      "predictions": {
+        "lj": {
+          "values": -0.018662866627252025,
+          "unit": "eV/atom"
+        }
+      }
+    },
+    {
+      "id": "h-BN",
+      "material": "h-BN",
+      "crystal": "hexagonal",
+      "dimension": "2D",
+      "property": "E",
+      "elements": [
+        "B",
+        "N"
+      ],
+      "unit": "eV/atom",
+      "conditions": "Geometry fixture only",
+      "source": "explicit periodic pair sum",
+      "evidence": "algorithm",
+      "reference": -0.16629741621606178,
+      "atol": 1e-11,
+      "rtol": 1e-11,
+      "predictions": {
+        "lj": {
+          "values": -0.16629741621606162,
+          "unit": "eV/atom"
+        }
+      }
+    },
+    {
+      "id": "relax_Si-minimum energy",
+      "material": "Si",
+      "crystal": "diamond",
+      "elements": [
+        "Si"
+      ],
+      "dimension": "3D",
+      "property": "minimum energy",
+      "unit": "eV/cell",
+      "conditions": "relax_Si/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": -10.846444387759881,
+      "atol": 2e-06,
+      "predictions": {
+        "MH1": {
+          "unit": "eV/cell",
+          "values": -10.846444387746654
+        }
+      }
+    },
+    {
+      "id": "relax_Si-nearest Si distance",
+      "material": "Si",
+      "crystal": "diamond",
+      "elements": [
+        "Si"
+      ],
+      "dimension": "3D",
+      "property": "nearest Si distance",
+      "unit": "Å",
+      "conditions": "relax_Si/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": 2.3512582080441753,
+      "atol": 0.0003,
+      "predictions": {
+        "MH1": {
+          "unit": "Å",
+          "values": 2.351257673386781
+        }
+      }
+    },
+    {
+      "id": "tensile_Si-axial Cauchy stress",
+      "material": "Si",
+      "crystal": "diamond",
+      "elements": [
+        "Si"
+      ],
+      "dimension": "3D",
+      "property": "axial Cauchy stress",
+      "unit": "GPa",
+      "conditions": "tensile_Si/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": [
+        -1.9632085652263689,
+        -0.48511508185442254,
+        0.9697641479503306,
+        2.3977969339346763
+      ],
+      "atol": 0.003,
+      "predictions": {
+        "MH1": {
+          "unit": "GPa",
+          "values": [
+            -1.9632085652263689,
+            -0.4851150818544225,
+            0.9697641479503302,
+            2.3977969339346763
+          ]
+        }
+      }
+    },
+    {
+      "id": "crystor_MoS2-pbe_d3_a",
+      "material": "MoS2",
+      "crystal": "1H",
+      "elements": [
+        "Mo",
+        "S"
+      ],
+      "dimension": "2D",
+      "property": "pbe_d3_a",
+      "unit": "angstrom",
+      "conditions": "crystor_MoS2/lesson_validation_20261124",
+      "source": "https://doi.org/10.1107/S1600576723002571",
+      "evidence": "literature",
+      "reference": 3.149,
+      "atol": 0.05,
+      "predictions": {
+        "MH1": {
+          "unit": "angstrom",
+          "values": 3.182531179906441
+        }
+      }
+    },
+    {
+      "id": "crystor_MoS2-pbe_d3_mo_s",
+      "material": "MoS2",
+      "crystal": "1H",
+      "elements": [
+        "Mo",
+        "S"
+      ],
+      "dimension": "2D",
+      "property": "pbe_d3_mo_s",
+      "unit": "angstrom",
+      "conditions": "crystor_MoS2/lesson_validation_20261124",
+      "source": "https://doi.org/10.1107/S1600576723002571",
+      "evidence": "literature",
+      "reference": 2.401,
+      "atol": 0.05,
+      "predictions": {
+        "MH1": {
+          "unit": "angstrom",
+          "values": 2.410800127134571
+        }
+      }
+    },
+    {
+      "id": "gsfe_graphene-signed sliding energy density relative to AA",
+      "material": "graphene",
+      "crystal": "bilayer",
+      "elements": [
+        "C"
+      ],
+      "dimension": "2D",
+      "property": "signed sliding energy density relative to AA",
+      "unit": "mJ/m²",
+      "conditions": "gsfe_graphene/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": [
+        0.0,
+        -3.405351944266189,
+        -3.405351944287911,
+        -3.4053516142004456,
+        -3.405351944266189,
+        -5.605583965659482,
+        -3.4053516141570017,
+        -5.605583965659482,
+        -3.405351944266189
+      ],
+      "atol": 0.015,
+      "predictions": {
+        "MH1": {
+          "unit": "mJ/m²",
+          "values": [
+            0.0,
+            -3.405351944266189,
+            -3.405351944266189,
+            -3.4053516142004456,
+            -3.405351944266189,
+            -5.6055839656812045,
+            -3.4053516142004456,
+            -5.605583965659482,
+            -3.405351944266189
+          ]
+        }
+      }
+    },
+    {
+      "id": "gsfe_graphene-sampled minimum reference energy",
+      "material": "graphene",
+      "crystal": "bilayer",
+      "elements": [
+        "C"
+      ],
+      "dimension": "2D",
+      "property": "sampled minimum reference energy",
+      "unit": "eV",
+      "conditions": "gsfe_graphene/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": -36.76450481955727,
+      "atol": 2e-06,
+      "predictions": {
+        "MH1": {
+          "unit": "eV",
+          "values": -36.764504819557274
+        }
+      }
+    },
+    {
+      "id": "toec_C-strain energies",
+      "material": "C",
+      "crystal": "chain",
+      "elements": [
+        "C"
+      ],
+      "dimension": "1D",
+      "property": "strain energies",
+      "unit": "eV",
+      "conditions": "toec_C/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": [
+        0.02175048605017338,
+        0.01277620756446396,
+        0.0062051058345389265,
+        0.001968627804501466,
+        0.0,
+        0.00023417024584659885,
+        0.0026077529750665462,
+        0.007058977768544139,
+        0.013527640805342855
+      ],
+      "atol": 2e-06,
+      "predictions": {
+        "MH1": {
+          "unit": "eV",
+          "values": [
+            0.02175048605017338,
+            0.01277620756446396,
+            0.006205105834535374,
+            0.001968627804501466,
+            0.0,
+            0.00023417024584659885,
+            0.0026077529750629935,
+            0.007058977768544139,
+            0.013527640805342855
+          ]
+        }
+      }
+    },
+    {
+      "id": "toec_C-axial third-order modulus",
+      "material": "C",
+      "crystal": "chain",
+      "elements": [
+        "C"
+      ],
+      "dimension": "1D",
+      "property": "axial third-order modulus",
+      "unit": "nN",
+      "conditions": "toec_C/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": -1489.5282195345226,
+      "atol": 2.0,
+      "predictions": {
+        "MH1": {
+          "unit": "nN",
+          "values": -1489.5282195345155
+        }
+      }
+    },
+    {
+      "id": "neb_H3-forward barrier",
+      "material": "H3",
+      "crystal": "exchange",
+      "elements": [
+        "H"
+      ],
+      "dimension": "0D",
+      "property": "forward barrier",
+      "unit": "eV",
+      "conditions": "neb_H3/small_mace_20261124_r2",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": 2.1537827641649088,
+      "atol": 0.001,
+      "predictions": {
+        "MH1-omol": {
+          "unit": "eV",
+          "values": 2.153782764122539
+        }
+      }
+    },
+    {
+      "id": "neb_H3-reverse barrier",
+      "material": "H3",
+      "crystal": "exchange",
+      "elements": [
+        "H"
+      ],
+      "dimension": "0D",
+      "property": "reverse barrier",
+      "unit": "eV",
+      "conditions": "neb_H3/small_mace_20261124_r2",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": 2.1537827641649088,
+      "atol": 0.001,
+      "predictions": {
+        "MH1-omol": {
+          "unit": "eV",
+          "values": 2.153782764122539
+        }
+      }
+    },
+    {
+      "id": "neb_H3-central saddle location",
+      "material": "H3",
+      "crystal": "exchange",
+      "elements": [
+        "H"
+      ],
+      "dimension": "0D",
+      "property": "central saddle location",
+      "unit": "Å",
+      "conditions": "neb_H3/small_mace_20261124_r2",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": 8.0,
+      "atol": 0.0003,
+      "predictions": {
+        "MH1-omol": {
+          "unit": "Å",
+          "values": 8.0
+        }
+      }
+    },
+    {
+      "id": "anharmonic_H2-axial IFC3 slice",
+      "material": "H2",
+      "crystal": "molecule",
+      "elements": [
+        "H"
+      ],
+      "dimension": "0D",
+      "property": "axial IFC3 slice",
+      "unit": "eV/Å³",
+      "conditions": "anharmonic_H2/small_mace_20261124",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": [
+        221.6621483099035,
+        -221.6621483099035
+      ],
+      "atol": 0.18,
+      "predictions": {
+        "MH1-omol": {
+          "unit": "eV/Å³",
+          "values": [
+            221.70407510570516,
+            -221.70407510570516
+          ]
+        }
+      }
+    },
+    {
+      "id": "sscha_Si-trial optical modes",
+      "material": "Si",
+      "crystal": "diamond",
+      "elements": [
+        "Si"
+      ],
+      "dimension": "3D",
+      "property": "trial optical modes",
+      "unit": "THz",
+      "conditions": "sscha_Si/small_mace_20261124_r2",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": [
+        15.549690102245533,
+        15.549690102245554,
+        15.549690113164603
+      ],
+      "atol": 0.015,
+      "predictions": {
+        "MH1": {
+          "unit": "THz",
+          "values": [
+            15.5496900417564,
+            15.549690041756445,
+            15.549690052675505
+          ]
+        }
+      }
+    },
+    {
+      "id": "sscha_Si-auxiliary modes from archived mass-weighted Hessian",
+      "material": "Si",
+      "crystal": "diamond",
+      "elements": [
+        "Si"
+      ],
+      "dimension": "3D",
+      "property": "auxiliary modes from archived mass-weighted Hessian",
+      "unit": "THz",
+      "conditions": "sscha_Si/small_mace_20261124_r2",
+      "source": "ASE 3.29.0 / Independent numerical method with shared MACE checkpoint",
+      "evidence": "shared_checkpoint",
+      "reference": [
+        15.52628692955131,
+        15.549604270790043,
+        15.560093385233582
+      ],
+      "atol": 0.015,
+      "predictions": {
+        "MH1": {
+          "unit": "THz",
+          "values": [
+            15.526286869153253,
+            15.549604210301283,
+            15.560093324704017
+          ]
+        }
+      }
+    }
+  ],
+  "applicability": {
+    "transport": "insufficient_samples"
+  },
+  "physical_checks": {
+    "energy_eV_atom": -5.4074581010928,
+    "model_precisions": [
+      "float64"
+    ],
+    "net_force_eV_A": 1.1188630228279524e-16,
+    "force_max_error_eV_A": 3.1846035142280016e-08,
+    "stress_max_error_eV_A3": 4.151508997685127e-11,
+    "virial_max_error_eV": 1.660461325904784e-09,
+    "translation": {
+      "energy_eV_atom": 0.0,
+      "force_eV_A": 7.494005416219807e-16,
+      "stress_eV_A3": 1.0408340855860843e-16
+    },
+    "rotation": {
+      "energy_eV_atom": 8.881784197001252e-16,
+      "force_eV_A": 3.7470027081099033e-16,
+      "stress_eV_A3": 2.393918396847994e-16
+    },
+    "permutation": {
+      "energy_eV_atom": 0.0,
+      "force_eV_A": 3.0531133177191805e-16,
+      "stress_eV_A3": 1.1796119636642288e-16
+    }
+  },
+  "provenance": {
+    "model-phase1719/wsl/results/final/Ar.json": "15b4b575565b0934204084bb265d93e590f19238079130e8696cfd2120e55cb8",
+    "model-phase1719/wsl/results/final/Ne.json": "5c2b0dda5f5d3fab77abe2b2bd97367411548b404492a559d098012e0c368ca4",
+    "example_outputs/eos_Al/small_mace_20261124/publication/cross_validation.json": "9c2345cc1b27072eacdd0f2373714937aa7434de121adf116e3d61d15dd96d9c",
+    "example_outputs/phonon_diamond/lesson_validation_20261124_fd/publication/cross_validation.json": "dac6de925f4779b451c8f7406b26ef2c90f2422f2dc6669cb73c1bf541925623",
+    "example_outputs/soec_graphene/lesson_validation_20261124/publication/cross_validation.json": "8ab16170e7693c75ab056611ca72c46cb62388cb311ec8e0f9167246fddbe1e7",
+    "reaction-dynamics/r3/review/AgI/0/metrics.json": "d1efee7e66ec96b5917ae2da5dfa6d39fb81bd10f4f36e01fe42418b785070a5",
+    "reaction-dynamics/r3/review/AgI/1/metrics.json": "e521ad337480fe1068c618c8ef72abfdb2d326411887b5bd12ad091f9a94f2c5",
+    "reaction-dynamics/r3/review/AgI/2/metrics.json": "ddbe47c0c0e4a057088e525c0216406090ebd3c2481d75ad2bab783539a2bfad",
+    "reaction-dynamics/r3/review/Li3N/0/metrics.json": "ee5249f63cd09b5083773f08618380dafb0a2f795021009a3645dfe2748c9200",
+    "reaction-dynamics/r3/review/Li3N/1/metrics.json": "3b351aad7f10a4c2980ed128246e00fd98c8aff00eb8274b5ef657463a9b30e1",
+    "reaction-dynamics/r3/review/Li3N/2/metrics.json": "990c30fd5192490149845c65fb0a4c4330a8b805134c6e9c2ee1af9a4d9749af",
+    "model-phase1719/wsl/results/final/mace.json": "e6470a69747610bd436437d6699d0eace11e16416f570cc770feb63e883d7a9a",
+    "model-phase2022/geometry/geometries.json": "43bc83b53cc32a64f9ef606052723fac4d300e0fc1b5eaf84f7a9b9e7b341118",
+    "example_outputs/relax_Si/small_mace_20261124/publication/cross_validation.json": "4987436abfc6500c90f3bdc112e2706c5cec8fa0ced3f9aed119cdd2764215aa",
+    "example_outputs/relax_Si/small_mace_20261124/execution.json": "01fde82199930af36e4e8c7319d3339f46ff12c3c5e09c0bbf558ff64af160bc",
+    "example_outputs/tensile_Si/small_mace_20261124/publication/cross_validation.json": "88d4fdecde3193c8a629ed035e29bf49fd5316d4b6435fd2c2dd012780c0934c",
+    "example_outputs/tensile_Si/small_mace_20261124/execution.json": "7a74812e2a1c4939631ad74e2eed05971f17e63e15c675ca9c5bd6720ec6b8d7",
+    "example_outputs/crystor_MoS2/lesson_validation_20261124/publication/cross_validation.json": "878db5a2d7d626a83728d0137b284a560bb94b9502c0a3034190e4ae3ba4a03d",
+    "example_outputs/crystor_MoS2/lesson_validation_20261124/execution.json": "bffeb45a3527e391062eca71c8fb448c9a5a6f9e6ccb761909d7ed1ba65729e8",
+    "example_outputs/gsfe_graphene/small_mace_20261124/publication/cross_validation.json": "5fb7017a0f6688d91619afd36d7fadfe9c4c570e35a901a34056459fca863471",
+    "example_outputs/gsfe_graphene/small_mace_20261124/execution.json": "6bb3f72c2285fad19e1bed1fec4201183dff5dd3f023efb90aa81fd4096a6fc0",
+    "example_outputs/toec_C/small_mace_20261124/publication/cross_validation.json": "c3c5e804eba18f7cae869bd32b6aab07bc7b70ebd70e73d8f3d4c57dfbfaa4d8",
+    "example_outputs/toec_C/small_mace_20261124/execution.json": "6c97fbbc629ad3b183f0e134f19505f1e1561a5c543a3b7916aa63d197e70887",
+    "example_outputs/neb_H3/small_mace_20261124_r2/publication/cross_validation.json": "139766b1023bb60c92c35b064e7c8274bdd9466d5e76f4c39305b461681f53cf",
+    "example_outputs/neb_H3/small_mace_20261124_r2/execution.json": "118f194c58f44ce25ddb1d7b4d3d92e88743760ab060d800c506dd5c513bdf41",
+    "example_outputs/anharmonic_H2/small_mace_20261124/publication/cross_validation.json": "4a638e994d4199d6a19d41715306f46f7a3940237d7c7a4b4d7b7aa3b282db1d",
+    "example_outputs/anharmonic_H2/small_mace_20261124/execution.json": "4ebee5e8502060f44745dba799866c15f8428178f36cfde2bf781324d13a63a1",
+    "example_outputs/sscha_Si/small_mace_20261124_r2/publication/cross_validation.json": "58e3eb1c13b8fe965f4a2f0627e9674f1e40f3f5d97b09382e4c87ba2e5511e1",
+    "example_outputs/sscha_Si/small_mace_20261124_r2/execution.json": "94510a293ccfeae8bf6780cb44bc1e8725f896b54eb62a20e140cf90ee831089"
+  }
+}

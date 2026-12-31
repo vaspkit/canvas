@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "acoustic_tcv"
+payload = {"temperature_k": [150.0, 225.0, 310.0, 400.0], "speed_m_s": [4783.5, 4758.375, 4716.299999999999, 4656.0]}

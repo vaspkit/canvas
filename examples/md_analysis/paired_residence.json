@@ -1,0 +1,20 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "paired_residence",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "center_selection": "Ag",
+    "neighbor_selection": "I",
+    "cutoff": 3.4,
+    "max_lag": 50,
+    "continuous": true
+  },
+  "analysis_output": "paired_residence_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

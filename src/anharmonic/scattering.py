@@ -35,6 +35,8 @@ Theoretical Foundations & Mathematical Formulations:
 
 from __future__ import annotations
 
+from copy import copy
+from functools import partial
 import math
 import sys
 import warnings
@@ -64,10 +66,41 @@ from canvas.constants import (
     HBAR_PLANCK_EV_PER_THZ,
     HBAR_SI,
 )
+from canvas.core import _native
+from canvas.core import mpi
+from canvas.core.execution import current_execution, ordered_map
 from canvas.core.structure import Structure
 from canvas.phonon.displacement_symmetry import symmetry_operations
 from canvas.phonon.force_constants import StrictForceConstants
 from canvas.phonon.solver import StrictPhononSolver
+
+
+def _shared_view(buffer, dtype, shape):
+    """Expose a process-shared array as an immutable NumPy view."""
+    view = np.frombuffer(buffer, dtype=dtype).reshape(shape)
+    view.flags.writeable = False
+    return view
+
+
+class _SharedInput:
+    """Give spawned q workers a single read-only copy of large numeric tables."""
+
+    def __init__(self, values):
+        from multiprocessing.sharedctypes import RawArray
+
+        self.buffer = RawArray("B", values.nbytes)
+        self.dtype, self.shape = values.dtype, values.shape
+        np.frombuffer(self.buffer, dtype=self.dtype).reshape(self.shape)[:] = values
+
+    def __reduce__(self):
+        return _shared_view, (self.buffer, self.dtype, self.shape)
+
+
+def _share(array):
+    """Keep short metadata local rather than mapping thousands of small buffers."""
+    if array is None or array.nbytes < 64 * 1024:
+        return array
+    return _SharedInput(array)
 
 
 class ThreePhononScatteringEngine:
@@ -300,6 +333,43 @@ class ThreePhononScatteringEngine:
         # Do not clip the exponent: far-off-resonant transitions must decay to zero.
         return prefactor * np.exp(-0.5 * z * z)
 
+    def _velocity_rotations(self):
+        """Cache only actions preserving the harmonic IFC and atomic masses."""
+        if self._rotations is None:
+            tol = min(self.symmetry_prec, 1e-8)
+            ops = symmetry_operations(self.primitive, tol, unique_rotations=True)
+            keys = {key for key, _ in _harmonic_actions(self.fc2, tol, ops)}
+            pairs = [(cart, frac) for _, cart, frac, _ in ops
+                     if tuple(frac.ravel()) in keys]
+            cart, frac = zip(*(pairs or [(np.eye(3), np.eye(3))]))
+            self._rotations = np.asarray(cart)
+            self._direct_rotations = np.asarray(frac)
+        return self._rotations
+
+    def _ballistic_zero_axes(self, q_frac, frequencies, active):
+        """Identify forbidden directions before multiplying by infinite tau.
+
+        The result has shape (nq, nb, 3). For a simple band v = R v when
+        S.T q - q is integral (direct fractional S, Cartesian R). A zero
+        row of the little-group average forces the corresponding v to vanish.
+        Test only dimensionless symmetry identities for roundoff, never the
+        size of a velocity. A multiplet has no unique scalar-band gradient.
+        """
+        rot = self._velocity_rotations()
+        eps = 32 * np.finfo(float).eps
+        blocked = np.zeros((*frequencies.shape, 3), dtype=bool)
+        for iq in np.flatnonzero(active.any(axis=1)):
+            q = q_frac[iq]
+            delta = q @ self._direct_rotations - q
+            keep = np.all(abs(delta - np.rint(delta)) <= eps, axis=1)
+            if not keep.any():
+                continue
+            invariant = rot[keep].mean(axis=0)
+            blocked[iq] = np.all(abs(invariant) <= eps, axis=1)
+            for group in _multiplets(frequencies[iq]):
+                blocked[iq, group] = False
+        return blocked
+
     def _compute_exact_group_velocities(
         self,
         q_cart: np.ndarray,
@@ -353,18 +423,7 @@ class ThreePhononScatteringEngine:
         # Project degenerate velocities onto invariant directions. Apply
         # only operations fixing the chosen q, without adding a G vector.
         if groups:
-            if self._rotations is None:
-                # A geometric mirror need not preserve imported harmonic data.
-                tol = min(self.symmetry_prec, 1e-8)
-                operations = symmetry_operations(
-                    self.primitive, tol, unique_rotations=True
-                )
-                keys = {key for key, _ in _harmonic_actions(self.fc2, tol, operations)}
-                self._rotations = np.array([
-                    cart for _, cart, frac, _ in operations
-                    if tuple(frac.ravel()) in keys
-                ] or [np.eye(3)])
-            rotations = self._rotations
+            rotations = self._velocity_rotations()
             representative = q_cart
             if (self.ifc3_interpolation == "r0_average"
                     and all(self.primitive.pbc) and not np.any(self._mesh_shift)
@@ -374,6 +433,12 @@ class ThreePhononScatteringEngine:
                 rotations @ representative - representative, axis=1
             ) < 1e-8
             projector = rotations[invariant].mean(axis=0)
+            # P = sum(R) / |G_q| is dimensionless. An identically zero row
+            # forbids that component for the entire multiplet. Remove only
+            # roundoff of this identity, before forming the slopes. Otherwise
+            # even a spurious 1e-34 km/s yields a divergent ballistic dyad.
+            zero_rows = np.all(abs(projector) <= 32 * np.finfo(float).eps, axis=1)
+            projector[zero_rows] = 0.0
             for group in groups:
                 velocities[group] = velocities[group] @ projector.T
         return velocities
@@ -624,22 +689,188 @@ class ThreePhononScatteringEngine:
         n = self.num_prim
         result = np.zeros((len(first), n**3, 27), dtype=np.complex128)
         if self._site_groups:
-            phases = self._phase_rows(first, self._first_images)
-            if anchor == 1:
-                phases *= self._phase_rows(second, self._first_images)
-                np.conjugate(phases, out=phases)
-            other = self._phase_rows(second, self._second_images)
-            if anchor == 2:
-                other *= self._phase_rows(first, self._second_images)
-                np.conjugate(other, out=other)
-            phases *= other
-            del other
+            cache = self._phase_cache
+            native = _native.select(
+                "phase_product", len(first) * len(self._first_images) >= 16384
+            )
+            if (native and isinstance(cache, np.ndarray) and cache.ndim == 2
+                    and cache.dtype == np.complex128 and cache.flags.c_contiguous
+                    and np.shape(first) == np.shape(second) == (len(first),)
+                    and np.asarray(first).dtype == np.asarray(second).dtype == np.int64
+                    and self._first_images.shape == self._second_images.shape
+                    and self._first_images.ndim == 1
+                    and self._first_images.dtype == self._second_images.dtype == np.int64):
+                phases = np.empty((len(first), len(self._first_images)), complex)
+                native(*phases.shape, *cache.shape, cache,
+                       np.ascontiguousarray(first), np.ascontiguousarray(second),
+                       np.ascontiguousarray(self._first_images),
+                       np.ascontiguousarray(self._second_images), anchor, phases)
+            else:
+                phases = self._phase_rows(first, self._first_images)
+                if anchor == 1:
+                    phases *= self._phase_rows(second, self._first_images)
+                    np.conjugate(phases, out=phases)
+                other = self._phase_rows(second, self._second_images)
+                if anchor == 2:
+                    other *= self._phase_rows(first, self._second_images)
+                    np.conjugate(other, out=other)
+                phases *= other
+                del other
             if not self._commensurate:
                 phases *= self._joint_weights
                 phases = np.add.reduceat(phases, self._image_starts, axis=1)
             for site, ids, blocks in self._site_groups:
                 result[:, site] = phases[:, ids] @ blocks
         return result.reshape(len(first), n, n, n, 3, 3, 3).transpose(0, 1, 4, 2, 5, 3, 6)
+
+    def _worker_kernel(self, prepare=_share):
+        """Transfer only the prepared sparse vertex, never a dense IFC3 tensor."""
+        kernel = copy(self)
+        kernel.__dict__ = {
+            name: getattr(self, name) for name in (
+                "num_prim", "ifc3_interpolation", "sigma", "freq_reg", "_commensurate"
+            )
+        }
+        for name in (
+            "_phase_grid", "_phase_cache", "_first_images", "_second_images",
+            "_translations", "_image_starts", "_joint_weights",
+        ):
+            setattr(kernel, name, prepare(getattr(self, name)))
+        kernel._site_groups = [
+            (site, prepare(ids), prepare(blocks)) for site, ids, blocks in self._site_groups
+        ]
+        return kernel
+
+    def _target_rates(
+        self, job, *, internal_freqs, internal_evecs, internal_valid, bose_n,
+        inverse_sinh, images, valid_q, tetrahedra, batch_size, prefactor_gamma_thz,
+    ):
+        """Integrate one complete target q row, retaining serial branch sums.
+
+        The leading mesh is always the target coset. The optional second
+        coset adds internal partners only. Phase space is in inverse THz and
+        linewidths are HWHM in THz, with no change to the momentum weights.
+        """
+        iq, partners, (seeds, forward, backward, restore, reverse) = job
+        n_temp, num_internal_q, n_b = bose_n.shape
+        w0 = internal_freqs[iq]
+        ev0_vertex = internal_evecs[iq]
+        active_s0 = internal_valid[iq]
+        warned_negative_occ = False
+        plus, minus = np.zeros(n_b), np.zeros(n_b)
+        gamma = np.zeros((n_temp, n_b))
+        normal = np.zeros_like(gamma)
+        columns = None
+        if inverse_sinh is not None:
+            first = np.zeros((n_temp, len(seeds), n_b, n_b))
+            second = np.zeros_like(first)
+            columns = first, second, restore, reverse
+        active = np.flatnonzero(valid_q[seeds] & valid_q[partners[seeds]])
+        for start in range(0, len(active), batch_size):
+            selected = active[start:start + batch_size]
+            iq1 = seeds[selected]
+            direct = forward[selected, None, None, None]
+            swapped = backward[selected, None, None, None]
+            iq2 = partners[iq1]
+            is_normal = normal_mask(images, iq, iq1, iq2)
+            w1 = internal_freqs[iq1, None, :, None]
+            w2 = internal_freqs[iq2, None, None, :]
+            valid_12 = internal_valid[iq1, :, None] & internal_valid[iq2, None, :]
+
+            if tetrahedra is not None:
+                delta_emi, delta_abs, delta_rev = tetrahedra.triplets(
+                    w0, internal_freqs, iq1, partners
+                )
+            else:
+                delta_emi = self._gaussian_delta(
+                    w0[:, None, None] - w1 - w2, self.sigma
+                )
+                delta_abs = self._gaussian_delta(
+                    w0[:, None, None] + w1 - w2, self.sigma
+                )
+                delta_rev = None
+                if inverse_sinh is not None or np.any(swapped):
+                    delta_rev = self._gaussian_delta(
+                        w0[:, None, None] - w1 + w2, self.sigma
+                    )
+
+            mask_3d = active_s0[:, None, None] & valid_12[:, None, :, :]
+            delta_emi = np.where(mask_3d, delta_emi, 0.0)
+            delta_abs = np.where(mask_3d, delta_abs, 0.0)
+            emission = delta_emi * (direct + swapped)
+            absorption = delta_abs * direct
+            signed = absorption
+            if np.any(swapped):
+                reverse_weight = np.where(mask_3d, delta_rev, 0.0) * swapped
+                # Exchange flips n1 - n2 but leaves phase space positive.
+                signed = absorption - reverse_weight
+                absorption = absorption + reverse_weight
+
+            minus += (
+                0.5 * emission.sum(axis=(2, 3)).sum(axis=0) / num_internal_q
+            )
+            plus += absorption.sum(axis=(2, 3)).sum(axis=0) / num_internal_q
+
+            if not self._site_groups:
+                continue
+
+            # Fourier coupling tensor W(j, b, kp, g, ip, a)
+            w_fourier = self._fourier_batch(iq1, iq2)
+            # Rotate the three legs by batched matrix products. With all
+            # momenta incoming no eigenvector is complex conjugated.
+            vertex = w_fourier.reshape(-1, n_b, n_b * n_b)
+            vertex = ev0_vertex.reshape(n_b, n_b).T @ vertex
+            vertex = vertex.reshape(-1, n_b, n_b, n_b)
+            vertex = vertex @ internal_evecs[iq2].reshape(-1, 1, n_b, n_b)
+            rotation = internal_evecs[iq1].reshape(-1, 1, n_b, n_b)
+            vertex = rotation.swapaxes(2, 3) @ vertex
+            v_sq = np.abs(vertex) ** 2
+            del vertex, w_fourier
+
+            # Denominator regularized strictly by independent `freq_reg` floor (prevents 1/w^3 singularity)
+            denom = np.maximum(
+                w0[:, None, None] * w1 * w2,
+                self.freq_reg ** 3,
+            )
+            coupling_kernel = np.where(mask_3d, v_sq / denom, 0.0)
+
+            if inverse_sinh is not None:
+                collision_weight = prefactor_gamma_thz * coupling_kernel * (
+                    delta_emi + delta_abs + delta_rev
+                )
+            for it in range(n_temp):
+                if inverse_sinh is not None:
+                    first[it, selected] = np.einsum(
+                        "pstu,pu->pst", collision_weight, inverse_sinh[it, iq2]
+                    )
+                    second[it, selected] = np.einsum(
+                        "pstu,pt->psu", collision_weight, inverse_sinh[it, iq1]
+                    )
+                n1_occ = bose_n[it, iq1]
+                n2_occ = bose_n[it, iq2]
+
+                # Emission Bose factor: (n1 + n2 + 1)
+                occ_emi = n1_occ[:, None, :, None] + n2_occ[:, None, None, :] + 1.0
+                # Absorption Bose factor: (n1 - n2), strictly physical without artificial clipping
+                occ_abs = n1_occ[:, None, :, None] - n2_occ[:, None, None, :]
+
+                # Audit non-resonant Gaussian tail artifacts
+                if (
+                    tetrahedra is None and not warned_negative_occ
+                    and np.any((occ_abs * delta_abs) < -1e-2)
+                ):
+                    warned_negative_occ = True
+
+                rate_matrix = coupling_kernel * (
+                    occ_emi * emission + 2.0 * occ_abs * signed
+                )
+                pair_rates = np.sum(rate_matrix, axis=(2, 3))
+                gamma[it] += prefactor_gamma_thz * pair_rates.sum(axis=0)
+                normal[it] += (
+                    prefactor_gamma_thz * pair_rates[is_normal].sum(axis=0)
+                )
+
+        return iq, plus, minus, gamma, normal, warned_negative_occ, columns
 
     def run(self) -> Dict[str, Any]:
         """
@@ -762,139 +993,66 @@ class ThreePhononScatteringEngine:
                 f"{math.ceil(4 * pair_bytes / (3 * 1024**2))} MiB."
             )
         batch_size = min(256, available // pair_bytes)
-        valid_q = np.any(internal_valid, axis=1)
-        for iq in orbits.representatives:
-            w0 = freqs[iq]
-            # All wavevectors in the vertex are incoming. For absorption the
-            # physical partner is -q'', and for emission it is (-q', -q'').
-            # Real IFCs make each mode frequency invariant under time reversal.
-            ev0_vertex = evecs[iq]
-            active_s0 = valid_mask[iq]
-            # The two shifted legs contribute one whole address in total.
-            indices_q2 = (-grid_idx[iq] - internal_idx - self._mesh_shift) % self.mesh
-            partners = np.ravel_multi_index(indices_q2.T, self.mesh) + partner_offset
+        params = current_execution(getattr(self, "_execution_params", None))
+        workers = min(max(params["num_workers"], mpi.size()), len(orbits.representatives))
+        # Keep the serial vertex block size and summation order. Only whole
+        # external rows may run concurrently. Charge in-flight BTE rows and
+        # each process's scratch buffers to the same budget.
+        scratch = min(batch_size, num_internal_q) * pair_bytes
+        if collision is not None:
+            scratch += 2 * n_temp * num_internal_q * n_b**2 * 8
+        if workers > 1 and workers * scratch > available:
+            raise MemoryError(
+                "Concurrent q blocks exceed scattering_memory_mb. "
+                "Increase the budget or reduce num_workers."
+            )
 
-            seeds, forward, backward, restore, reverse = orbits.pairs(iq, partners)
-            if not np.any(active_s0):
-                continue
-            if collision is not None:
-                first = np.zeros((n_temp, len(seeds), n_b, n_b))
-                second = np.zeros_like(first)
-            active = np.flatnonzero(valid_q[seeds] & valid_q[partners[seeds]])
-            for start in range(0, len(active), batch_size):
-                selected = active[start:start + batch_size]
-                iq1 = seeds[selected]
-                direct = forward[selected, None, None, None]
-                swapped = backward[selected, None, None, None]
-                iq2 = partners[iq1]
-                is_normal = normal_mask(images, iq, iq1, iq2)
-                w1 = internal_freqs[iq1, None, :, None]
-                w2 = internal_freqs[iq2, None, None, :]
-                valid_12 = internal_valid[iq1, :, None] & internal_valid[iq2, None, :]
+        def jobs():
+            for iq in orbits.representatives:
+                # With all three wavevectors incoming, q'' = -q-q' modulo G.
+                # The companion coset remains exact on an even MP mesh.
+                indices = (-grid_idx[iq] - internal_idx - self._mesh_shift) % self.mesh
+                partners = np.ravel_multi_index(indices.T, self.mesh) + partner_offset
+                ordered = orbits.pairs(iq, partners)
+                if np.any(valid_mask[iq]):
+                    yield iq, partners, ordered
 
-                if tetrahedra is not None:
-                    delta_emi, delta_abs, delta_rev = tetrahedra.triplets(
-                        w0, internal_freqs, iq1, partners
-                    )
-                else:
-                    delta_emi = self._gaussian_delta(
-                        w0[:, None, None] - w1 - w2, self.sigma
-                    )
-                    delta_abs = self._gaussian_delta(
-                        w0[:, None, None] + w1 - w2, self.sigma
-                    )
-                    delta_rev = None
-                    if collision is not None or np.any(swapped):
-                        delta_rev = self._gaussian_delta(
-                            w0[:, None, None] - w1 + w2, self.sigma
-                        )
-
-                mask_3d = active_s0[:, None, None] & valid_12[:, None, :, :]
-                delta_emi = np.where(mask_3d, delta_emi, 0.0)
-                delta_abs = np.where(mask_3d, delta_abs, 0.0)
-                emission = delta_emi * (direct + swapped)
-                absorption = delta_abs * direct
-                signed = absorption
-                if np.any(swapped):
-                    reverse_weight = np.where(mask_3d, delta_rev, 0.0) * swapped
-                    # Exchange flips n1 - n2 but leaves phase space positive.
-                    signed = absorption - reverse_weight
-                    absorption = absorption + reverse_weight
-
-                w_minus[iq] += (
-                    0.5 * emission.sum(axis=(2, 3)).sum(axis=0) / num_internal_q
+        kernel = self
+        prepare = np.asarray
+        if params["parallel_backend"] == "mpi":
+            # MPI peers cannot dereference local shared-memory handles.
+            kernel = self._worker_kernel(np.asarray)
+        elif workers > 1:
+            kernel = self._worker_kernel()
+            prepare = _share
+        else:
+            params.update(num_workers=1, parallel_backend="serial")
+        evaluate = partial(
+            kernel._target_rates, internal_freqs=prepare(internal_freqs),
+            internal_evecs=prepare(internal_evecs), bose_n=prepare(bose_n),
+            internal_valid=prepare(internal_valid), images=images,
+            valid_q=np.any(internal_valid, axis=1), tetrahedra=tetrahedra,
+            inverse_sinh=prepare(inverse_sinh) if collision is not None else None,
+            batch_size=batch_size, prefactor_gamma_thz=prefactor_gamma_thz,
+        )
+        for row in ordered_map(evaluate, jobs(), params):
+            iq, plus, minus, rates, rates_normal, warned, columns = row
+            w_plus[iq], w_minus[iq] = plus, minus
+            gamma_thz[:, iq], normal[:, iq] = rates, rates_normal
+            if warned and not warned_negative_occ:
+                warnings.warn(
+                    "[ScatteringEngine] Non-negligible negative (n1 - n2)*delta_abs "
+                    "tail detected; consider reducing `smearing_width`.",
+                    RuntimeWarning, stacklevel=2,
                 )
-                w_plus[iq] += absorption.sum(axis=(2, 3)).sum(axis=0) / num_internal_q
-
-                if len(self.active_phi_mw) == 0:
-                    continue
-
-                # Fourier coupling tensor W(j, b, kp, g, ip, a)
-                w_fourier = self._fourier_batch(iq1, iq2)
-                # Rotate the three legs by batched matrix products. With all
-                # momenta incoming no eigenvector is complex conjugated.
-                vertex = w_fourier.reshape(-1, n_b, n_b * n_b)
-                vertex = ev0_vertex.reshape(n_b, n_b).T @ vertex
-                vertex = vertex.reshape(-1, n_b, n_b, n_b)
-                vertex = vertex @ internal_evecs[iq2].reshape(-1, 1, n_b, n_b)
-                rotation = internal_evecs[iq1].reshape(-1, 1, n_b, n_b)
-                vertex = rotation.swapaxes(2, 3) @ vertex
-                v_sq = np.abs(vertex) ** 2
-                del vertex, w_fourier
-
-                # Denominator regularized strictly by independent `freq_reg` floor (prevents 1/w^3 singularity)
-                denom = np.maximum(
-                    w0[:, None, None] * w1 * w2,
-                    self.freq_reg ** 3,
-                )
-                coupling_kernel = np.where(mask_3d, v_sq / denom, 0.0)
-
-                if collision is not None:
-                    collision_weight = prefactor_gamma_thz * coupling_kernel * (
-                        delta_emi + delta_abs + delta_rev
-                    )
-                for it in range(n_temp):
-                    if collision is not None:
-                        first[it, selected] = np.einsum(
-                            "pstu,pu->pst", collision_weight, inverse_sinh[it, iq2]
-                        )
-                        second[it, selected] = np.einsum(
-                            "pstu,pt->psu", collision_weight, inverse_sinh[it, iq1]
-                        )
-                    n1_occ = bose_n[it, iq1]
-                    n2_occ = bose_n[it, iq2]
-
-                    # Emission Bose factor: (n1 + n2 + 1)
-                    occ_emi = n1_occ[:, None, :, None] + n2_occ[:, None, None, :] + 1.0
-                    # Absorption Bose factor: (n1 - n2), strictly physical without artificial clipping
-                    occ_abs = n1_occ[:, None, :, None] - n2_occ[:, None, None, :]
-
-                    # Audit non-resonant Gaussian tail artifacts
-                    if (
-                        tetrahedra is None and not warned_negative_occ
-                        and np.any((occ_abs * delta_abs) < -1e-2)
-                    ):
-                        warnings.warn(
-                            "[ScatteringEngine] Non-negligible negative (n1 - n2)*delta_abs tail detected; "
-                            "consider reducing `smearing_width`.",
-                            RuntimeWarning,
-                            stacklevel=2,
-                        )
-                        warned_negative_occ = True
-
-                    rate_matrix = coupling_kernel * (
-                        occ_emi * emission + 2.0 * occ_abs * signed
-                    )
-                    pair_rates = np.sum(rate_matrix, axis=(2, 3))
-                    gamma_thz[it, iq] += prefactor_gamma_thz * pair_rates.sum(axis=0)
-                    normal[it, iq] += (
-                        prefactor_gamma_thz * pair_rates[is_normal].sum(axis=0)
-                    )
-
+                warned_negative_occ = True
             if collision is not None:
+                first, second, restore, reverse = columns
                 for it in range(n_temp):
                     collision.store(iq, it, first[it], second[it], restore, reverse)
-                del first, second
+                del first, second, columns
+            del row
+        del evaluate, kernel
 
         # Restore scalar rates to the full ordered mesh. The final tensor
         # contracts these with every actual velocity dyad, not a scalar weight.
@@ -992,7 +1150,11 @@ class ThreePhononScatteringEngine:
                   out=tau_ps, where=positive)
         zero_scattering = valid_3d & (gamma_thz == 0)
         tau_ps[zero_scattering] = np.inf
+        blocked = None
         if np.any(zero_scattering):
+            blocked = self._ballistic_zero_axes(
+                q_frac, freqs, zero_scattering.any(axis=0)
+            )
             warnings.warn(
                 f"{np.count_nonzero(zero_scattering)} valid mode-temperature entries "
                 "have zero total linewidth. Their lifetimes are infinite; "
@@ -1007,6 +1169,9 @@ class ThreePhononScatteringEngine:
         modal = np.zeros((*tau_ps.shape, 3, 3))
         paths = np.zeros_like(tau_ps)
         np.multiply(tau_ps, speed, out=paths, where=speed > 0)
+        if blocked is not None:
+            stationary = np.all(blocked | (v_group == 0), axis=2)
+            paths[zero_scattering & stationary] = 0.0
         direction = self.transport_direction
         if direction is not None:
             direction = np.asarray(direction) / np.max(np.abs(direction))
@@ -1014,6 +1179,8 @@ class ThreePhononScatteringEngine:
             vectors = np.zeros((*tau_ps.shape, 3))
             if collision is None:
                 np.multiply(v_group, tau_ps[..., None], out=vectors, where=v_group != 0)
+                if blocked is not None:
+                    vectors[zero_scattering[..., None] & blocked] = 0.0
         rta = np.zeros_like(kappa_tensors)
         iterations = np.zeros((n_temp, 3), dtype=int)
         residuals = np.zeros((n_temp, 3))
@@ -1031,6 +1198,8 @@ class ThreePhononScatteringEngine:
             )
 
             vg_ms = v_group * 1000.0
+            if blocked is not None:
+                vg_ms[zero_scattering[it, ..., None] & blocked] = 0.0
             tau_sec = tau_ps[it] * 1e-12
 
             # Mode weight: C_mode * tau / (N_q * V)

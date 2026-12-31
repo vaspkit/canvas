@@ -1,0 +1,11 @@
+[request]
+name = workflow
+workflow_name = "profile_ar"
+output_directory = "profile_output"
+max_workers = 1
+cpu_budget = 1
+failure_policy = "continue_independent"
+defaults = {"potential":{"potential_type":"lj","lj_epsilon":0.01032,"lj_sigma":3.405,"lj_cutoff":5.5}}
+inputs = {"cell":{"file":"POSCAR","lattice_dim":"3D"}}
+nodes = [{"id":"replica","node_type":"transform","operation_type":"make_supercell","parameters":{"supercell_matrix":[[2,1,0],[0,1,0],[0,0,1]]},"inputs":{"structure":"@inputs.cell"}},{"id":"vacancy","node_type":"transform","operation_type":"remove_atoms","parameters":{"select_atoms":"4"},"inputs":{"structure":"@replica.structure"}},{"id":"hold","node_type":"transform","operation_type":"set_constraints","parameters":{"select_atoms":"1","free_axes":"xy"},"inputs":{"structure":"@vacancy.structure"}},{"id":"strain","node_type":"transform","operation_type":"apply_strain","parameters":{"strain_tensor":[[0.02,0,0],[0,0,0],[0,0,0]],"affine_positions":false},"inputs":{"structure":"@hold.structure"}},{"id":"shift","node_type":"transform","operation_type":"translate","parameters":{"translation":[0.3,-0.1,0.5]},"inputs":{"structure":"@strain.structure"}},{"id":"sp","task_type":"single_point","inputs":{"structure":"@shift.structure"}},{"id":"report","node_type":"transform","operation_type":"materials_profile","inputs":{"structure":"@shift.structure","energy_forces":"@sp.energy_forces"}}]
+outputs = {"profile":"@report.profile","final":"@shift.structure"}

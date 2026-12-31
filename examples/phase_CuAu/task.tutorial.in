@@ -1,0 +1,7 @@
+[SYSTEM]
+task_type = 'phase'
+
+[PHASE]
+phases = [{'name': 'Cu', 'composition': {'Cu': 4}, 'energy_ev': -14.91424612}, {'name': 'Au', 'composition': {'Au': 4}, 'energy_ev': -12.88707445}, {'name': 'Cu3Au', 'composition': {'Au': 1, 'Cu': 3}, 'energy_ev': -14.58996652}, {'name': 'CuAu', 'composition': {'Au': 2, 'Cu': 2}, 'energy_ev': -14.1288896}, {'name': 'CuAu3', 'composition': {'Au': 3, 'Cu': 1}, 'energy_ev': -13.49683231}]
+pressure_gpa = 0.0
+output_prefix = 'cuau'

@@ -82,7 +82,7 @@ def phase_diagram(phases, pressure_gpa=0.0):
 
 def run_phase(params):
     """Write the phase table and a binary or ternary diagram."""
-    from canvas.phonon.schema import _parse_bool
+    from canvas.io.values import parse_bool as _parse_bool
 
     p = resolve_phase_params(params)
     if p["solution_ev_atom"]:

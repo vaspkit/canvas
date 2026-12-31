@@ -143,6 +143,58 @@ def eos_bm4_pressure(v: np.ndarray, b0: float, bp: float, bpp: float, v0: float)
     )
 
 
+def _fit_bm4_polynomial(volumes, energies, bounds):
+    """Recover the bounded BM4 parameters from a scaled quartic interior fit.
+
+    Eulerian strain is affine in V**(-2/3). Therefore a full-rank quartic
+    fit minimizes the same energy residual when its unique interior
+    minimum yields parameters within the production bounds.
+    """
+    vol = np.asarray(volumes, dtype=float)
+    eng = np.asarray(energies, dtype=float)
+    if (vol.ndim != 1 or vol.shape != eng.shape or np.unique(vol).size < 5
+            or np.any(vol <= 0) or not np.isfinite(vol).all()
+            or not np.isfinite(eng).all()):
+        raise ValueError("BM4 quartic requires five distinct positive volumes")
+    reference = float(np.mean(vol))
+    eta = (reference / vol) ** (2.0 / 3.0)
+    center = 0.5 * (eta.max() + eta.min())
+    scale = 0.5 * (eta.max() - eta.min())
+    if scale == 0:
+        raise ValueError("Unresolved BM4 volume span")
+    x = (eta - center) / scale
+    offset = float(eng.min())
+    design = np.polynomial.polynomial.polyvander(x, 4)
+    coefs, _, rank, _ = np.linalg.lstsq(design, eng - offset, rcond=None)
+    if rank != 5:
+        raise ValueError("BM4 quartic basis is rank deficient")
+
+    polynomial = np.polynomial.Polynomial(coefs)
+    derivative = polynomial.deriv()
+    curvature = derivative.deriv()
+    minima = [z.real for z in derivative.roots()
+              if abs(z.imag) <= 32 * np.finfo(float).eps
+              and x.min() < z.real < x.max() and curvature(z.real) > 0]
+    if len(minima) != 1:
+        raise ValueError("BM4 quartic has no unique stable interior minimum")
+
+    x0 = minima[0]
+    eta0 = center + scale * x0
+    v0 = reference / eta0**1.5
+    # eta = eta0 * (1 + 2*f), where f is Eulerian strain at V0.
+    strain = polynomial(np.polynomial.Polynomial([x0, 2 * eta0 / scale]))
+    c2, c3, c4 = np.pad(strain.coef, (0, 5 - len(strain.coef)))[2:5]
+    b0 = 2 * c2 * EV_PER_ANG3_TO_GPA / (9 * v0)
+    bp = 4 + c3 / c2
+    bpp = ((4.0 / 3.0) * c4 / c2 - bp * (bp - 7) - 143.0 / 9.0) / b0
+    params = np.asarray([offset + strain.coef[0], b0, bp, bpp, v0])
+    lower, upper = bounds
+    if (not np.isfinite(params).all() or np.any(params <= lower)
+            or np.any(params >= upper)):
+        raise ValueError("BM4 quartic optimum is outside the open physical bounds")
+    return params
+
+
 # =============================================================================
 # 5. Universal Vinet EOS (Rydberg-London Scaling)
 # =============================================================================

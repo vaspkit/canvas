@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "event_transport"
+payload = {"events": [{"incoming": [0, 1], "outgoing": [2], "flux_ps_inv": 0.8}, {"incoming": [0, 0, 1], "outgoing": [3], "flux_ps_inv": 0.3}, {"incoming": [0, 3], "outgoing": [1, 2], "flux_ps_inv": 0.5}], "frequencies_thz": [1.0, 2.0, 3.0, 4.0], "q_fractional": [[0.25, 0, 0], [0.5, 0, 0], [0.75, 0, 0], [0, 0, 0]], "velocities_m_s": [[1000.0, 0.0, 0.0], [-1000.0, 1000.0, 0.0], [0.0, 1000.0, 0.0], [0.0, 0.0, 1000.0]], "temperature_k": 300, "volume_a3": 25, "n_q": 4, "resistive_ps_inv": [0.2, 0.2, 0.2, 0.2]}

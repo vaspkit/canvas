@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "planar_optics"
+payload = {"spectrum": {"frequency_thz": [1.0, 2.0], "total": [[[4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 4.0]], [[-3.0, -0.0, -0.0], [-0.0, -3.0, -0.0], [-0.0, -0.0, -3.0]]], "damping_source": "lossless control"}, "exterior_relative": 1, "angle_deg": 0}

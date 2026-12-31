@@ -1,0 +1,52 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "four_point_structure",
+  "analysis_output": "out.json",
+  "trajectories": [
+    "data.extxyz"
+  ],
+  "analysis_params": {
+    "q_vectors": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0
+      ],
+      [
+        3,
+        0,
+        0
+      ]
+    ],
+    "radial_edges_a": [
+      0.0,
+      1.0,
+      4.0
+    ],
+    "lags": [
+      1,
+      5,
+      11
+    ],
+    "overlap_cutoff": 0.8,
+    "axes": [
+      0
+    ],
+    "fit_windows": [
+      [
+        0.3,
+        1.0
+      ]
+    ]
+  }
+}

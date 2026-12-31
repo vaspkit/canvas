@@ -1,5 +1,6 @@
 """Train and validate a committee against a fixed dataset version."""
 
+from itertools import islice
 import math
 from pathlib import Path
 
@@ -14,23 +15,51 @@ from .engine import _load_model
 from .labeling import _geometry_key, read_reference, verify_dataset
 
 
-def _evaluate(models, references):
+def _evaluate(models, references, *, batch_size=1, stress=False, residuals=None):
+    """Compare references in order using bounded native inference batches."""
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
     metrics = []
     for model in models:
-        energy_squared, force_squared = [], []
-        for reference in references:
-            energy, forces, _ = model.compute(reference.structure.copy(),
-                                                   compute_forces=True,
-                                                   compute_stress=False)
-            if not math.isfinite(energy):
-                raise ValueError("Validation model returned nonfinite energy")
-            forces = np.asarray(forces, float)
-            if forces.shape != reference.forces.shape or not np.isfinite(forces).all():
-                raise ValueError("Validation model returned invalid forces")
-            energy_squared.append(((energy - reference.energy) / reference.structure.num_atoms) ** 2)
-            force_squared.append(np.square(forces - reference.forces).ravel())
+        if residuals is not None:
+            residuals.append([])
+        energy_squared, force_squared, stress_squared = [], [], []
+        iterator = iter(references)
+        while batch := list(islice(iterator, batch_size)):
+            cells = [reference.structure.copy() for reference in batch]
+            options = dict(compute_forces=True, compute_stress=stress)
+            if len(cells) > 1 and getattr(model, "native_batch", False):
+                predictions = model.compute_batch(cells, **options)
+            else:
+                predictions = [model.compute(cell, **options) for cell in cells]
+            if len(predictions) != len(batch):
+                raise ValueError("Incomplete committee validation batch")
+            for reference, (energy, forces, sigma) in zip(batch, predictions):
+                if not math.isfinite(energy):
+                    raise ValueError("Validation model returned nonfinite energy")
+                forces = np.asarray(forces, float)
+                if forces.shape != reference.forces.shape or not np.isfinite(forces).all():
+                    raise ValueError("Validation model returned invalid forces")
+                error = (energy - reference.energy) / reference.structure.num_atoms
+                energy_squared.append(error ** 2)
+                force_squared.append(np.square(forces - reference.forces).ravel())
+                if stress:
+                    # Tensile Cauchy stress in eV/A^3. Match the native loss:
+                    # RMSE = sqrt(sum_i ||sigma_i - ref_i||_F^2 / (9 N)).
+                    tensor = np.asarray(sigma, float)
+                    if (tensor.shape != (3, 3) or not np.isfinite(tensor).all()
+                            or not np.allclose(tensor, tensor.T, atol=1e-8, rtol=0)):
+                        raise ValueError("Invalid validation stress tensor")
+                    stress_squared.append(np.square(tensor - reference.stress))
+                if residuals is not None:
+                    delta = dict(energy=np.array([error]), force=(forces-reference.forces).ravel())
+                    if stress:
+                        delta["stress"] = (tensor-reference.stress).ravel()
+                    residuals[-1].append(delta)
         row = {"energy_rmse": float(np.sqrt(np.mean(energy_squared))),
                "force_rmse": float(np.sqrt(np.mean(np.concatenate(force_squared))))}
+        if stress:
+            row["stress_rmse"] = float(np.sqrt(np.mean(stress_squared)))
         if any(not math.isfinite(value) for value in row.values()):
             raise ValueError("Nonfinite validation metric")
         metrics.append(row)
@@ -52,6 +81,7 @@ def _finetune_parent(path, manifest, dataset, seeds, head):
         raise ValueError("Parent dataset manifest checksum mismatch")
     if (parent_dataset["reference_method"] != manifest["reference_method"]
             or parent_dataset["require_stress"] != manifest["require_stress"]
+            or parent_dataset["files"].get("calibration") != manifest["files"].get("calibration")
             or any(parent_dataset["files"][name] != manifest["files"][name]
                    for name in ("validation", "test"))):
         raise ValueError("Fine-tuning requires the same reference method and held-out splits")
@@ -71,9 +101,24 @@ def _finetune_parent(path, manifest, dataset, seeds, head):
     for row in old:
         match = added.get(_geometry_key(row.structure))
         if (match is None or match.energy != row.energy or
-                not np.array_equal(match.forces, row.forces)):
+                not np.array_equal(match.forces, row.forces) or
+                (manifest["require_stress"] and
+                 not np.array_equal(match.stress, row.stress))):
             raise ValueError("Cumulative dataset is missing or has changed a parent training label")
     return parent, models
+
+
+def regression_limits(value, *, stress=False):
+    """Resolve per-property fractional degradation limits without changing old inputs."""
+    metrics = {"energy_rmse", "force_rmse"}
+    if stress:
+        metrics.add("stress_rmse")
+    limits = value if isinstance(value, dict) else dict.fromkeys(metrics, value)
+    if set(limits) != metrics or any(type(v) not in (int, float) or not math.isfinite(v)
+                                     or v < 0 for v in limits.values()):
+        raise ValueError("max_regression_fraction requires nonnegative finite "
+                         f"limits for {sorted(metrics)} or one shared value")
+    return limits
 
 
 def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
@@ -87,15 +132,29 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
 
     dataset, output = Path(dataset_dir).resolve(), Path(output_dir).resolve()
     manifest = verify_dataset(dataset)
-    if manifest["require_stress"]:
-        raise ValueError("Committee training currently requires an energy/force dataset. "
-                         "Stress-loss training needs explicit TrainEngine backend support.")
+    if manifest.get("training_requires_energy_labels"):
+        raise ValueError("Energy/force training requires energy labels for every frame")
+    stress = manifest["require_stress"]
+    if stress:
+        if manifest["units"].get("stress") != "eV/Angstrom^3":
+            raise ValueError("Committee stress labels require eV/Angstrom^3")
+        for split in ("train", "validation", "test"):
+            refs = read_reference(dataset / f"{split}.extxyz", require_stress=True)
+            if any(not any(r.structure.pbc) for r in refs):
+                raise ValueError("Stress training requires periodic structures")
     if not isinstance(config, dict):
         raise ValueError("Training configuration must be an object")
     allowed = {"seeds", "training", "limits", "dataset_type", "baseline_selection",
-               "max_regression_fraction", "calibrate_energy", "parent_committee"}
+               "max_regression_fraction", "calibrate_energy", "parent_committee",
+               "report_test_metrics", "verify_deployment", "reliability", "property_gate"}
     if config.keys() - allowed:
         raise ValueError(f"Unknown training options: {sorted(config.keys() - allowed)}")
+    verify_export = config.get("verify_deployment", False)
+    if type(verify_export) is not bool:
+        raise ValueError("verify_deployment must be a boolean")
+    report_test = config.get("report_test_metrics", False)
+    if type(report_test) is not bool:
+        raise ValueError("report_test_metrics must be a boolean")
     calibrate = config.get("calibrate_energy", False)
     if type(calibrate) is not bool:
         raise ValueError("calibrate_energy must be a boolean")
@@ -109,6 +168,8 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
         raise ValueError("dataset_type must name a common MACE head")
     limits = config.get("limits")
     metric_names = {"energy_rmse", "force_rmse"}
+    if stress:
+        metric_names.add("stress_rmse")
     if (not isinstance(limits, dict) or limits.keys() != metric_names
             or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0
                    for v in limits.values())):
@@ -123,9 +184,8 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
     has_baseline = baseline_path is not None or parent_path is not None
     if (regression is not None) != has_baseline:
         raise ValueError("Provide max_regression_fraction with baseline_selection or parent_committee")
-    if regression is not None and (type(regression) not in (int, float)
-                                   or not math.isfinite(regression) or regression < 0):
-        raise ValueError("max_regression_fraction must be finite and nonnegative")
+    if regression is not None:
+        regression = regression_limits(regression, stress=stress)
     raw_training = config.get("training", {})
     if not isinstance(raw_training, dict):
         raise ValueError("training must be an object of TrainEngine parameters")
@@ -139,6 +199,14 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
         if canonical not in available or canonical in controlled or canonical in training:
             raise ValueError(f"Unsupported or campaign-controlled training option: {key}")
         training[canonical] = value
+    if "curation_sha256" in manifest:
+        weights = read_json(dataset / "weights.json")["config_weights"]
+        if (digest_file(dataset / "weights.json") != manifest["source_sha256"]["weights.json"]
+                or weights != manifest["config_weights"]
+                or training.setdefault("config_weights", weights) != weights):
+            raise ValueError("Training weights differ from the reviewed snapshot")
+    if stress and not 0 < float(training.get("stress_weight", 10)) < math.inf:
+        raise ValueError("A stress campaign requires a positive stress_weight")
     if parent_path is None and training.get("reference_energies") is None:
         raise ValueError("Supply training.reference_energies for independent scratch training")
     baseline, initial_models = [], {}
@@ -162,6 +230,25 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
         if len({row["sha256"] for row in baseline}) < 2:
             raise ValueError("Baseline requires at least two models")
         verify_model_records(baseline)
+    if training.get("property_targets_file"):
+        parent_info["property_targets_sha256"] = digest_file(
+            training["property_targets_file"]
+        )
+    gate = None
+    if "property_gate" in config:
+        from .properties import PropertyGate
+
+        gate = PropertyGate(config["property_gate"], dataset, manifest)
+        if not has_baseline and any(
+            p.role == "guard" or {"max_increase", "max_regression_fraction"} & p.row.keys()
+            for p in gate.probes
+        ):
+            raise ValueError("Regression checks require a baseline committee")
+    quality = config.get("reliability")
+    if quality is not None:
+        from .reliability import quality_limits
+
+        quality_limits(quality, read_reference(dataset / "validation.extxyz"), stress)
     identity = digest({"dataset": digest_file(dataset / "dataset.json"), "config": config,
                        "baseline": baseline, "version": 1, **parent_info})
     if validate_only:
@@ -199,6 +286,16 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
         report = read_json(completed)
         if report["identity"] != identity or report["models"] != records:
             raise ValueError("Validation report and training state do not match")
+        if gate:
+            audit = report.get("property_gate", {})
+            if (not audit or audit.get("accepted") != (not audit.get("violations"))
+                    or report["accepted"] != (not report["violations"])
+                    or (report["accepted"] and not audit["accepted"])):
+                raise ValueError("Inconsistent property gate in saved validation")
+        if verify_export and report["accepted"]:
+            deployment_evidence(output, report)
+            if any(c["status"] != "passed" for c in report["deployment"]):
+                raise ValueError("Cannot resume promotion after failed deployment")
         _commit_acceptance(output, report)
         return report
     references = read_reference(dataset / "validation.extxyz")
@@ -219,7 +316,7 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
         params = dict(training, potential_type="mace", train_file=dataset / "train.extxyz",
                       valid_file=dataset / "validation.extxyz", auto_split=False,
                       output_dir=attempt, output_prefix="member", random_seed=seed,
-                      resume_calc=False, compute_stress=False,
+                      resume_calc=False, compute_stress=stress,
                       energy_key="REF_energy", forces_key="REF_forces")
         source = initial_models.get(seed)
         if source is not None:
@@ -251,23 +348,70 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
                 raise ValueError("Calibration produced duplicate committee model contents")
         records.append(record)
         atomic_dump_json(state, state_path)
-    candidate_metrics = _evaluate([_load_model(row["model_path"], **options)
-                                   for row in records], references)
-    baseline_metrics = _evaluate([_load_model(row["model_path"], **options)
-                                  for row in baseline], references) if baseline else []
+
+    def load(rows):
+        return [_load_model(r["model_path"], **options) for r in rows]
+
+    # Keep the loaded committees only for the optional physical checks.
+    candidate_models = load(records) if gate else None
+    baseline_models = load(baseline) if gate else None
+
+    def evaluate(rows, frames, capture=None):
+        if gate:
+            members = candidate_models if rows is records else baseline_models
+        else:
+            members = load(rows)
+        return _evaluate(members, frames, stress=stress, residuals=capture)
+
+    residuals = [] if quality else None
+    candidate_metrics = evaluate(records, references, residuals)
+    baseline_metrics = evaluate(baseline, references)
     gates = dict(limits)
     if baseline_metrics:
         for key in gates:
             baseline_worst = max(row[key] for row in baseline_metrics)
-            gates[key] = min(gates[key], baseline_worst * (1 + regression))
+            gates[key] = min(gates[key], baseline_worst * (1 + regression[key]))
     violations = [{"member": i, "metric": name, "value": row[name], "limit": gates[name]}
                   for i, row in enumerate(candidate_metrics) for name in sorted(gates)
                   if row[name] > gates[name]]
+    if quality:
+        checks = quality_limits(quality, references, stress, residuals)
+        violations.extend(c for c in checks if not c["passed"])
     report = {"schema_version": 1, "identity": identity, "accepted": not violations,
               "dataset_manifest": str(dataset / "dataset.json"), "dataset_type": head,
               "models": records, "metrics": candidate_metrics, "baseline_metrics": baseline_metrics,
               "limits": gates, "violations": violations,
               "units": {"energy_rmse": "eV/atom", "force_rmse": "eV/Angstrom"}}
+    if stress:
+        report["units"]["stress_rmse"] = "eV/Angstrom^3"
+    if gate:
+        audit = gate.compare(candidate_models, baseline_models)
+        violations.extend(audit["violations"])
+        report.update(property_gate=audit, accepted=not violations)
+    if quality:
+        report["reliability"] = checks
+    if verify_export and report["accepted"]:
+        from canvas.validation.deployment import verify_member
+
+        checks = []
+        for i, row in enumerate(records):
+            check = verify_member(
+                row, references[0].structure, options, output / f"deployment_{i:02d}"
+            )
+            checks.append(check)
+            if check["status"] != "passed":
+                violations.append({"member": i, "metric": "deployment_parity"})
+        report.update(deployment=checks, accepted=not violations)
+    if report_test:
+        frozen = read_reference(dataset / "test.extxyz")
+        if digest_file(dataset / "test.extxyz") != manifest["files"]["test"]:
+            raise ValueError("Frozen test split changed during evaluation")
+        report["test_monitor"] = {
+            "sha256": manifest["files"]["test"], "frames": len(frozen),
+            "metrics": evaluate(records, frozen),
+            "baseline_metrics": evaluate(baseline, frozen),
+            "used_for_acceptance": False,
+        }
     report["dataset_sha256"] = digest_file(dataset / "dataset.json")
     if parent_info:
         report.update(parent_info)
@@ -276,9 +420,68 @@ def train_committee(dataset_dir, output_dir, config, *, validate_only=False):
     return report
 
 
+def deployment_evidence(output, report):
+    """Bind fresh-process checks to the exact member order before promotion."""
+    checks = report.get("deployment", [])
+    if len(checks) != len(report["models"]):
+        raise ValueError("Missing committee deployment checks")
+    files = []
+    for i, (check, model) in enumerate(zip(checks, report["models"])):
+        folder = output / f"deployment_{i:02d}"
+        if (check != read_json(folder / "checks.json")
+                or check["sha256"] != model["sha256"]):
+            raise ValueError("Deployment evidence differs from candidate model")
+        files.extend(folder / name for name in (
+            "checks.json", "source.json", "probe.json", "worker.json",
+            "reference.npz", "worker.npz",
+        ))
+    return files
+
+
 def _commit_acceptance(output, report):
     if report["accepted"]:
         fields = ("schema_version", "identity", "accepted", "models", "dataset_type",
                   "dataset_manifest", "dataset_sha256")
         atomic_dump_json({key: report[key] for key in fields if key in report},
                          output / "accepted_models.json")
+
+
+def review_updates(initial, updates, limits, holdout_id):
+    """Audit promotion on validation errors without leaking external test data.
+
+    Each limits entry is the maximum fractional regression for one validation
+    observable. The test set is immutable and never selects the winner.
+    Costs count attempted labels and model evaluations, even on rejection.
+    """
+    if (not holdout_id or not limits or any(
+            not math.isfinite(v) or v < 0 for v in limits.values())):
+        raise ValueError("Supply an independent test ID and finite regression limits")
+    seen, history, labels = set(), [], set()
+    accepted = None
+    for row in [initial, *updates]:
+        model = row["model"]
+        if not model or model in seen or row["holdout_id"] != holdout_id:
+            raise ValueError("Repeated model or changed external evaluation set")
+        seen.add(model)
+        for field in ("validation", "test"):
+            scores = row[field]
+            required = limits.keys() if field == "validation" else initial["test"].keys()
+            if not scores or scores.keys() != required or any(
+                    not math.isfinite(v) or v < 0 for v in scores.values()):
+                raise ValueError("Missing or invalid property errors")
+        costs = row["costs"]
+        if any(type(v) is not int or v < 0 for v in costs.values()):
+            raise ValueError("Costs must be nonnegative integers")
+        additions = set(row["label_ids"])
+        if labels & additions or len(additions) != len(row["label_ids"]):
+            raise ValueError("Repeated label on continuation")
+        labels.update(additions)
+        failures = [] if accepted is None else [
+            name for name, tol in limits.items()
+            if row["validation"][name] > accepted["validation"][name]*(1+tol)]
+        if not failures:
+            accepted = row
+        history.append(dict(candidate=model, deployed=accepted["model"],
+                            rejected_properties=failures, test=row["test"],
+                            cost=costs, labels_total=len(labels)))
+    return dict(holdout_id=holdout_id, deployed=accepted["model"], history=history)

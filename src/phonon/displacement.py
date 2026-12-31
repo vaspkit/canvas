@@ -27,13 +27,15 @@ from typing import Any, Dict, List, Set, Tuple
 
 import numpy as np
 
-from canvas.core.execution import force_evaluator
+from canvas.core.execution import current_execution, force_evaluator
 from canvas.core.builder import StructureBuilder
 from canvas.core.structure import Structure
+from canvas.core.progress import report_progress
 from canvas.io.checkpoint import reconstruct_structure, resolve_checkpoint_read_path
 from canvas.io.checkpoint import atomic_dump_json, load_checkpoint, sanitize_for_json
 from canvas.phonon.force_constants import StrictForceConstants
 from canvas.potentials.base import BasePotential
+from canvas.potentials._compat import checkpoint_class
 
 _CHECKPOINT_VERSION = 3
 
@@ -91,7 +93,7 @@ class DisplacementRunner:
         is refused rather than silently reusing incompatible forces.
         """
         cls = type(self.potential)
-        identity: Dict[str, Any] = {"class": f"{cls.__module__}.{cls.__qualname__}"}
+        identity: Dict[str, Any] = {"class": checkpoint_class(cls)}
         custom = getattr(self.potential, "checkpoint_fingerprint", None)
         if custom is not None:
             custom = custom() if callable(custom) else custom
@@ -119,6 +121,18 @@ class DisplacementRunner:
                     identity["resolved_head"] = str(calculator.head)
                 return identity
 
+        # The bundled LJ calculator has no model file. Bind its actual
+        # parameters and implementation. A subclass may implement a different
+        # force law and must supply its own fingerprint.
+        from canvas.potentials.empirical.lennard_jones import LennardJonesPotential
+
+        if cls is LennardJonesPotential:
+            from canvas.io.checkpoint import calculation_identity
+
+            identity["lj_sha256"] = calculation_identity(
+                [], self.potential, {}, "phonon_lj"
+            )
+            return identity
         identity["unverified"] = True
         return identity
 
@@ -155,6 +169,13 @@ class DisplacementRunner:
             "displacement_angstrom": float(self.disp_delta),
             "potential": self._potential_identity(),
         }
+        # Raw force derivatives do not depend on isotope masses. A resumed
+        # deck does, through D_ij = Phi_ij / sqrt(m_i m_j). Bind an explicit
+        # amu override in primitive atom order without invalidating ordinary
+        # pre-MPI checkpoints or changing standalone force-constant imports.
+        masses = getattr(self, "atomic_masses", None)
+        if masses is not None:
+            details["atomic_masses"] = np.asarray(masses, dtype=float).tolist()
         if not np.all(periodic):
             details["periodic_axes"] = periodic.tolist()
         serialized = json.dumps(
@@ -253,18 +274,70 @@ class DisplacementRunner:
         fingerprint, fingerprint_details = self._calculation_fingerprint(
             sc_struct, prim_idx, r_shifts, m_mat, ref_sc_indices
         )
+        from canvas.potentials.derivatives import (
+            _site_products, hessian_rows, requested_method, select_method,
+        )
+
+        self.actual_method = select_method(self.potential, vars(self))
+        ad = self.actual_method == "autodiff"
+        resources = current_execution(getattr(self, "execution_params", None))
+        if ad and (resources["num_workers"] > 1
+                   or resources["parallel_backend"] == "mpi"):
+            raise ValueError("FC2 autodiff requires num_workers=1")
         symmetry_plan = None
         self.probe_evaluations = 0
-        if getattr(self, "displacement_symmetry", False) and getattr(
+        checkpoint_path = (
+            resolve_checkpoint_read_path(
+                self.checkpoint_file,
+                legacy_names=("CHECKPOINT_PHONON.json", "CHECKPOINT.json"),
+            )
+            if self.resume_calc
+            else self.checkpoint_file
+        )
+        ckpt = None
+        if self.resume_calc and checkpoint_path.is_file():
+            ckpt = load_checkpoint(checkpoint_path)
+            if not isinstance(ckpt, dict) or ckpt.get("task_type") != "phonon":
+                raise ValueError("Invalid phonon checkpoint format")
+
+        # Direct runner users can opt into the same automatic planning as
+        # PhononEngine. An explicit symmetry opt-out always takes precedence.
+        automatic = ad and requested_method(vars(self)) == "auto"
+        reduce = getattr(self, "displacement_symmetry", automatic) and getattr(
             self.potential, "ifc3_space_group", True
-        ):
-            from canvas.phonon.displacement_symmetry import DisplacementSymmetry
+        )
+        if ad and reduce:
+            from canvas.phonon.displacement_symmetry import _supports_symmetry
+
+            # Never rotate a fixed external field. A pre-existing full AD
+            # checkpoint must retain its Cartesian row basis on restart.
+            previous = None if ckpt is None else ckpt.get("fingerprint_details")
+            reduce = (
+                _supports_symmetry(self.potential)
+                and np.dtype(self.potential.dtype) == np.dtype(np.float64)
+                and (ckpt is None or (
+                    isinstance(previous, dict) and "displacement_symmetry" in previous
+                ))
+            )
+        if reduce:
+            from canvas.phonon.displacement_symmetry import (
+                DisplacementSymmetry, _HessianSymmetry,
+            )
 
             symprec = float(getattr(self, "symmetry_prec", 1e-5))
             if not math.isfinite(symprec) or symprec <= 0:
                 raise ValueError("symmetry_prec must be finite and positive")
             try:
-                symmetry_plan = DisplacementSymmetry(sc_struct, ref_sc_indices, symprec)
+                if ad:
+                    symprec = min(symprec, 1e-10)
+                    plan = _HessianSymmetry(sc_struct, ref_sc_indices, symprec)
+                    # If the orbit saves no reverse sweeps, keep exact rows.
+                    if len(plan.tasks) < 3 * num_prim:
+                        symmetry_plan = plan
+                else:
+                    symmetry_plan = DisplacementSymmetry(
+                        sc_struct, ref_sc_indices, symprec
+                    )
             except (ValueError, np.linalg.LinAlgError) as exc:
                 warnings.warn(
                     f"IFC2 symmetry planning failed. Using full displacements. {exc}",
@@ -288,6 +361,9 @@ class DisplacementRunner:
                     for key in symmetry_plan.tasks
                 ],
             }
+        if ad:
+            fingerprint_details["derivative_method"] = self.actual_method
+        if ad or symmetry_plan is not None:
             serialized = json.dumps(
                 fingerprint_details, sort_keys=True, separators=(",", ":"),
                 allow_nan=False,
@@ -299,39 +375,36 @@ class DisplacementRunner:
             else [(atom, axis) for atom in range(num_prim) for axis in range(3)]
         )
         total_disp_pairs = len(selected_pairs)
-        if symmetry_plan is not None:
+        if automatic and symmetry_plan is None:
+            print(f">>> [Hessian auto] Keeping all {3 * num_prim} Cartesian rows.")
+        if ad and symmetry_plan is not None:
+            print(
+                f">>> [Hessian symmetry] {3 * num_prim} Cartesian rows -> "
+                f"{total_disp_pairs} independent products "
+                f"({self.probe_evaluations} force checks)."
+            )
+        elif symmetry_plan is not None:
             sys.stdout.write(
                 f">>> [Displacement symmetry] {6 * num_prim} -> "
                 f"{2 * total_disp_pairs} force evaluations "
                 f"({100*(1-total_disp_pairs/(3*num_prim)):.2f}% saved, "
                 f"{self.probe_evaluations} extra checks).\n"
             )
-        total_evals = total_disp_pairs * 2
+        total_evals = 0 if ad else total_disp_pairs * 2
         self.displacement_evaluations = total_evals
         ifc = np.zeros((num_prim, 3, num_sc, 3), dtype=np.float64)
         completed_pairs: Set[Tuple[int, int]] = set()
 
-        checkpoint_path = (
-            resolve_checkpoint_read_path(
-                self.checkpoint_file,
-                legacy_names=("CHECKPOINT_PHONON.json", "CHECKPOINT.json"),
-            )
-            if self.resume_calc
-            else self.checkpoint_file
-        )
-        if self.resume_calc and checkpoint_path.is_file():
+        if ckpt is not None:
             if fingerprint_details["potential"].get("unverified"):
                 raise RuntimeError(
                     "Cannot safely resume: calculator has no model file or stable "
                     "checkpoint_fingerprint; restarting with old forces is unsafe"
                 )
-            ckpt = load_checkpoint(checkpoint_path)
-            if not isinstance(ckpt, dict) or ckpt.get("task_type") != "phonon":
-                raise ValueError("Invalid phonon checkpoint format")
             if ckpt.get("fingerprint") != fingerprint:
                 raise RuntimeError(
                     "Checkpoint does not match the current geometry, boundary flags, "
-                    "potential, supercell, displacement step or symmetry plan. "
+                    "potential, masses, supercell, displacement step or symmetry plan. "
                     "Use a different checkpoint_file "
                     "or deliberately start a fresh run with resume_calc=False."
                 )
@@ -368,7 +441,14 @@ class DisplacementRunner:
                 raise ValueError(
                     "Checkpoint reports completed but contains missing tasks"
                 )
-            ifc[:] = saved_ifc
+            # For external VASP jobs, replay the verified raw forces. The
+            # derived IFC checkpoint alone cannot certify the electronic jobs.
+            from canvas.potentials.dft.vasp import VASPPotential
+
+            if isinstance(self.potential, VASPPotential):
+                completed_pairs.clear()
+            else:
+                ifc[:] = saved_ifc
             sys.stdout.write(
                 f"\n>>> [PhononEngine] Restored {len(completed_pairs)}/{total_disp_pairs} "
                 f"validated displacement pairs from '{self.checkpoint_file.name}'.\n"
@@ -389,9 +469,19 @@ class DisplacementRunner:
             )
             if str(self.asr_mode).strip().lower() not in ("none", "off", "false"):
                 result.apply_asr(mode=self.asr_mode)
+            result.derivative_method = self.actual_method
             return result
 
+        def progress():
+            report_progress(
+                "phonon_displacements", completed_pairs=len(completed_pairs),
+                total_pairs=total_disp_pairs, checkpoint_step=len(completed_pairs),
+                checkpoint_file=str(self.checkpoint_file.resolve()) if completed_pairs else None,
+            )
+
+
         if len(completed_pairs) == total_disp_pairs:
+            progress()
             return build_result()
 
         base_cart = np.asarray(sc_struct.cartesian_coords, dtype=np.float64)
@@ -399,14 +489,15 @@ class DisplacementRunner:
             raise ValueError("Invalid equilibrium supercell Cartesian coordinates")
         dir_names = ("x", "y", "z")
         w = 80
+        amplitude = "AD" if ad else f"+/-{h:.4f} Å"
         sys.stdout.write(f"{'=' * w}\n")
         sys.stdout.write(
-            "  CANVAS PHONON IFC DISPLACEMENT ENGINE\n"
+            "  CANVAS PHONON IFC ENGINE\n"
             f"  Supercell Multiplicity: {num_sc // num_prim} "
             f"(matrix={m_mat.tolist()})\n"
             f"  Supercell Atoms       : {num_sc} atoms (Primitive: {num_prim})\n"
-            f"  Displacement Amplitude: +/-{h:.4f} Å\n"
-            f"  Total Single Points   : {total_evals} evaluations ({total_disp_pairs} pairs)\n"
+            f"  Displacement Amplitude: {amplitude}\n"
+            f"  Total Single Points   : {total_evals} evaluations ({total_disp_pairs} rows)\n"
             f"  Checkpoint File       : {self.checkpoint_file.name}\n"
             f"{'=' * w}\n"
             f"{'Pair':^6} | {'Atom':^6} | {'Elem':^6} | {'Axis':^6} | "
@@ -415,6 +506,7 @@ class DisplacementRunner:
         )
         sys.stdout.flush()
 
+        progress()
         cached_pairs = set(completed_pairs)
 
         def displaced_structures():
@@ -437,10 +529,37 @@ class DisplacementRunner:
                         displaced.cartesian_coords = coordinates
                         yield displaced
 
-        with force_evaluator(
-            self.potential, getattr(self, "execution_params", {})
-        ) as evaluate:
-            force_results = evaluate(displaced_structures())
+        from contextlib import nullcontext
+
+        if ad:
+            pending = sorted(selected_pairs - completed_pairs)
+            if symmetry_plan is not None:
+                seeds = (
+                    (ref_sc_indices[k], symmetry_plan.directions[k, slot])
+                    for k, slot in pending
+                )
+                rows = _site_products(self.potential, sc_struct, seeds)
+            else:
+                indices = [3 * ref_sc_indices[k] + axis for k, axis in pending]
+                rows = hessian_rows(
+                    self.potential, sc_struct, indices,
+                    batch_size=resources["inference_batch"],
+                )
+            context = nullcontext()
+        else:
+            context = force_evaluator(self.potential, resources)
+        with context as evaluate:
+            if not ad:
+                # Keep the original pair IDs across partial restarts. Each
+                # signed pair is an indivisible unit even with scalar inference.
+                if resources["parallel_backend"] == "mpi":
+                    pair_ids = [
+                        i for i, pair in enumerate(sorted(selected_pairs))
+                        if pair not in cached_pairs
+                    ]
+                    force_results = evaluate(displaced_structures(), pair_ids=pair_ids)
+                else:
+                    force_results = evaluate(displaced_structures())
             pair_number = 0
             for kp in range(num_prim):
                 ref_idx = ref_sc_indices[kp]
@@ -455,22 +574,25 @@ class DisplacementRunner:
                         if symmetry_plan is not None
                         else dir_names[alpha]
                     )
-                    disp_label = f"+/- {h:.4f} Å"
+                    disp_label = amplitude
                     if pair_key in completed_pairs:
                         status = "FROM CKPT"
                     else:
-                        f_pos = self._validate_force_array(
-                            next(force_results), num_sc, "+h"
-                        )
-                        f_neg = self._validate_force_array(
-                            next(force_results), num_sc, "-h"
-                        )
-
-                        derivative = -(f_pos - f_neg) / (2.0 * h)
-                        if not np.all(np.isfinite(derivative)):
-                            raise FloatingPointError(
-                                "Non-finite IFC2 produced by force differences"
+                        if ad:
+                            derivative = next(rows).reshape(num_sc, 3)
+                        else:
+                            f_pos = self._validate_force_array(
+                                next(force_results), num_sc, "+h"
                             )
+                            f_neg = self._validate_force_array(
+                                next(force_results), num_sc, "-h"
+                            )
+
+                            derivative = -(f_pos - f_neg) / (2.0 * h)
+                            if not np.all(np.isfinite(derivative)):
+                                raise FloatingPointError(
+                                    "Non-finite IFC2 produced by force differences"
+                                )
                         ifc[kp, alpha, :, :] = derivative
                         completed_pairs.add(pair_key)
 
@@ -499,6 +621,7 @@ class DisplacementRunner:
                             },
                         }
                         atomic_dump_json(payload, self.checkpoint_file)
+                        progress()
                         status = "COMPLETED"
                     sys.stdout.write(
                         f"{pair_number:6d} | {kp + 1:6d} | {elem:^6} | {axis_label:^6} | "

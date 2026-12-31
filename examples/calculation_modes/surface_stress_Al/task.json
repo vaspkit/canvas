@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "surface",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "eam",
+    "potential_file": "Al_zhou.eam.alloy"
+  },
+  "surface": {
+    "surface_type": "stress",
+    "force_tol": 1e-05,
+    "output_prefix": "result",
+    "miller_index": [
+      1,
+      1,
+      1
+    ]
+  },
+  "plot": {
+    "auto_plot": false
+  }
+}

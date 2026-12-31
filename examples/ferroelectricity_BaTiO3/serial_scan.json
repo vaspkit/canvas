@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": [
+      "ferroelectricity",
+      "polarization"
+    ],
+    "input_structure": "polar.vasp",
+    "output_prefix": "serial_scan"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_file": "../../models/MACEField-MH-1.model",
+    "dataset_type": "pt_head",
+    "tensor_dtype": "float64",
+    "electric_field": [
+      0,
+      0,
+      0
+    ]
+  },
+  "ferroelectricity": {
+    "polar_reference": "reference.vasp",
+    "path_extent": 1.5,
+    "path_points": 5,
+    "fe_mode": "scan"
+  },
+  "polarization": {
+    "polar_reference": "reference.vasp"
+  },
+  "plot": {
+    "auto_plot": false
+  }
+}

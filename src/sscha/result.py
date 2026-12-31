@@ -60,6 +60,8 @@ class SSCHAResult:
 
     # Optional downstream 3-phonon BTE result
     anharmonic_result: Optional[Any] = None
+    seed: Optional[int] = None
+    pool_identity: Optional[str] = None
 
     @staticmethod
     def _extract_fc2_compact(fc_obj: Any) -> Optional[np.ndarray]:
@@ -88,6 +90,11 @@ class SSCHAResult:
             supercell_matrix=self.supercell_matrix,
             freqs_0k_thz=self.freqs_0k_thz,
             freqs_sscha_thz=self.freqs_sscha_thz,
+            converged=self.converged,
+            pool_identity=self.pool_identity or "",
+            **({"seed": self.seed} if self.seed is not None else {}),
+            **({"max_mean_force_ev_a": self.history_max_mean_force[-1]}
+               if self.history_max_mean_force else {}),
         )
         return out
 
@@ -187,3 +194,85 @@ class SSCHAResult:
 
 
 __all__ = ["SSCHAResult"]
+
+
+def seed_intervals(archives):
+    """Estimate two-sided 95% Student intervals from independent SSCHA trials.
+
+    Each input is a force_constants_2nd.npz from the same model and settings
+    except seed. Use the lowest signed internal frequency in THz and the
+    largest absolute component of the centroid mean force in eV/angstrom.
+    """
+    from scipy.stats import t
+
+    rows = []
+    identity = None
+    for path in archives:
+        with np.load(path, allow_pickle=False) as data:
+            required = {"seed", "converged", "pool_identity", "freqs_sscha_thz",
+                        "max_mean_force_ev_a", "temperature_k"}
+            if not required.issubset(data.files):
+                raise ValueError("Missing seed metadata. Use complete SSCHA NPZ results.")
+            run_id = data["pool_identity"].item()
+            reference = (run_id, data["temperature_k"].item())
+            if not run_id or (identity is not None and identity != reference):
+                raise ValueError("Unverified or mismatched model, structure or settings.")
+            identity = reference
+            seed = data["seed"].item()
+            if type(seed) is not int or seed < 0 or any(r["seed"] == seed for r in rows):
+                raise ValueError("Supply distinct nonnegative integer seeds.")
+            freq = data["freqs_sscha_thz"]
+            zeros = np.flatnonzero(freq == 0)
+            force = data["max_mean_force_ev_a"].item()
+            if (freq.ndim != 1 or freq.size < 6 or zeros.size < 3
+                    or not np.isfinite(freq).all() or not np.isfinite(force) or force < 0):
+                raise ValueError("Expected three rigid translations and finite observables.")
+            rows.append(dict(seed=seed, converged=bool(data["converged"]),
+                             soft_thz=float(np.min(np.delete(freq, zeros[:3]))),
+                             max_mean_force_ev_a=float(force)))
+    n = len(rows)
+    result = dict(samples=rows, count=n, intervals=None,
+                  temperature_k=identity[1] if identity else None,
+                  pool_identity=identity[0] if identity else None)
+    if not all(row["converged"] for row in rows):
+        return dict(result, status="not_converged")
+    if n < 2:
+        return dict(result, status="insufficient_sampling")
+    intervals = {}
+    for key in ("soft_thz", "max_mean_force_ev_a"):
+        values = [row[key] for row in rows]
+        center = float(np.mean(values))
+        se = float(np.std(values, ddof=1) / np.sqrt(n))
+        margin = float(t.ppf(.975, n - 1) * se)
+        intervals[key] = dict(mean=center, standard_error=se, lower=center - margin,
+                              upper=center + margin)
+    result.update(status="estimated", intervals=intervals, confidence=.95)
+    return result
+
+
+def centroid_curvature(steps_a, free_energy_ev, seeds, *, temperature_k, direction,
+                       auxiliary_frequency_thz):
+    """Differentiate constrained free-energy triplets along one normalized path."""
+    from scipy.stats import t
+
+    h, f, ids, vector = map(np.asarray, (steps_a, free_energy_ev, seeds, direction))
+    if (h.ndim != 1 or h.size < 2 or np.any(h<=0) or np.any(np.diff(h)<=0)
+            or ids.ndim!=1 or ids.size<2 or ids.dtype.kind not in "iu"
+            or len(np.unique(ids))!=len(ids) or (ids<0).any()
+            or f.shape!=(len(ids),len(h),3) or vector.ndim!=2 or vector.shape[1]!=3
+            or not np.isclose(np.linalg.norm(vector),1.)
+            or not all(np.isfinite(x).all() for x in (h,f,vector,temperature_k,
+                                                        auxiliary_frequency_thz))
+            or temperature_k<0):
+        raise ValueError("Require ordered steps, independent seeds and matched [-h,0,+h] triples.")
+    values = (f[:,:,0]-2*f[:,:,1]+f[:,:,2])/h**2
+    center = values.mean(axis=0)
+    error = values.std(axis=0,ddof=1)/np.sqrt(len(ids))
+    margin = t.ppf(.975,len(ids)-1)*error
+    order2 = (values[:,0]*h[1]**2-values[:,1]*h[0]**2)/(h[1]**2-h[0]**2)
+    return dict(steps_a=h, temperature_k=temperature_k, direction=vector, seeds=ids,
+                auxiliary_frequency_thz=auxiliary_frequency_thz, by_seed_ev_a2=values,
+                curvature_ev_a2=center, standard_error_ev_a2=error,
+                lower95_ev_a2=center-margin, upper95_ev_a2=center+margin,
+                extrapolated_ev_a2=order2.mean(),
+                extrapolated_se_ev_a2=order2.std(ddof=1)/np.sqrt(len(ids)))

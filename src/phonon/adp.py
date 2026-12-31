@@ -40,6 +40,7 @@ from canvas.constants import (
     GAS_CONSTANT_R,
     HBAR_PLANCK_EV_PER_THZ,
 )
+from canvas.phonon.nac import SheetNAC
 from canvas.phonon.solver import StrictPhononSolver
 
 # hbar/[2 (1 amu) (2*pi*1 THz)] in Angstrom^2. The 2*pi is already included.
@@ -121,11 +122,14 @@ class AtomicDisplacementEngine:
         """
         grid_indices = np.indices(self.mesh).reshape(3, -1).T
         q_frac = grid_indices / np.asarray(self.mesh, dtype=np.float64)
+        b_recip = self.primitive.reciprocal_lattice
+        if isinstance(getattr(self.solver, "nac", None), SheetNAC):
+            b_recip = SheetNAC.reciprocal(self.primitive)
         return self._integrate_adp_tensors(
             # Eigenvectors and displacement prefactors must use the same isotope
             # masses. U(0) scales as M**(-1/2) for a fixed harmonic IFC.
             self.solver.solve_eigenvalues, self.solver._masses(),
-            self.primitive.reciprocal_lattice, q_frac, temperatures,
+            b_recip, q_frac, temperatures,
         )
 
     @staticmethod

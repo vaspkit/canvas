@@ -1,0 +1,68 @@
+{
+  "elements": [
+    "Ar",
+    "Ar"
+  ],
+  "supercell_matrix": [
+    [
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      1
+    ]
+  ],
+  "independent_sign_symmetry": true,
+  "modes": [
+    {
+      "q_frac": [
+        0,
+        0,
+        0
+      ],
+      "irrep": "unassigned",
+      "phase": "positive on site 1",
+      "eigenvector": [
+        [
+          0,
+          0.7071067811865476,
+          0.0
+        ],
+        [
+          0,
+          -0.7071067811865476,
+          0.0
+        ]
+      ]
+    },
+    {
+      "q_frac": [
+        0,
+        0,
+        0
+      ],
+      "irrep": "unassigned",
+      "phase": "positive on site 1",
+      "eigenvector": [
+        [
+          0,
+          0.0,
+          0.7071067811865476
+        ],
+        [
+          0,
+          0.0,
+          -0.7071067811865476
+        ]
+      ]
+    }
+  ]
+}

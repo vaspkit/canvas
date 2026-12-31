@@ -15,7 +15,7 @@ plot configuration, and reference definitions. For a new run, choose a fresh
 output directory.
 
 ```sh
-model=../../benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model
+model=../../models/mace-mh-1.model
 base=../../benchmark/example_outputs/qha_Si/my_run
 python run.py --validate-only --model "$model"
 python run.py --format python --model "$model" --output-dir "$base/python"

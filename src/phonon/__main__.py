@@ -36,7 +36,7 @@ from canvas.io.config import read_input
 from canvas.core.structure import read_poscar
 from canvas.phonon.engine import PhononEngine
 from canvas.phonon.schema import resolve_phonon_params
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 
 
 def _resolve_data_path(

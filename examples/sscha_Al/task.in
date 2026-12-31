@@ -4,7 +4,7 @@
 [system]
 task_type = 'sscha'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [potential]

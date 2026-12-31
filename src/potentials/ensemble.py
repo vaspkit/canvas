@@ -5,6 +5,25 @@ import numpy as np
 from canvas.potentials.base import BasePotential
 
 
+def force_disagreement(forces: np.ndarray) -> np.ndarray:
+    r"""Return per-atom vector population disagreement in eV/Angstrom.
+
+    Input has shape (M, N, 3), with M >= 2 and N >= 1. The result is
+    :math:`u_i = \sqrt{M^{-1}\sum_m \|F_{mi} - \overline{F}_i\|_2^2}`.
+    All models must evaluate the same ordered geometry and physical target.
+    """
+    values = np.asarray(forces, dtype=np.float64)
+    if (values.ndim != 3 or values.shape[0] < 2 or values.shape[1] < 1
+            or values.shape[2] != 3 or not np.isfinite(values).all()):
+        raise ValueError("Expected finite forces of shape (M >= 2, N >= 1, 3)")
+    with np.errstate(over="ignore", invalid="ignore"):
+        deviations = values - values.mean(axis=0)
+        uncertainty = np.sqrt(np.mean(np.sum(deviations ** 2, axis=2), axis=0))
+    if not np.isfinite(uncertainty).all():
+        raise ValueError("Force disagreement is nonfinite")
+    return uncertainty
+
+
 class EnsemblePotential(BasePotential):
     """Use committee means for dynamics and expose population disagreement."""
 
@@ -23,7 +42,6 @@ class EnsemblePotential(BasePotential):
 
     def predict(self, struct, compute_forces=True, compute_stress=True):
         """Return means, energy spread and vector disagreement per atom."""
-        from canvas.active_learning.engine import force_disagreement
 
         values = [
             m.compute(

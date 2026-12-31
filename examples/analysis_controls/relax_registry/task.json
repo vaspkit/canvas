@@ -1,0 +1,53 @@
+{
+  "analysis_version": 1,
+  "tool": "relax_registry",
+  "payload": {
+    "registry_a": [
+      [
+        0.2,
+        0.0
+      ],
+      [
+        0.2,
+        0.0
+      ]
+    ],
+    "links": [
+      [
+        0,
+        1
+      ]
+    ],
+    "stiffness_ev_a2": [
+      [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    ],
+    "wavevectors_inv_a": [
+      [
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0
+      ]
+    ],
+    "cosine_ev": [
+      -1.0,
+      -1.0
+    ],
+    "sine_ev": [
+      0.0,
+      0.0
+    ],
+    "force_tol": 1e-11
+  }
+}

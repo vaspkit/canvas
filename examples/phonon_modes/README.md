@@ -50,12 +50,12 @@ else:
     print(result.pr_map.shape)
 ```
 
-Direct CLI options are section-qualified. See the full [bulk command](../../benchmark/phase5a_20261213/routes/bulk/cli/command.json).
+Direct CLI options are section-qualified. See the full bulk command (local archive `benchmark/phase5a_20261213/routes/bulk/cli/command.json`).
 For MCP use an authorized server rooted in the copied directory with
 the matching task enabled. Send the parsed `task.json` as the `request`
-argument of `execute_request`. See the [MCP example](../../benchmark/phase5a_20261213/routes/soft/mcp/command.json).
+argument of `execute_request`. See the MCP example (local archive `benchmark/phase5a_20261213/routes/soft/mcp/command.json`).
 Replace recorded executable and directory paths with your installation paths.
 
 See the [phonon guide](../../src/phonon/README.md#mode-analysis),
 [unfolding guide](../../src/unfolding/README.md#localization-resolved-unfolding)
-and [validation report](../../benchmark/phase5a_20261213/README.md).
+and validation report (local archive `benchmark/phase5a_20261213/README.md`).

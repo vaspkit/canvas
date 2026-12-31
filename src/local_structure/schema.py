@@ -3,7 +3,7 @@
 import math
 
 from canvas.io.schema import ParamSpec
-from canvas.phonon.schema import _parse_bool
+from canvas.io.values import parse_bool as _parse_bool
 
 TASK_NAME = "local_structure"
 TASK_DESCRIPTION = "Local order, strain, nonaffine motion and grain orientations"

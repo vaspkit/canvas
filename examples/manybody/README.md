@@ -11,7 +11,7 @@ canvas --run task.json --result-file tersoff.json
 ```
 
 Read `data.tasks[0].scalars.energy` in each result. For the supplied
-distorted two-atom Si cell and [tested files](../../benchmark/manybody/paired.json),
+distorted two-atom Si cell and tested files (local archive `benchmark/manybody/paired.json`),
 the expected total energies are −8.584189153707 and −9.195462838013 eV,
 respectively. The array archive next to each result holds Cartesian forces
 and stress. Use `--validate-only` to diagnose a missing file or missing
@@ -43,7 +43,7 @@ python examples/manybody/routes.py "$POT" "$OUT/routes"
 ```
 
 The first script reads the parameter names listed in the
-[comparison table](../../benchmark/manybody/README.md). The second needs
+comparison table (local archive `benchmark/manybody/README.md`). The second needs
 only the two Si tables. See the [model equations](../../src/potentials/README.md)
 for the boundary and derivative conventions.
 

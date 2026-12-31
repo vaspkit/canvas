@@ -1,0 +1,14 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "msd_fit",
+  "trajectories": [],
+  "trajectory_options": {},
+  "analysis_params": {
+    "msd_file": "msd.dat",
+    "method": "manual",
+    "last_points": 60
+  },
+  "plot": true,
+  "plot_config_file": "plot.json",
+  "analysis_output": "results/analysis.json"
+}

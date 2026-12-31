@@ -1,0 +1,29 @@
+[SYSTEM]
+task_type = 'phonon'
+input_structure = 'reference.POSCAR'
+pbc_dimension = 3
+output_prefix = 'stochastic_900'
+
+[POTENTIAL]
+potential_type = 'mace'
+potential_file = '../../models/mace-mh-1.model'
+compute_device = 'cpu'
+tensor_dtype = 'float64'
+dataset_type = 'omat_pbe'
+
+[EXECUTION]
+cpu_threads = 2
+
+[PHONON]
+auto_relax = false
+supercell_matrix = [2, 2, 2]
+qpoint_mesh = [12, 12, 12]
+smearing_method = 'tetrahedron'
+finite_disp = 0.01
+phonon_method = 'tdep'
+tdep_mode = 'stochastic'
+temperature_k = 900.0
+tdep_samples = 40
+tdep_sampling_method = 'canonical'
+tdep_symmetrize = true
+tdep_random_seed = 42

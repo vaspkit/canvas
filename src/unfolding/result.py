@@ -51,6 +51,8 @@ class UnfoldingResult:
 
     reference_primitive: Optional[Structure] = None  # Ideal host, independent of IFC primitive
     unfolding_supercell: Optional[Structure] = None  # Actual dynamic motif, not IFC sampling cell
+    gamma_only: Optional[bool] = None
+    numerical_smearing_thz: Optional[float] = None
     # Populated by optional postprocessing, without changing the constructor.
     # Cartesian supercell modal velocities [q, mode, xyz], in m/s.
     velocities: Optional[np.ndarray] = field(default=None, init=False, repr=False)

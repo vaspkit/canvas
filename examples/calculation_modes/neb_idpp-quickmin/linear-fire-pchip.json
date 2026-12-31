@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "neb",
+    "input_structure": "initial.extxyz",
+    "pbc_dimension": 0,
+    "resume_calc": false,
+    "output_prefix": "result"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../../models/mace-mh-1.model",
+    "dataset_type": "omol",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "neb": {
+    "final_structure": "final.extxyz",
+    "image_count": 3,
+    "climb_image": true,
+    "climb_min_iters": 0,
+    "interp_method": "linear",
+    "use_mic": false,
+    "adaptive_springs": false,
+    "force_tol": 0.03,
+    "max_iters": 100,
+    "spring_constant": 1.0,
+    "run_vibrational": false,
+    "optimizer_type": "fire",
+    "spline_method": "pchip"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

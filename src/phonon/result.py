@@ -295,8 +295,14 @@ class PhononResult:
         temperatures: Optional[Sequence[float]] = None,
     ) -> None:
         """Serializes harmonic thermodynamic functions into an aligned ASCII table."""
-        thermo = self.compute_thermal_properties(temperatures=temperatures)
         out_path = Path(filename).expanduser().resolve()
+        with open(out_path, "w", encoding="utf-8") as f_out:
+            self._write_thermo_dat(f_out, temperatures)
+        print(f">>> [PhononResult] Thermodynamic data table saved to: '{out_path}'")
+
+    def _write_thermo_dat(self, f_out, temperatures=None):
+        """Stream the numerical table to the supplied text sink."""
+        thermo = self.compute_thermal_properties(temperatures=temperatures)
         nat = self.num_prim
 
         header_cols = [
@@ -311,39 +317,37 @@ class PhononResult:
         header_line = "# " + " ".join(f"{col:>14}" for col in header_cols)
         units_line = "# " + " ".join(f"{col:>14}" for col in units_cols)
 
-        with open(out_path, "w", encoding="utf-8") as f_out:
-            f_out.write(f"# CANVAS Phonon Lattice Thermodynamic Properties: {self.fc_data.primitive.comment}\n")
-            f_out.write(f"# Primitive Cell Atom Count: {nat}\n")
-            f_out.write(
-                f"# Zero-Point Energy (ZPE)  : {thermo['zpe_ev']:.8f} eV/cell "
-                f"({thermo['zpe_ev_atom']:.8f} eV/atom)\n"
-            )
-            f_out.write(
-                f"# Dulong-Petit Cv Limit    : {thermo['dulong_petit_limit']:.4f} J/(mol-cell*K) | "
-                f"{thermo['dulong_petit_limit_atom']:.4f} J/(mol-atom*K)\n"
-            )
-            f_out.write(f"# Method Formulation       : Harmonic BZ Density-of-States Quantum Integration\n")
-            f_out.write(f"#{'-' * 132}\n")
-            f_out.write(header_line + "\n")
-            f_out.write(units_line + "\n")
-            f_out.write(f"#{'-' * 132}\n")
+        f_out.write(f"# CANVAS Phonon Lattice Thermodynamic Properties: {self.fc_data.primitive.comment}\n")
+        f_out.write(f"# Primitive Cell Atom Count: {nat}\n")
+        f_out.write(
+            f"# Zero-Point Energy (ZPE)  : {thermo['zpe_ev']:.8f} eV/cell "
+            f"({thermo['zpe_ev_atom']:.8f} eV/atom)\n"
+        )
+        f_out.write(
+            f"# Dulong-Petit Cv Limit    : {thermo['dulong_petit_limit']:.4f} J/(mol-cell*K) | "
+            f"{thermo['dulong_petit_limit_atom']:.4f} J/(mol-atom*K)\n"
+        )
+        f_out.write(f"# Method Formulation       : Harmonic BZ Density-of-States Quantum Integration\n")
+        f_out.write(f"#{'-' * 132}\n")
+        f_out.write(header_line + "\n")
+        f_out.write(units_line + "\n")
+        f_out.write(f"#{'-' * 132}\n")
 
-            for i in range(len(thermo["T"])):
-                row = [
-                    thermo["T"][i],
-                    thermo["Cv"][i],
-                    thermo["Cv_per_atom"][i],
-                    thermo["S_vib"][i],
-                    thermo["S_vib_per_atom"][i],
-                    thermo["F_vib"][i],
-                    thermo["F_vib_per_atom"][i],
-                    thermo["U_vib"][i],
-                    thermo["U_vib_per_atom"][i],
-                ]
-                line_str = " ".join(f"{val:14.6f}" for val in row)
-                f_out.write(line_str + "\n")
+        for i in range(len(thermo["T"])):
+            row = [
+                thermo["T"][i],
+                thermo["Cv"][i],
+                thermo["Cv_per_atom"][i],
+                thermo["S_vib"][i],
+                thermo["S_vib_per_atom"][i],
+                thermo["F_vib"][i],
+                thermo["F_vib_per_atom"][i],
+                thermo["U_vib"][i],
+                thermo["U_vib_per_atom"][i],
+            ]
+            line_str = " ".join(f"{val:14.6f}" for val in row)
+            f_out.write(line_str + "\n")
 
-        print(f">>> [PhononResult] Thermodynamic data table saved to: '{out_path}'")
 
     def plot_thermal_properties(
         self,
@@ -491,79 +495,85 @@ class PhononResult:
         print(f">>> [PhononResult] Group velocity spectra saved to: '{out_path}'")
 
     def save_modes_txt(self, filename: str = "phonon_modes.txt") -> None:
+        out_path = Path(filename).expanduser().resolve()
+        with open(out_path, "w", encoding="utf-8") as f_out:
+            self._write_modes_txt(f_out)
+        print(f">>> [PhononResult] Diagnostic modes report saved to: '{out_path}'")
+
+    def _write_modes_txt(self, f_out):
+        """Stream the numerical table to the supplied text sink."""
         num_prim = self.fc_data.primitive.num_atoms
         elements = self.fc_data.primitive.elements
         dim = self.bands.shape[1]
-        out_path = Path(filename).expanduser().resolve()
 
-        with open(out_path, "w", encoding="utf-8") as f_out:
-            sep = "=" * 90
-            d_sep = "-" * 90
+        sep = "=" * 90
+        d_sep = "-" * 90
 
-            f_out.write(f"{sep}\n")
-            f_out.write(f"{'CANVAS PHONON MODAL EIGENVALUES, PHASES & POLARIZATIONS':^90}\n")
-            f_out.write(f"{'System: ' + self.fc_data.primitive.comment:^90}\n")
-            f_out.write(f"{sep}\n\n")
+        f_out.write(f"{sep}\n")
+        f_out.write(f"{'CANVAS PHONON MODAL EIGENVALUES, PHASES & POLARIZATIONS':^90}\n")
+        f_out.write(f"{'System: ' + self.fc_data.primitive.comment:^90}\n")
+        f_out.write(f"{sep}\n\n")
 
-            point_counter = 0
-            for i in range(len(self.q_path_dist)):
-                if np.isnan(self.bands[i, 0]):
-                    f_out.write(f"\n{'>>> DISCONTINUOUS BRANCH JUMP / PEN-UP INTERRUPT <<<':^90}\n\n")
-                    continue
+        f_out.write("Supercell convergence unverified. Compare matched spectra "
+                    "with a larger supercell.\n")
+        point_counter = 0
+        for i in range(len(self.q_path_dist)):
+            if np.isnan(self.bands[i, 0]):
+                f_out.write(f"\n{'>>> DISCONTINUOUS BRANCH JUMP / PEN-UP INTERRUPT <<<':^90}\n\n")
+                continue
 
-                point_counter += 1
-                q_f = self.q_coords_frac[i]
-                q_c = self.q_coords_cart[i]
-                q_dist = self.q_path_dist[i]
+            point_counter += 1
+            q_f = self.q_coords_frac[i]
+            q_c = self.q_coords_cart[i]
+            q_dist = self.q_path_dist[i]
 
-                f_out.write(f"{d_sep}\n")
+            f_out.write(f"{d_sep}\n")
+            f_out.write(
+                f"Q-POINT #{point_counter:04d} | Path Dist: {q_dist:10.5f} 1/Angstrom\n"
+                f"  Fractional Coordinates : [ {q_f[0]:9.5f}, {q_f[1]:9.5f}, {q_f[2]:9.5f} ]\n"
+                f"  Cartesian Coordinates  : [ {q_c[0]:9.5f}, {q_c[1]:9.5f}, {q_c[2]:9.5f} ] 1/Angstrom\n"
+            )
+            f_out.write(f"{d_sep}\n")
+
+            for m in range(dim):
+                freq_thz = self.bands[i, m]
+                freq_cm = freq_thz * THZ_TO_CM_MINUS_ONE
+                freq_mev = freq_thz * (HBAR_PLANCK_EV_PER_THZ * 1000.0)
+
                 f_out.write(
-                    f"Q-POINT #{point_counter:04d} | Path Dist: {q_dist:10.5f} 1/Angstrom\n"
-                    f"  Fractional Coordinates : [ {q_f[0]:9.5f}, {q_f[1]:9.5f}, {q_f[2]:9.5f} ]\n"
-                    f"  Cartesian Coordinates  : [ {q_c[0]:9.5f}, {q_c[1]:9.5f}, {q_c[2]:9.5f} ] 1/Angstrom\n"
+                    f"\n  Mode #{m+1:02d} | Frequency: {freq_thz:11.4f} THz  | "
+                    f"{freq_cm:10.2f} cm^-1  | {freq_mev:10.3f} meV\n"
                 )
-                f_out.write(f"{d_sep}\n")
+                f_out.write(
+                    f"    {'Atom':<6} {'Elem':<5} {'Dir':<4} {'Re[e]':>11} {'Im[e]':>11} "
+                    f"{'Amplitude':>11} {'Phase(rad)':>11} {'Phase(deg)':>11} {'Weight(%)':>10}\n"
+                )
+                f_out.write(f"    {'-'*82}\n")
 
-                for m in range(dim):
-                    freq_thz = self.bands[i, m]
-                    freq_cm = freq_thz * THZ_TO_CM_MINUS_ONE
-                    freq_mev = freq_thz * (HBAR_PLANCK_EV_PER_THZ * 1000.0)
+                e_vec = self.eigenvectors[i, :, m]
+                directions = ["x", "y", "z"]
 
-                    f_out.write(
-                        f"\n  Mode #{m+1:02d} | Frequency: {freq_thz:11.4f} THz  | "
-                        f"{freq_cm:10.2f} cm^-1  | {freq_mev:10.3f} meV\n"
-                    )
-                    f_out.write(
-                        f"    {'Atom':<6} {'Elem':<5} {'Dir':<4} {'Re[e]':>11} {'Im[e]':>11} "
-                        f"{'Amplitude':>11} {'Phase(rad)':>11} {'Phase(deg)':>11} {'Weight(%)':>10}\n"
-                    )
-                    f_out.write(f"    {'-'*82}\n")
+                for kp in range(num_prim):
+                    weight_atom = self.projections[i, m, kp] * 100.0
+                    for alpha_idx, alpha_name in enumerate(directions):
+                        comp = e_vec[3 * kp + alpha_idx]
+                        re_val = float(np.real(comp))
+                        im_val = float(np.imag(comp))
+                        amp = float(np.abs(comp))
+                        phase_rad = float(np.angle(comp))
+                        phase_deg = math.degrees(phase_rad)
 
-                    e_vec = self.eigenvectors[i, :, m]
-                    directions = ["x", "y", "z"]
+                        kp_str = f"{kp+1}" if alpha_idx == 0 else ""
+                        el_str = elements[kp] if alpha_idx == 0 else ""
+                        wt_str = f"{weight_atom:8.2f}" if alpha_idx == 0 else ""
 
-                    for kp in range(num_prim):
-                        weight_atom = self.projections[i, m, kp] * 100.0
-                        for alpha_idx, alpha_name in enumerate(directions):
-                            comp = e_vec[3 * kp + alpha_idx]
-                            re_val = float(np.real(comp))
-                            im_val = float(np.imag(comp))
-                            amp = float(np.abs(comp))
-                            phase_rad = float(np.angle(comp))
-                            phase_deg = math.degrees(phase_rad)
+                        f_out.write(
+                            f"    {kp_str:<6} {el_str:<5} {alpha_name:<4} "
+                            f"{re_val:11.5f} {im_val:11.5f} {amp:11.5f} "
+                            f"{phase_rad:11.4f} {phase_deg:11.2f} {wt_str:>10}\n"
+                        )
+            f_out.write("\n")
 
-                            kp_str = f"{kp+1}" if alpha_idx == 0 else ""
-                            el_str = elements[kp] if alpha_idx == 0 else ""
-                            wt_str = f"{weight_atom:8.2f}" if alpha_idx == 0 else ""
-
-                            f_out.write(
-                                f"    {kp_str:<6} {el_str:<5} {alpha_name:<4} "
-                                f"{re_val:11.5f} {im_val:11.5f} {amp:11.5f} "
-                                f"{phase_rad:11.4f} {phase_deg:11.2f} {wt_str:>10}\n"
-                            )
-                f_out.write("\n")
-
-        print(f">>> [PhononResult] Diagnostic modes report saved to: '{out_path}'")
 
     def save_modes_with_irreps(
         self,
@@ -579,6 +589,7 @@ class PhononResult:
         out_path = Path(filename).expanduser().resolve()
 
         classifier = None
+        initialization_error = None
         try:
             from canvas.phonon.classifier import PhononIrrepsClassifier
             classifier = PhononIrrepsClassifier(
@@ -586,7 +597,7 @@ class PhononResult:
             )
         except Exception as err:
             sys.stderr.write(f">>> [WARNING] PhononIrrepsClassifier init failed: {err}\n")
-            classifier = None
+            initialization_error = str(err)
 
         sep = "-" * 80
         gamma_stdout_lines: List[str] = []
@@ -611,6 +622,7 @@ class PhononResult:
 
                 is_gamma = bool(np.max(np.abs(q_f - np.rint(q_f))) < 1e-7)
 
+                failure = initialization_error
                 subspace_res = None
                 if classifier is not None:
                     try:
@@ -640,6 +652,9 @@ class PhononResult:
                                         "nature": item.get("nature", "Acoustic" if idx == 0 else "Optical"),
                                         "irrep_status": item.get("irrep_status", "assigned"),
                                         "irrep_reason": item.get("irrep_reason", ""),
+                                        "cluster_modes": item.get("cluster_modes"),
+                                        "subspace_residual": item.get("subspace_residual"),
+                                        "little_group_order": item.get("little_group_order"),
                                         "irrep_convention": item.get("irrep_convention", ""),
                                     }
                                     for idx, item in enumerate(raw_list)
@@ -650,6 +665,7 @@ class PhononResult:
                             }
                     except Exception as err:
                         sys.stderr.write(f">>> [WARNING] Irreps classification failed at q #{point_counter}: {err}\n")
+                        failure = str(err)
                         subspace_res = None
 
                 pg_str = subspace_res["pointgroup"] if subspace_res else "N/A"
@@ -663,7 +679,22 @@ class PhononResult:
                 )
 
                 block_lines.append(f"Point Group at {loc_tag}: {pg_str}")
+                if failure:
+                    block_lines.append(f"Irrep diagnostic: {failure}")
                 if subspace_res is not None:
+                    modes = subspace_res.get("modes", [])
+                    if modes and modes[0].get("little_group_order"):
+                        block_lines.append(
+                            f"Little-group representatives: {modes[0]['little_group_order']}"
+                        )
+                    for mode in modes:
+                        members = mode.get("cluster_modes")
+                        if members and mode["mode_index"] == members[0]:
+                            residual = mode["subspace_residual"]
+                            block_lines.append(
+                                f"Modes {members} subspace residual: {residual:.8e}"
+                                + (f" ({mode['irrep_reason']})" if mode["irrep_reason"] else "")
+                            )
                     reasons = sorted({m.get("irrep_reason", "")
                                       for m in subspace_res.get("modes", [])
                                       if m.get("irrep_reason")})

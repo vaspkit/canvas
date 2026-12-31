@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "atomistic",
+    "input_structure": "layers.POSCAR",
+    "lattice_dim": "3D",
+    "resume_calc": false
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "plot": {
+    "auto_plot": false
+  },
+  "atomistic": {
+    "method": "nemd",
+    "temperature_k": 30.0,
+    "timestep_fs": 0.5,
+    "friction_per_fs": 0.01,
+    "equilibration_steps": 2,
+    "sampling_steps": 32,
+    "sampling_seed": 123,
+    "output_prefix": "nemd",
+    "heat_reverse": true,
+    "hot_atoms": [
+      0,
+      1
+    ],
+    "cold_atoms": [
+      20,
+      21
+    ],
+    "bath_temperatures_k": [
+      40.0,
+      20.0
+    ],
+    "heat_layers": [
+      [
+        2,
+        3
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        8,
+        9
+      ],
+      [
+        12,
+        13
+      ],
+      [
+        14,
+        15
+      ],
+      [
+        16,
+        17
+      ],
+      [
+        18,
+        19
+      ]
+    ],
+    "layer_depths_a": [
+      2.625,
+      5.25,
+      7.875,
+      10.5,
+      15.75,
+      18.375,
+      21.0,
+      23.625
+    ],
+    "interface_a": 13.125,
+    "heat_paths": 2,
+    "area_a2": 27.5625,
+    "fit_windows_a": [
+      [
+        2.625,
+        10.5,
+        15.75,
+        23.625
+      ],
+      [
+        2.625,
+        7.875,
+        18.375,
+        23.625
+      ]
+    ]
+  }
+}

@@ -9,6 +9,9 @@ users must account for multiple interacting fault interfaces in the input cell.
 
 from __future__ import annotations
 
+from copy import copy
+from functools import partial
+from itertools import tee
 from pathlib import Path
 import hashlib
 import inspect
@@ -20,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from scipy.optimize import minimize
 
+from canvas.core.execution import ordered_potential_map, property_evaluator
 from canvas.core.selector import AtomSelector
 from canvas.core.structure import Structure
 from canvas.gsfe.layers import LayerAnalyzer
@@ -33,7 +37,7 @@ from canvas.gsfe.stress import (
     fft_interpolate_2d,
     spacing_to_grid_size,
 )
-from canvas.io.plot_config import cast_plot_value
+from canvas.io.plot_runtime import automatic_plot
 from canvas.io.checkpoint import resolve_checkpoint_read_path
 from canvas.io.checkpoint import (
     atomic_dump_json,
@@ -41,8 +45,16 @@ from canvas.io.checkpoint import (
     sanitize_for_json,
 )
 from canvas.potentials.base import BasePotential
+from canvas.potentials._compat import checkpoint_class, checkpoint_source
 from canvas.potentials.capabilities import check_applicability
 from canvas.relax.optimizer import StructureOptimizer
+from canvas.relax.sampling import sample_resources
+
+
+def _relax_shift(engine, potential, point):
+    """Attach only the process-local model to an independent slip template."""
+    engine.potential = potential
+    return engine._evaluate_slip_state(*point)
 
 
 class GSFEngine:
@@ -72,7 +84,7 @@ class GSFEngine:
         """
         merged_params = (params or {}).copy()
         merged_params.update(kwargs)
-        self._auto_plot = cast_plot_value("auto_plot", merged_params.get("auto_plot", True))
+        self._auto_plot = automatic_plot(merged_params)
         self._explicit_plot_parameters = {
             GSFE_ALIASES.get(str(key).strip().lower(), str(key).strip().lower())
             for key in merged_params
@@ -82,6 +94,7 @@ class GSFEngine:
         self.struct: Structure = Structure.coerce(struct).copy()
         self.potential: BasePotential = potential
         check_applicability(potential, "gsfe")
+        self._resources = sample_resources(self.params, potential, "gsfe")
 
         # 1. Resolve interfacial normal axis and in-plane slip vectors
         raw_norm = str(self.params["normal_axis"]).lower()
@@ -93,6 +106,11 @@ class GSFEngine:
 
         ax1, ax2 = self.slip_axes
         self._validate_geometry()
+        if self.params["calc_polarization"]:
+            if self.struct.pbc[self.normal_axis]:
+                raise ValueError("Use lattice_dim=2D with a nonperiodic slip normal")
+            if not callable(getattr(potential, "electric_response", None)):
+                raise ValueError("calc_polarization requires a field response model")
         cross_prod = np.cross(self.struct.lattice[ax1], self.struct.lattice[ax2])
         self.slip_area: float = float(np.linalg.norm(cross_prod))
         if not np.isfinite(self.slip_area) or self.slip_area <= 0:
@@ -215,11 +233,11 @@ class GSFEngine:
         """Bind a cache to geometry, potential contents, constraints, and sampling."""
         potential = self.potential
         descriptor = {
-            'class': type(potential).__module__ + '.' + type(potential).__qualname__,
+            'class': checkpoint_class(type(potential)),
             'config': getattr(potential, 'config', {}),
         }
         try:
-            descriptor['source'] = inspect.getsource(type(potential))
+            descriptor['source'] = checkpoint_source(inspect.getsource(type(potential)))
         except (OSError, TypeError):
             descriptor['source'] = type(potential).__qualname__
         identity = getattr(potential, 'checkpoint_identity', None)
@@ -465,13 +483,8 @@ class GSFEngine:
         mask[anchor, self.normal_axis] = False
         return mask
 
-    def _evaluate_slip_state(
-        self, u1: float, u2: float
-    ) -> Tuple[Structure, float, float]:
-        """
-        Translates the mobile slab by (u1, u2), applies out-of-plane breathing or
-        internal relaxation if requested, and evaluates the final energy and maximum residual force.
-        """
+    def _shifted(self, u1, u2):
+        """Shift the mobile layer at fixed fractional in-plane registry."""
         shifted_struct = self.struct.copy()
         ax1, ax2 = self.slip_axes
 
@@ -480,7 +493,30 @@ class GSFEngine:
         shifted_frac[self.mobile_indices, ax2] += u2
         shifted_frac[:, list(self.slip_axes)] %= 1.0
         shifted_struct.frac_coords = shifted_frac
+        return shifted_struct
 
+    def _sample_shifts(self, points):
+        """Keep independent shifts ordered; only the parent owns the surface."""
+        if self.relax_mode != "rigid":
+            # Serialize geometry and controls once, never the loaded model.
+            template = copy(self)
+            template.potential = None
+            yield from ordered_potential_map(
+                self.potential, partial(_relax_shift, template),
+                points, self._resources,
+            )
+            return
+        cells, inputs = tee(self._shifted(*point) for point in points)
+        with property_evaluator(self.potential, self._resources) as evaluate:
+            for row, cell in zip(evaluate(inputs), cells):
+                energy, forces = self._validated_evaluation(cell, row[0], row[1])
+                yield cell, energy, float(np.max(np.linalg.norm(forces, axis=1)))
+
+    def _evaluate_slip_state(
+        self, u1: float, u2: float
+    ) -> Tuple[Structure, float, float]:
+        """Evaluate a single shift, enforcing the active relaxation mask."""
+        shifted_struct = self._shifted(u1, u2)
         if self.relax_mode in ("relax_z", "full_internal"):
             mask = self._build_relaxation_mask(shifted_struct)
             shifted_struct.selective_mask = mask
@@ -498,6 +534,7 @@ class GSFEngine:
                     "nprint": 0,
                     "verbose": False,
                     "traj_interval": 0,
+                    "output_structure": False,
                 },
             )
             opt_struct = step_opt.run()
@@ -533,6 +570,12 @@ class GSFEngine:
         performs 2D FFT spectral resampling, extracts ground-state structures,
         and generates publication-grade visualizations.
         """
+        if self.params["calc_polarization"]:
+            from canvas.io.config_paths import check_results
+
+            check_results(
+                dict(self.params, task_type="gsfe", auto_plot=self._auto_plot)
+            )
         # Owners and evaluators are mutable. Recheck before accepting cache
         # entries, while retaining the original v3 digest for unchanged owners.
         self._task_identity = self._checkpoint_identity()
@@ -663,6 +706,9 @@ class GSFEngine:
         # ---------------------------------------------------------------------
         # Primary In-Plane Exploration Loop
         # ---------------------------------------------------------------------
+        samples = self._sample_shifts(
+            point for i, point in enumerate(frac_pts) if i not in cached_energies
+        )
         for idx, (u1, u2) in enumerate(frac_pts):
             step_num = idx + 1
 
@@ -697,7 +743,7 @@ class GSFEngine:
                 sys.stdout.flush()
                 continue
 
-            rel_struct, e_val, fmax_val = self._evaluate_slip_state(u1, u2)
+            rel_struct, e_val, fmax_val = next(samples)
             energies_list.append(e_val)
             structures_list.append(rel_struct)
             running_e_ref = e_val if running_e_ref is None else min(running_e_ref, e_val)
@@ -761,6 +807,7 @@ class GSFEngine:
         sys.stdout.flush()
 
         # Global ground-state minimum energy across the sampled manifold
+        samples.close()
         e0 = float(np.min(energies_list)) if len(energies_list) > 0 else 0.0
         min_idx = int(np.argmin(energies_list)) if len(energies_list) > 0 else 0
         ground_state_st = structures_list[min_idx].copy() if structures_list else None
@@ -870,6 +917,10 @@ class GSFEngine:
         )
 
         # Automated standard serialization (.grd format, report, trajectory)
+        if self.params["calc_polarization"]:
+            path = f"{self.output_prefix}_gsfe_polarization.json"
+            result.sample_polarization(self.potential, path)
+            print(f">>> [GSFEngine] Sheet polarization (pC/m) saved to {path}")
         result.save_data(str(self.grd_file))
         result.save_report(str(self.rep_file))
         result.save_trajectory_xyz(str(self.traj_file))

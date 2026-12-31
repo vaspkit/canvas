@@ -339,6 +339,7 @@ class Adsorption(AdsorptionGeometry):
                         structure.lattice_vectors,
                         structure.atomic_species + molecule_species,
                         np.vstack([structure.cart_coords, molecule_positions]),
+                        pbc=getattr(structure, "pbc", True),
                         coords_are_cartesian=True,
                         site_properties=site_properties(
                             [

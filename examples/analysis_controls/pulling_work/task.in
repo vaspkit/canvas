@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "pulling_work"
+payload = {"values": [1.0, 1.1, 1.2], "centers": [1.0, 1.2, 1.4], "stiffness": 2.0, "direction": "forward"}

@@ -33,6 +33,9 @@ class RelaxEngine:
         merged_params = (params or {}).copy()
         merged_params.update(kwargs)
         self.params: Dict[str, Any] = resolve_relax_params(merged_params)
+        from canvas.io.plot_runtime import automatic_plot
+
+        self._auto_plot = automatic_plot(merged_params)
 
         self.struct: Structure = Structure.coerce(struct).copy()
         self.potential: BasePotential = potential
@@ -45,11 +48,27 @@ class RelaxEngine:
             params=self.params,
         )
 
+    @classmethod
+    def run_many(cls, structures, potential, directory, params=None):
+        """Relax independent initial geometries in separate case directories.
+
+        Return one RelaxResult per input, including non-converged structures.
+        Use num_workers for CPU parallelism. Each line search stays serial.
+        """
+        from canvas.relax.sampling import run_independent
+
+        options = resolve_relax_params(params)
+        cases = ((structure, options) for structure in structures)
+        return run_independent(cls, cases, potential, directory, options)
+
     def run(self) -> RelaxResult:
         """
         Executes structural minimization, produces the RelaxResult container,
         and triggers standard automated persistence.
         """
+        from canvas.io.config_paths import check_results
+
+        check_results(dict(self.params, task_type="relax", auto_plot=self._auto_plot))
         self.optimizer.run()
         result: Optional[RelaxResult] = self.optimizer.result
         if result is None:
@@ -66,7 +85,7 @@ class RelaxEngine:
 
         result.save_report(rep_file)
         result.save_dat(dat_file)
-        if self.params.get("auto_plot", True):
+        if self._auto_plot:
             result.plot(plot_file)
 
         return result

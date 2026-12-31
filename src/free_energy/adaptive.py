@@ -122,3 +122,56 @@ class DistanceABF:
         else:
             out["profile_status"] = "disconnected bins"
         return out
+
+
+def read_hills(filename):
+    """Read the CANVAS fixed-width HILLS dialect, with fs times and eV heights.
+
+    This reconstructs the bias, not the MD velocities or RNG. Reject other
+    dialects because their heights may be rescaled or expressed in kJ/mol.
+    """
+    with Path(filename).open(encoding="utf-8") as stream:
+        fields = stream.readline().split()
+        dim = (len(fields)-5)//2
+        labels = [f"cv{i+1}" for i in range(dim)]
+        widths = [f"sigma{i+1}" for i in range(dim)]
+        if dim < 1 or fields != ["#!", "FIELDS", "step", "time_fs",
+                                 *labels, *widths, "height_ev"]:
+            raise ValueError("Expected a CANVAS HILLS header")
+        rows = np.loadtxt(stream, ndmin=2)
+    if not rows.size or rows.shape[1] != 3+2*dim or not np.isfinite(rows).all():
+        raise ValueError("Invalid or empty HILLS records")
+    steps, times = rows[:, :2].T
+    sigma = rows[:, 2+dim:-1]
+    if (steps[0] <= 0 or np.any(steps != np.floor(steps))
+            or np.any(np.diff(steps) <= 0) or times[0] <= 0
+            or not np.allclose(times/steps, times[0]/steps[0], rtol=1e-12, atol=0)
+            or np.any(sigma <= 0) or not np.all(sigma == sigma[0])
+            or np.any(rows[:, -1] < 0)):
+        raise ValueError("Invalid steps, times, widths or deposited energies")
+    return dict(hill_widths=sigma[0].tolist(), timestep_fs=float(times[0]/steps[0]),
+                hills=np.column_stack((steps, rows[:, 2:2+dim], rows[:, -1])).tolist())
+
+
+def reweight_samples(samples, axes, periodic, kt, bias_ev, *, offset_ev=None):
+    """Recover a CV histogram from equilibrated biased observations.
+
+    For fixed bias use log w = V(s)/kT. For quasi-stationary time slices
+    supply independently known normalization offsets c(t) in eV so that
+    log w = [V(s,t)-c(t)]/kT. Never infer c(t) from deposition heights.
+    The caller must establish equilibration. This does not correct dynamical
+    correlations. Samples are (frames, dimensions), bias and offset (frames,).
+    """
+    from .surface import axes_for, histogram
+
+    if not np.isfinite(kt) or kt <= 0:
+        raise ValueError("Expected positive finite kT in eV")
+    bias = np.asarray(bias_ev, float)
+    if bias.shape != (len(samples),):
+        raise ValueError("Require one bias per sample")
+    if offset_ev is not None:
+        offset = np.asarray(offset_ev, float)
+        if offset.shape != bias.shape:
+            raise ValueError("Require one normalization offset per sample")
+        bias = bias - offset
+    return histogram(samples, axes_for(axes, periodic), periodic, kt, bias/kt)

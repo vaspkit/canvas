@@ -67,7 +67,7 @@ def calibrate_member(record, train, validation, element, options):
                 raise ValueError("Energy calibration failed model export verification")
             max_force_delta = max(max_force_delta, float(np.max(np.abs(new_forces - forces))))
         if trainable:
-            from canvas.potentials.mace_loader import load_model
+            from canvas.potentials.mlip.mace_loader import load_model
 
             eager = load_model(trainable)
             if (isinstance(eager, torch.jit.ScriptModule)

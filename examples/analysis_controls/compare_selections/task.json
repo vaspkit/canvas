@@ -1,0 +1,112 @@
+{
+  "analysis_version": 1,
+  "tool": "compare_selections",
+  "payload": {
+    "pool": [
+      {
+        "candidate_id": "strain0",
+        "trajectory": "strain",
+        "stratum": [
+          "vacancy",
+          "low",
+          "bulk"
+        ]
+      },
+      {
+        "candidate_id": "strain1",
+        "trajectory": "strain",
+        "stratum": [
+          "vacancy",
+          "low",
+          "bulk"
+        ]
+      },
+      {
+        "candidate_id": "strain2",
+        "trajectory": "strain",
+        "stratum": [
+          "vacancy",
+          "low",
+          "rare"
+        ]
+      },
+      {
+        "candidate_id": "neb0",
+        "trajectory": "neb",
+        "stratum": [
+          "vacancy",
+          "low",
+          "bulk"
+        ]
+      },
+      {
+        "candidate_id": "neb1",
+        "trajectory": "neb",
+        "stratum": [
+          "vacancy",
+          "low",
+          "bulk"
+        ]
+      },
+      {
+        "candidate_id": "neb2",
+        "trajectory": "neb",
+        "stratum": [
+          "vacancy",
+          "low",
+          "rare"
+        ]
+      },
+      {
+        "candidate_id": "wall0",
+        "trajectory": "wall",
+        "stratum": [
+          "vacancy",
+          "low",
+          "bulk"
+        ]
+      },
+      {
+        "candidate_id": "wall1",
+        "trajectory": "wall",
+        "stratum": [
+          "vacancy",
+          "low",
+          "bulk"
+        ]
+      },
+      {
+        "candidate_id": "wall2",
+        "trajectory": "wall",
+        "stratum": [
+          "vacancy",
+          "low",
+          "rare"
+        ]
+      }
+    ],
+    "selections": {
+      "balanced": [
+        "strain2",
+        "neb2",
+        "wall2"
+      ],
+      "clustered": [
+        "strain0",
+        "strain1",
+        "strain2"
+      ]
+    },
+    "high_error": {
+      "strain0": false,
+      "strain1": false,
+      "strain2": true,
+      "neb0": false,
+      "neb1": false,
+      "neb2": true,
+      "wall0": false,
+      "wall1": false,
+      "wall2": null
+    }
+  }
+}

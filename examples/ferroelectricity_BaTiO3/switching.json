@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "ferroelectricity",
+    "input_structure": "polar.vasp",
+    "output_prefix": "BaTiO3_switching"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_file": "../../models/MACEField-MH-1.model",
+    "dataset_type": "pt_head",
+    "tensor_dtype": "float64",
+    "electric_field": [
+      0,
+      0,
+      0
+    ]
+  },
+  "ferroelectricity": {
+    "polar_reference": "reference.vasp",
+    "fe_mode": "switching",
+    "switch_images": 3
+  }
+}

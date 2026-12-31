@@ -71,4 +71,4 @@ for t in 900 930 960; do
 done
 ```
 
-[50 ps validation report](../../../../../benchmark/coexistence/eam-al-wide-50ps-20261212/report.md)
+50 ps validation report (local archive `benchmark/coexistence/eam-al-wide-50ps-20261212/report.md`)

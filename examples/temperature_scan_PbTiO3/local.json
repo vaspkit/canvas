@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "ferroelectricity",
+    "output_prefix": "local"
+  },
+  "ferroelectricity": {
+    "polar_trajectory": "sample_polar.extxyz",
+    "fe_mode": "local_polarization",
+    "polar_reference": "reference.vasp",
+    "born_file": "BORN"
+  }
+}

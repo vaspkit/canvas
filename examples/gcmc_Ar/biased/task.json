@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "mc",
+    "input_structure": "initial.POSCAR"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 1.0,
+    "lj_cutoff": 2.5
+  },
+  "mc": {
+    "mc_mode": "gcmc",
+    "temperature_k": 300,
+    "activity_a3_inv": {
+      "Ar": 0.01
+    },
+    "total_steps": 250,
+    "sample_interval": 2,
+    "random_seed": 42,
+    "output_prefix": "gas",
+    "equilibration_steps": 50,
+    "print_interval": 250,
+    "traj_interval": 50,
+    "trial_count": 3
+  }
+}

@@ -3,7 +3,7 @@
   "system": {
     "task_type": "local_structure",
     "input_structure": "POSCAR",
-    "pbc_dimension": 3
+    "lattice_dim": "3D"
   },
   "local_structure": {
     "neighbor_cutoff": 3.2,

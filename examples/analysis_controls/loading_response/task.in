@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "loading_response"
+payload = {"control": "strain", "modulus_gpa": 100.0, "records": [{"time_fs": 0.0, "strain": 0.0, "stress_gpa": 0.0}, {"time_fs": 1.0, "strain": 0.01, "stress_gpa": 1.0}, {"time_fs": 2.0, "strain": 0.02, "stress_gpa": 1.0}, {"time_fs": 3.0, "strain": 0.02, "stress_gpa": 0.9}, {"time_fs": 4.0, "strain": 0.0, "stress_gpa": 0.0}]}

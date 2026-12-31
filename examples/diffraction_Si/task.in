@@ -1,0 +1,8 @@
+[SYSTEM]
+task_type = diffraction
+input_structure = POSCAR
+output_prefix = si
+
+[DIFFRACTION]
+wavelength_a = 1.5406
+scattering_file = factors.json

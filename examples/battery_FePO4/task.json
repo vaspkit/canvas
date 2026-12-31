@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "battery"
+  },
+  "battery": {
+    "working_ion": "Li",
+    "metal_energy_ev": -2.08530309,
+    "host_mass_g_mol": 150.814762,
+    "mass_basis": "loaded",
+    "insertion_states": [
+      {
+        "x": 0.0,
+        "energy_ev": -43.3214554675,
+        "volume_a3": 68.01363638511164
+      },
+      {
+        "x": 1.0,
+        "energy_ev": -49.332663435,
+        "volume_a3": 73.1876646276537
+      }
+    ],
+    "output_prefix": "fepo4"
+  }
+}

@@ -43,7 +43,7 @@ from canvas.md.analysis import _to_json, evaluate_analysis
 from canvas.md.profiles import trajectory_quality
 from canvas.md.schema import ANALYSIS_OUTPUT_NAMES
 from canvas.md.transport import fit_msd_window, compute_arrhenius_analysis
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 
 
 ANALYSIS_CHOICES = (*ANALYSIS_OUTPUT_NAMES, "pcdat", "transport_pool")
@@ -91,8 +91,15 @@ def build_cli_parser() -> argparse.ArgumentParser:
         metavar=("CENTER", "NEIGHBOR"),
         help="Compute partial RDF g(r) between CENTER and NEIGHBOR species (e.g., --rdf Fe H).",
     )
+    from canvas.core.parameters import EXECUTION_SPECS
     from canvas.md.request import TRAJECTORY_SPECS
 
+    for spec in EXECUTION_SPECS:
+        analysis_group.add_argument(
+            "--" + spec.name.replace("_", "-"), type=spec.type,
+            default=argparse.SUPPRESS, choices=spec.choices,
+            help=spec.description,
+        )
     for spec in TRAJECTORY_SPECS:
         analysis_group.add_argument(
             "--" + spec.name.replace("_", "-"),
@@ -222,6 +229,15 @@ def _run_analysis(args, result=None, *, validate_only=False):
     kwargs = json.loads(parameter_text)
     if not isinstance(kwargs,dict):
         raise ValueError("--analysis-params needs a JSON object.")
+    if args.analysis == "arrhenius" and result is None:
+        # The public analysis method accepts temperatures_k, while the
+        # standalone numerical function uses temperature_k for the same vector.
+        if "temperatures_k" in kwargs:
+            if "temperature_k" in kwargs:
+                raise ValueError("Specify only one temperature array.")
+            kwargs["temperature_k"] = kwargs.pop("temperatures_k")
+        if "filename" in kwargs and {"temperature_k", "diffusion_cm2_s"} & kwargs.keys():
+            raise ValueError("Supply a table or explicit Arrhenius arrays, not both.")
     from canvas.io.config_paths import check_output_path
     from canvas.workflow.artifacts import atomic_write
 
@@ -231,13 +247,21 @@ def _run_analysis(args, result=None, *, validate_only=False):
          parameter_file, kwargs.get("filename"), kwargs.get("msd_file"),
          kwargs.get("output")],
     )
+    # Resolve plot inputs before publishing a result. A missing explicit
+    # preset must not leave an apparently successful analysis on disk.
+    if args.plot or (validate_only and args.plot_config_file):
+        from canvas.io.plot_config import load_plot_config
+
+        plot_config = load_plot_config({"plot_config_file": args.plot_config_file})
     if validate_only:
         standalone = {"pcdat", "trajectory_quality", "msd_fit", "arrhenius"}
         if not args.traj and args.analysis not in standalone:
             raise ValueError("This analysis needs --traj.")
         if not args.traj and args.analysis == "msd_fit" and not kwargs.get("msd_file"):
             raise ValueError("Standalone msd_fit requires msd_file.")
-        if args.analysis in {"pcdat", "trajectory_quality"} and not kwargs.get("filename"):
+        if (args.analysis == "pcdat" or (
+                args.analysis == "trajectory_quality" and not args.traj
+        )) and not kwargs.get("filename"):
             raise ValueError(f"{args.analysis} requires filename.")
         inputs = (
             *(args.traj or ()), args.velocity_file, kwargs.get("filename"),
@@ -246,10 +270,6 @@ def _run_analysis(args, result=None, *, validate_only=False):
         for name in inputs:
             if name is not None and not Path(name).expanduser().is_file():
                 raise FileNotFoundError(f"Analysis input not found: {name}")
-        if args.plot_config_file:
-            from canvas.io.plot_config import load_plot_config
-
-            load_plot_config({"plot_config_file": args.plot_config_file})
         print(f">>> [CANVAS] MD analysis request validated: {args.analysis}")
         return
     if args.analysis == "pcdat":
@@ -281,9 +301,8 @@ def _run_analysis(args, result=None, *, validate_only=False):
     atomic_write(target, _to_json(output))
     print(f"[CANVAS MD CLI] Saved {args.analysis} results to {target}")
     if args.plot:
-        from canvas.io.plot_config import load_plot_config
         plot_result = None if args.analysis == "transport_pool" else result
-        plotter = MDPlotter(plot_result,load_plot_config({"plot_config_file":args.plot_config_file}))
+        plotter = MDPlotter(plot_result, plot_config)
         for path in plotter.plot_analysis(args.analysis,computed,target.with_suffix("")):
             print(f"[CANVAS MD CLI] Saved plot to {path}")
 
@@ -297,7 +316,7 @@ def _run_cli(argv=None, *, analysis_envelope=False, validate_only=False):
     tokens = list(sys.argv[1:] if argv is None else argv)
     offline = any(
         token == flag or token.startswith(flag + "=")
-        for flag in ("--analysis", "--plot-only", "--plot-analysis-from")
+        for flag in ("--analysis", "--plot-only", "--plot-analysis-from", "--concat-out")
         for token in tokens
     )
     if offline:
@@ -313,6 +332,28 @@ def _run_cli(argv=None, *, analysis_envelope=False, validate_only=False):
     add_json_cli_options(parser, 'md')
     args = parser.parse_args(tokens)
     args.analysis_envelope = analysis_envelope or args.result_envelope
+
+    from canvas.core.execution import execution_context
+    from canvas.core.parameters import EXECUTION_SPECS
+    from canvas.md.request import analysis_resources
+
+    requested = {
+        spec.name: getattr(args, spec.name) for spec in EXECUTION_SPECS
+        if hasattr(args, spec.name)
+    }
+    if requested and (not args.analysis or args.plot_only or args.plot_analysis_from
+                      or args.concat_out):
+        parser.error("Offline execution options require --analysis.")
+    try:
+        resources = analysis_resources(args.analysis, requested)
+    except ValueError as exc:
+        parser.error(str(exc))
+    with execution_context(resources):
+        return _dispatch_cli(args, parser, validate_only)
+
+
+def _dispatch_cli(args, parser, validate_only):
+    """Keep the selected resources active through loading and computation."""
 
     if args.plot_only and not args.plot_data:
         parser.error("--plot-only requires --plot-data JSON.")
@@ -339,12 +380,17 @@ def _run_cli(argv=None, *, analysis_envelope=False, validate_only=False):
 
     # Branch 1: Disk Concatenation
     if args.traj and args.concat_out:
+        if validate_only:
+            from canvas.md.trajectory import inspect_extxyz_segments
+
+            print(inspect_extxyz_segments(args.traj))
+            return
         print(f"[CANVAS MD CLI] Concatenating {len(args.traj)} trajectory files into: '{args.concat_out}'...")
         try:
             concat_extxyz_files(
                 input_files=args.traj,
                 output_file=args.concat_out,
-                drop_first_frame_on_continuation=True,
+                drop_first_frame_on_continuation=None,
             )
             print("[CANVAS MD CLI] Trajectory concatenation completed successfully.")
         except Exception as exc:

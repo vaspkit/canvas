@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "defect",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "meam",
+    "potential_file": "MoCoNiVFeAlCr_2nn.meam",
+    "library_file": "library_2nn.meam",
+    "meam_elements": "Mo Co Ni V Fe Al Cr"
+  },
+  "plot": {
+    "auto_plot": false
+  },
+  "defect": {
+    "defect_type": "schottky",
+    "supercell": [
+      2,
+      2,
+      2
+    ],
+    "relax_atoms": false,
+    "output_prefix": "schottky"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "active_learning_version": 2,
+  "command": "campaign",
+  "parameters": {
+    "settings": {
+      "initial_committee": "initial/accepted_models.json",
+      "max_rounds": 2,
+      "label_budget": 4,
+      "max_rejections": 2,
+      "force_error_threshold": 0.07,
+      "training": {
+        "seeds": [
+          301,
+          302
+        ],
+        "limits": {
+          "energy_rmse": 2.0,
+          "force_rmse": 2.0
+        },
+        "training": {
+          "reference_energies": "average",
+          "compute_device": "cpu",
+          "tensor_dtype": "float64",
+          "total_epochs": 6,
+          "batch_size": 2,
+          "channel_width": 8,
+          "interaction_layers": 2,
+          "max_harmonic_l": 1,
+          "correlation_order": 1,
+          "cutoff_radius": 4.0,
+          "learning_rate": 0.0025,
+          "energy_weight": 10.0,
+          "forces_weight": 30.0,
+          "eval_interval": 1,
+          "valid_batch_size": 3
+        },
+        "calibrate_energy": true,
+        "mode": "finetune",
+        "max_regression_fraction": 0.05
+      },
+      "archive": {
+        "labels": "archive.extxyz",
+        "provenance": "archive.json"
+      },
+      "strategy": "random",
+      "use_feedback": false,
+      "selection": {
+        "trajectories": [
+          "pool.extxyz"
+        ],
+        "descriptor_type": "radial_angular",
+        "lower_threshold": 0.2,
+        "upper_threshold": 10.0,
+        "budget": 2,
+        "audit_fraction": 1.0,
+        "random_audit_fraction": 0.5,
+        "seed": 42
+      }
+    },
+    "output": "runs/random_42"
+  }
+}

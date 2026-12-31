@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "train"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_path": "../../models/MACEField-MH-1.model",
+    "tensor_dtype": "float64",
+    "compute_device": "cpu"
+  },
+  "train": {
+    "train_file": "train.extxyz",
+    "valid_file": "valid.extxyz",
+    "foundation_head": "pt_head",
+    "total_epochs": 1,
+    "batch_size": 3,
+    "learning_rate": 0.0001,
+    "optimizer_type": "adamw",
+    "output_dir": "output",
+    "output_prefix": "joint",
+    "piezo_weight": 1.0,
+    "born_weight": 1.0,
+    "dielectric_weight": 1.0
+  },
+  "execution": {
+    "cpu_threads": 1
+  }
+}

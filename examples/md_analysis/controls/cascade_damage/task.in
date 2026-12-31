@@ -1,0 +1,7 @@
+[request]
+name = md.cascade_damage
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+reference_sites_a = [[1.0, 0.0, 0.0], [4.0, 0.0, 0.0]]

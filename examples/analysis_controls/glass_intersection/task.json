@@ -1,0 +1,33 @@
+{
+  "analysis_version": 1,
+  "tool": "glass_intersection",
+  "payload": {
+    "temperature_k": [
+      100,
+      200,
+      300,
+      400,
+      500,
+      600,
+      700
+    ],
+    "observable": [
+      100,
+      200,
+      300,
+      400,
+      600,
+      800,
+      1000
+    ],
+    "low_range": [
+      100,
+      300
+    ],
+    "high_range": [
+      500,
+      700
+    ],
+    "crystallized": false
+  }
+}

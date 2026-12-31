@@ -1,0 +1,10 @@
+{
+  "reference_version": "1.0",
+  "reference_kind": "validation_plan",
+  "description": "Seven fixed-shape volumes of FCC argon test vibrational free energies and a BM3 fit.",
+  "comparison_conditions": "Use the specified truncated pair potential, shifted q mesh and pressure grid. This is a numerical comparison without an experimental claim.",
+  "checks": [
+    "Compare F(V,T), V(T), bulk modulus, heat capacities and thermal expansion.",
+    "Retain invalid high-pressure branches and zero-temperature masks."
+  ]
+}

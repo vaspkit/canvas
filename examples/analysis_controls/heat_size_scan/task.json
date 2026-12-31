@@ -1,0 +1,76 @@
+{
+  "analysis_version": 1,
+  "tool": "heat_size_scan",
+  "payload": {
+    "length_a": [
+      10,
+      20,
+      40
+    ],
+    "forward": [
+      {
+        "paths": 1,
+        "area_a2": 10,
+        "status": "candidate",
+        "conductivity_w_m_k": [
+          5.0,
+          2
+        ],
+        "heat_flux_w_m2": 1602176633999.9998
+      },
+      {
+        "paths": 1,
+        "area_a2": 10,
+        "status": "candidate",
+        "conductivity_w_m_k": [
+          6.666666666666666,
+          2
+        ],
+        "heat_flux_w_m2": 1602176633999.9998
+      },
+      {
+        "paths": 1,
+        "area_a2": 10,
+        "status": "candidate",
+        "conductivity_w_m_k": [
+          8.0,
+          2
+        ],
+        "heat_flux_w_m2": 1602176633999.9998
+      }
+    ],
+    "reverse": [
+      {
+        "paths": 1,
+        "area_a2": 10,
+        "status": "candidate",
+        "conductivity_w_m_k": [
+          5.0,
+          2
+        ],
+        "heat_flux_w_m2": 1602176633999.9998
+      },
+      {
+        "paths": 1,
+        "area_a2": 10,
+        "status": "candidate",
+        "conductivity_w_m_k": [
+          6.666666666666666,
+          2
+        ],
+        "heat_flux_w_m2": 1602176633999.9998
+      },
+      {
+        "paths": 1,
+        "area_a2": 10,
+        "status": "candidate",
+        "conductivity_w_m_k": [
+          8.0,
+          2
+        ],
+        "heat_flux_w_m2": 1602176633999.9998
+      }
+    ],
+    "material": 0
+  }
+}

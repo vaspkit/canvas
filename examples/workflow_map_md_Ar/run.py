@@ -20,7 +20,7 @@ CONFIG = {
             "lj_cutoff": 5.0,
         }
     },
-    "inputs": {"structure": {"file": "initial.POSCAR", "pbc_dimension": 3}},
+    "inputs": {"structure": {"file": "initial.POSCAR", "lattice_dim": "3D"}},
     "nodes": [
         {
             "id": "expand",

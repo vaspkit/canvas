@@ -3,7 +3,7 @@
   "system": {
     "task_type": "convergence",
     "input_structure": "POSCAR",
-    "pbc_dimension": 3
+    "lattice_dim": "3D"
   },
   "plot": {
     "auto_plot": false

@@ -1,0 +1,10 @@
+[request]
+name = md.shear_viscosity
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+temperature_k = 123.5309602847667
+max_lag = 12
+block_frames = 32
+integration_window_ps = [0.009, 0.027]

@@ -1,0 +1,104 @@
+{
+  "analysis_version": 1,
+  "tool": "conductivity_decomposition",
+  "payload": {
+    "record": {
+      "temperatures": [
+        300
+      ],
+      "solver": "rta",
+      "frequencies_thz": [
+        [
+          1.0,
+          3.0
+        ]
+      ],
+      "mode_kappa_tensors": [
+        [
+          [
+            [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                1.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            [
+              [
+                2.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                2.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                2.0
+              ]
+            ]
+          ]
+        ]
+      ],
+      "kappa_tensors": [
+        [
+          [
+            3.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            3.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            3.0
+          ]
+        ]
+      ],
+      "normal_linewidths_thz": [
+        [
+          2.0,
+          2.0
+        ]
+      ],
+      "umklapp_linewidths_thz": [
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "isotope_linewidths_thz": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "boundary_linewidths_thz": [
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "cuts_thz": [
+      2
+    ]
+  }
+}

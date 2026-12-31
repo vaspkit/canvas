@@ -1,0 +1,35 @@
+[SYSTEM]
+task_type = 'qha'
+input_structure = 'initial.POSCAR'
+pbc_dimension = 3
+resume_calc = false
+output_prefix = 'result'
+
+[POTENTIAL]
+potential_type = 'lj'
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[QHA]
+eos_model = 'bm3'
+strain_range = 0.14
+num_volumes = 7
+relax_atoms = false
+force_tol = 0.001
+finite_disp = 0.01
+supercell_matrix = [3, 3, 3]
+qpoint_mesh = [4, 4, 4]
+temp_min = 0.0
+temp_max = 40.0
+temp_step = 20.0
+pressures_gpa = [0.01, 0.02]
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'PLOT.json'
+auto_plot = false

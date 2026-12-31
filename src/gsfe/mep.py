@@ -13,6 +13,7 @@ from typing import List, Tuple
 
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
+from scipy.linalg import solve_banded
 from scipy.ndimage import minimum_filter
 from scipy.optimize import least_squares, minimize
 from scipy.sparse import lil_matrix
@@ -198,14 +199,29 @@ class GSFEMEPSolver:
             low, high = np.minimum(start, end) - .5, np.maximum(start, end) + .5
         else:
             low, high = np.zeros(2), np.ones(2)
-        shape = np.maximum(3, np.ceil((high - low) * [self.n1, self.n2]
-                                     * factor).astype(int) + 1)
-        if np.prod(shape) > 1_000_000:
+        # A translated minimum can be one ulp beyond a cell subdivision.
+        # Count intervals in fractional coordinates. Suppress only arithmetic
+        # roundoff in ceil, never the requested refinement or force tolerance.
+        intervals = (high - low) * [self.n1, self.n2] * factor
+        eps = 32. * np.finfo(float).eps
+        nearest = np.rint(intervals)
+        intervals = np.where(abs(intervals - nearest) <= eps * intervals,
+                             nearest, intervals)
+        shape = np.maximum(3., np.ceil(intervals) + 1)
+        if not np.isfinite(shape).all() or np.prod(shape) > 1_000_000:
             raise ValueError('MEP initialization exceeds one million nodes; '
                              'reduce fine_factor or endpoint separation')
-        axes = [np.linspace(low[i], high[i], shape[i]) for i in range(2)]
-        # Include exact endpoints in the graph, not rounded approximations.
-        axes = [np.unique(np.r_[axes[i], start[i], end[i]]) for i in range(2)]
+        axes = []
+        for i in range(2):
+            grid = np.linspace(low[i], high[i], int(shape[i]))
+            tol = eps * max(1., abs(low[i]), abs(high[i]))
+            # Replace coincident grid nodes by exact endpoint coordinates.
+            # Keeping both creates spurious zero-length graph edges.
+            keep = (abs(grid - start[i]) > tol) & (abs(grid - end[i]) > tol)
+            axes.append(np.unique(np.r_[grid[keep], start[i], end[i]]))
+        if len(axes[0]) * len(axes[1]) > 1_000_000:
+            raise ValueError('MEP initialization exceeds one million nodes; '
+                             'reduce fine_factor or endpoint separation')
         self.search_grid_shape = tuple(map(len, axes))
         u, v = np.meshgrid(*axes, indexing='ij')
         energy = self.interp(np.column_stack([u.ravel(), v.ravel()])).reshape(u.shape)
@@ -270,6 +286,57 @@ class GSFEMEPSolver:
         perpendicular[[0, -1]] = 0.
         return energy, perpendicular
 
+    @staticmethod
+    def _check_order(cartesian):
+        """A vanishing chord between two neighbors makes a folded tangent."""
+        steps = np.diff(cartesian, axis=0)
+        lengths = np.linalg.norm(steps, axis=1)
+        chord = np.linalg.norm(steps[1:] + steps[:-1], axis=1)
+        # Reject overlapping backtracks whose normalized tangent amplifies
+        # coordinate noise by >100x. A resolved sharp valley is still allowed.
+        if np.any(chord <= .01 * np.minimum(lengths[:-1], lengths[1:])):
+            raise RuntimeError('Unresolved backtracking in MEP string')
+
+    @staticmethod
+    def _refine_periodic(equations, values, budget):
+        """Polish an advected periodic string with the full local Jacobian.
+
+        Each interior node has two fractional unknowns and two Cartesian
+        residuals. Only three neighboring nodes enter a row. The Jacobian
+        therefore has half-bandwidth three. Six non-overlapping coordinate
+        sets suffice for central differences with O(N) work and memory.
+        Keep only strict descent steps. Leave unused iterations to the
+        bounded trust-region solver if local Newton refinement stalls.
+        """
+        x = values.copy()
+        residual = equations(x)
+        cols = np.repeat(np.arange(x.size), 6)
+        rows = 2 * (cols // 2 - 1) + np.tile(np.arange(6), x.size)
+        valid = (rows >= 0) & (rows < x.size)
+        rows, cols = rows[valid], cols[valid]
+        for iteration in range(budget):
+            if np.max(abs(residual)) <= 1e-10:
+                return x, iteration, True
+            derivatives = []
+            for offset in range(min(6, x.size)):
+                delta = np.zeros_like(x)
+                delta[offset::6] = 1e-6
+                derivatives.append(equations(x + delta) - equations(x - delta))
+            band = np.zeros((7, x.size))
+            span = (x + 1e-6) - (x - 1e-6)
+            band[3 + rows - cols, cols] = (
+                np.asarray(derivatives)[cols % 6, rows] / span[cols]
+            )
+            try:
+                trial = x + solve_banded((3, 3), band, -residual)
+            except np.linalg.LinAlgError:
+                return x, iteration + 1, False
+            update = equations(trial)
+            if not (update @ update < residual @ residual):
+                return x, iteration + 1, False
+            residual, x = update, trial
+        return x, budget, np.max(abs(residual)) <= 1e-10
+
     def _relax(self, path, max_iters, step_size):
         self.converged = False
         iterations = self._count(max_iters, 'max_iters', 1)
@@ -288,6 +355,7 @@ class GSFEMEPSolver:
             self.residual = float(np.max(np.linalg.norm(force, axis=1)))
             self.iterations = iteration
             if self.residual <= tolerance:
+                self._check_order(path @ self.lat)
                 self.converged = True
                 return path, path @ self.lat, energy
             if iteration == relaxation_steps:
@@ -309,6 +377,27 @@ class GSFEMEPSolver:
         remaining = iterations - relaxation_steps
         if remaining > 0:
             spring = energy_scale / lattice_scale ** 2
+            # If the normal residual exceeds the restoring force across one
+            # segment, a Newton step can pass the next node and fold the
+            # string. Full-gradient advection followed by equal-arc sampling
+            # stabilizes its ordering. This is an initializer only, with time
+            # in length²/energy. Both stages share the user's original budget.
+            segments = np.diff(path @ self.lat, axis=0)
+            spacing = np.linalg.norm(segments, axis=1).mean()
+            advect = self.is_periodic and self.residual > spring * spacing
+            warmup = min(len(path), remaining // 2) if advect else 0
+            for _ in range(warmup):
+                _, gradient = self.energy_and_gradient(path)
+                gradient = gradient @ inverse.T
+                gradient[[0, -1]] = 0.
+                peak = np.linalg.norm(gradient, axis=1).max()
+                dt = step_size * lattice_scale ** 2 / max(energy_scale, 1.)
+                if peak > 0:
+                    dt = min(dt, .02 * lattice_scale / peak)
+                trial = path - dt * gradient @ inverse
+                path = self._reparameterize(trial, len(path), endpoints)
+            remaining -= warmup
+            self.iterations += warmup
             count = len(path) - 2
             sparsity = lil_matrix((2 * count, 2 * count), dtype=int)
             for index in range(count):
@@ -325,21 +414,40 @@ class GSFEMEPSolver:
                 tangent = cartesian[2:] - cartesian[:-2]
                 tangent /= np.linalg.norm(tangent, axis=1)[:, None]
                 imbalance = (lengths[1:] - lengths[:-1])[:, None]
+                if warmup:
+                    # In the local orthonormal frame the identical residual
+                    # has components (grad(E).normal, k * length imbalance).
+                    # Differentiating in that frame avoids coupling turns in
+                    # the string to gradients of nearly satisfied constraints.
+                    normal = tangent[:, ::-1] * [-1., 1.]
+                    stationarity = np.sum(perpendicular[1:-1] * normal, axis=1)
+                    return np.column_stack((stationarity, spring * imbalance)).ravel()
                 return (perpendicular[1:-1] - spring * imbalance * tangent).ravel()
             bounds = (-np.inf, np.inf) if self.is_periodic else (0., 1.)
-            fit = least_squares(
-                equations, path[1:-1].ravel(), bounds=bounds,
-                jac_sparsity=sparsity.tocsr(), x_scale='jac',
-                max_nfev=remaining, ftol=1e-12, xtol=1e-12, gtol=1e-12,
-            )
+            values = path[1:-1].ravel()
+            polished = False
+            if warmup:
+                values, spent, polished = self._refine_periodic(
+                    equations, values, remaining,
+                )
+                self.iterations += spent
+                remaining -= spent
+            if remaining and not polished:
+                fit = least_squares(
+                    equations, values, bounds=bounds,
+                    jac_sparsity=sparsity.tocsr(), x_scale='jac',
+                    max_nfev=remaining, ftol=1e-12, xtol=1e-12, gtol=1e-12,
+                )
+                self.iterations += int(fit.nfev)
+                values = fit.x
             candidate = np.vstack([
-                endpoints[0], fit.x.reshape(-1, 2), endpoints[1],
+                endpoints[0], values.reshape(-1, 2), endpoints[1],
             ])
             energy, force = self._perpendicular_gradient(candidate)
             self.residual = float(np.max(np.linalg.norm(force, axis=1)))
             if self.residual <= tolerance:
+                self._check_order(candidate @ self.lat)
                 self.converged = True
-                self.iterations = relaxation_steps + int(fit.nfev)
                 return candidate, candidate @ self.lat, energy
         raise RuntimeError(
             f'MEP string did not converge after {iterations} iterations; '
@@ -376,7 +484,13 @@ class GSFEMEPSolver:
                     candidates.append((distance, tuple(end)))
         if not candidates:
             raise RuntimeError('No distinct second minimum exists; provide endpoints')
-        _, end = min(candidates)
+        # Several translations can be equally near on a Wigner-Seitz face.
+        # Compare distances in angstrom, then order unresolved ties by the
+        # unwrapped fractional endpoint, independent of solver roundoff.
+        shortest = min(distance for distance, _ in candidates)
+        tol = 32. * np.finfo(float).eps * max(radius, shortest)
+        end = min(point for distance, point in candidates
+                  if distance <= shortest + tol)
         path = self._graph_path(start, end, self._count(n_pts, 'n_pts', 3),
                                 fine_factor, barrier_penalty)
         fractional, cartesian, energy = self._relax(path, max_iters, step_size)

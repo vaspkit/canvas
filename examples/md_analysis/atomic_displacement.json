@@ -1,0 +1,16 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "atomic_displacement",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag"
+  },
+  "analysis_output": "atomic_displacement_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

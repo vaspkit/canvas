@@ -34,6 +34,9 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
+from canvas.io.values import parse_bool as _parse_bool
+
+from canvas.potentials.derivatives import derivative_spec, requested_method
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
@@ -50,6 +53,7 @@ TASK_DESCRIPTION: str = "Harmonic phonon dispersion, vibrational DOS, group velo
 # ==============================================================================
 
 PHONON_SPECS: List[ParamSpec] = [
+    derivative_spec(TASK_NAME),
     # --------------------------------------------------------------------------
     # Category 1: Core Engine & Supercell Construction
     # --------------------------------------------------------------------------
@@ -70,6 +74,22 @@ PHONON_SPECS: List[ParamSpec] = [
     ParamSpec(
         name="raman_file", default=None, type=str, section="PHONON", is_path=True,
         description="Cartesian polarizability derivatives in A^2, three rows per atom.",
+    ),
+    ParamSpec(
+        name="raman_steps", default=None, type=list, section="PHONON",
+        description="Electronic response displacement steps in angstrom, finest used.",
+    ),
+    ParamSpec(
+        name="optical_polarizations", default=None, type=list, section="PHONON",
+        description="Flat incident and analyzed unit Cartesian vector pairs.",
+    ),
+    ParamSpec(
+        name="optical_temperatures", default=None, type=list, section="PHONON",
+        description="Polarized Stokes occupation temperatures (K) at fixed geometry.",
+    ),
+    ParamSpec(
+        name="optical_resolution_thz", default=None, type=float, section="PHONON",
+        description="Optical Gaussian instrumental full width at half maximum (THz).",
     ),
     ParamSpec(
         name="laser_wavelength_nm", default=532.0, type=float, section="PHONON",
@@ -101,6 +121,11 @@ PHONON_SPECS: List[ParamSpec] = [
         name="ifc_supercell_file", default=None, type=str, is_path=True,
         section="PHONON",
         description="Supercell POSCAR matching the atom order of input_fc_file.",
+    ),
+    ParamSpec(
+        name="nac_sheet_file", default=None, type=str, is_path=True,
+        section="PHONON",
+        description="Sheet Born charges and long-wave dielectric environment (JSON).",
     ),
     ParamSpec(
         name="nac_born_file", default=None, type=str, is_path=True,
@@ -233,6 +258,11 @@ PHONON_SPECS: List[ParamSpec] = [
         choices=("x", "y", "z"), description="Cartesian axis for circular projections.",
     ),
     ParamSpec(
+        name="layer_ids", default=None, type=list, section="PHONON",
+        description="One-based layer per primitive atom for Gamma shear and breathing "
+                    "analysis. Layers must be parallel to lattice vectors a and b.",
+    ),
+    ParamSpec(
         name="track_soft_modes", default=False, type=bool, section="PHONON",
         description="Track branches containing imaginary frequencies on each path.",
     ),
@@ -265,14 +295,14 @@ PHONON_SPECS: List[ParamSpec] = [
         default=True,
         type=bool,
         section="PHONON",
-        description="Reduce central finite displacements using supercell symmetry.",
+        description="Reduce finite displacements or eligible AD rows by supercell symmetry.",
     ),
     ParamSpec(
         name="symmetry_check",
         default=False,
         type=bool,
         section="PHONON",
-        description="Check force covariance before reducing finite displacements.",
+        description="Check force covariance before symmetry reduction.",
     ),
     ParamSpec(
         name="finite_disp",
@@ -761,19 +791,6 @@ def _finite_number(value: Any, name: str, *, positive: bool = False, nonnegative
     return result
 
 
-def _parse_bool(value: Any, name: str) -> bool:
-    """Prevent the common Python bool('False') == True configuration error."""
-    if isinstance(value, (bool, np.bool_)):
-        return bool(value)
-    if isinstance(value, (int, np.integer)) and int(value) in (0, 1):
-        return bool(value)
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in ("true", "yes", "on", "1", "t", ".true."):
-            return True
-        if normalized in ("false", "no", "off", "0", "f", ".false."):
-            return False
-    raise ValueError(f"[Phonon Schema] Invalid boolean value for '{name}': {value!r}")
 
 
 def determine_qmesh(
@@ -950,13 +967,53 @@ def resolve_phonon_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[
         resolved[name] = _finite_number(resolved[name], name, positive=True)
     if resolved["volume_step"] >= 1:
         raise ValueError("volume_step must be a fractional change between 0 and 1.")
-    if resolved["nac_direction"] is not None and (
-        resolved["calculate_ir"] or resolved["raman_file"]
-    ):
+    steps = resolved["raman_steps"]
+    if steps is not None:
+        if resolved["raman_file"]:
+            raise ValueError("Choose raman_steps or raman_file, not both.")
+        values = np.asarray(steps, float)
+        if (values.ndim != 1 or len(values) < 2 or not np.isfinite(values).all()
+                or (values <= 0).any() or len(np.unique(values)) != len(values)):
+            raise ValueError("raman_steps requires distinct positive displacements.")
+        resolved["raman_steps"] = values.tolist()
+    optical = resolved["calculate_ir"] or resolved["raman_file"] or steps is not None
+    pairs = resolved["optical_polarizations"]
+    if pairs is not None:
+        vectors = np.asarray(pairs, float)
+        if (not optical or vectors.ndim != 1 or not vectors.size or vectors.size % 6
+                or not np.isfinite(vectors).all() or not np.allclose(
+                    np.linalg.norm(vectors.reshape(-1, 3), axis=1), 1.)):
+            raise ValueError("Supply unit vector pairs with an IR or Raman source.")
+        resolved["optical_polarizations"] = vectors.tolist()
+    temps = resolved["optical_temperatures"]
+    if temps is not None:
+        values = np.asarray(temps, float)
+        if (pairs is None or values.ndim != 1 or not len(values)
+                or not np.isfinite(values).all() or (values < 0).any()
+                or (np.diff(values) <= 0).any()):
+            raise ValueError("Use increasing temperatures with optical_polarizations.")
+        resolved["optical_temperatures"] = values.tolist()
+    width = resolved["optical_resolution_thz"]
+    if width is not None:
+        if not optical:
+            raise ValueError("An optical resolution requires an IR or Raman source.")
+        resolved["optical_resolution_thz"] = _finite_number(
+            width, "optical_resolution_thz", positive=True
+        )
+    if resolved["nac_direction"] is not None and optical:
         raise ValueError("Omit nac_direction for analytic Gamma optical spectra.")
+    if resolved["nac_sheet_file"]:
+        if (resolved["nac_born_file"] or resolved["nac_direction"] is not None
+                or optical or resolved["scattering_qpoints"] is not None
+                or resolved["spectrum_file"] or resolved["calculate_gruneisen"]
+                or resolved["calculate_velocity"] or resolved["calculate_adp"]):
+            raise ValueError("Use a separate long-wave sheet NAC calculation.")
+        resolved["auto_kpath"] = False
+        resolved["auto_relax"] = False
     if resolved["calculate_ir"] and not resolved["nac_born_file"]:
         raise ValueError("calculate_ir requires nac_born_file with full Born tensors.")
-    if resolved["raman_file"] or resolved["scattering_qpoints"] is not None:
+    if (resolved["raman_file"] or steps is not None
+            or resolved["scattering_qpoints"] is not None):
         resolved["auto_kpath"] = False
         resolved["auto_relax"] = False
     if resolved["scattering_qpoints"] is not None:
@@ -991,6 +1048,10 @@ def resolve_phonon_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[
         raise ValueError("Volume scans require FD with a potential and no fixed NAC.")
     if resolved["relax_soft_mode"] and resolved["input_fc_file"]:
         raise ValueError("Soft-mode relaxation requires a potential and native IFCs.")
+    if resolved["layer_ids"] is not None:
+        from canvas.phonon.mode_analysis import layer_indices
+
+        resolved["layer_ids"] = layer_indices(resolved["layer_ids"]).tolist()
     if resolved["soft_mode"] is not None:
         pair = np.asarray(resolved["soft_mode"], float)
         if pair.shape != (2,) or not np.all(
@@ -1047,6 +1108,7 @@ def resolve_phonon_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[
     ):
         raise ValueError("qpoint_shift must contain three finite values in [0, 1).")
     resolved["qpoint_shift"] = shift.tolist()
+    resolved["derivative_method"] = requested_method(resolved)
     return resolved
 
 

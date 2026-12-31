@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "tensile",
+    "input_structure": "initial.POSCAR",
+    "output_prefix": "x"
+  },
+  "potential": {
+    "potential_type": "vasp",
+    "vasp_binary": "vasp_std",
+    "incar_file": "INCAR",
+    "kpoints_file": "KPOINTS",
+    "potcar_file": "POTCAR"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "tensile": {
+    "deformation_mode": "x",
+    "strain_step": 0.005,
+    "max_strain": 0.015,
+    "relax_transverse": false,
+    "force_tol": 0.001,
+    "noise_amplitude": 0.0
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "ferroelectricity",
+    "input_structure": "POSCAR",
+    "lattice_dim": "3D",
+    "output_prefix": "migration"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_file": "../../models/MACEField-MH-1.model",
+    "dataset_type": "pt_head",
+    "tensor_dtype": "float64",
+    "compute_device": "cpu"
+  },
+  "ferroelectricity": {
+    "fe_mode": "wall_migration",
+    "polar_reference": "reference.vasp",
+    "wall_angle": 180,
+    "wall_periods": [
+      3
+    ],
+    "wall_axis": 0,
+    "switch_force_tol": 0.003,
+    "switch_steps": 180,
+    "wall_pin": true,
+    "switch_images": 3
+  },
+  "execution": {
+    "cpu_threads": 1
+  }
+}

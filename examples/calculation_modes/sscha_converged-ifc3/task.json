@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "sscha",
+    "input_structure": "initial.POSCAR",
+    "pbc_dimension": 3,
+    "resume_calc": false,
+    "output_prefix": "result"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "sscha": {
+    "supercell_matrix": [
+      2,
+      2,
+      2
+    ],
+    "temperature_k": 20.0,
+    "num_samples": 48,
+    "max_iters": 12,
+    "seed": 42,
+    "extract_fc3": true,
+    "calculate_scattering": true,
+    "relax_positions": false,
+    "auto_relax": false,
+    "qpoint_mesh": [
+      3,
+      3,
+      3
+    ],
+    "freq_conv_tol": 0.15
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

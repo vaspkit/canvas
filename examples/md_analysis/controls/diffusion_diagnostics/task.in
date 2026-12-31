@@ -1,0 +1,8 @@
+[request]
+name = md.diffusion_diagnostics
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+reference = "initial_cell"
+selection = "all"

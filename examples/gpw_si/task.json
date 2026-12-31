@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "single_point",
+    "input_structure": "shift.POSCAR"
+  },
+  "potential": {
+    "potential_type": "gpw",
+    "gpw_basis_file": "BASIS_MOLOPT",
+    "gpw_basis": "DZVP-MOLOPT-SR-GTH-q4",
+    "gpw_potential_file": "GTH_POTENTIALS",
+    "gpw_potential": "GTH-PBE-q4",
+    "gpw_cutoff": 144,
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "single_point": {}
+}

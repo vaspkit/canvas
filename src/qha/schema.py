@@ -36,6 +36,8 @@ from canvas.io.schema import (
     specs_to_defaults,
 )
 
+from canvas.potentials.derivatives import derivative_spec, requested_method
+
 # Autonomous discovery metadata for dynamic CLI catalog reflection
 TASK_NAME: str = "qha"
 TASK_ALIASES = ('quasiharmonic', 'quasi_harmonic', 'thermal_expansion')
@@ -46,6 +48,7 @@ TASK_DESCRIPTION: str = "Quasi-Harmonic Approximation (free energy, thermal expa
 # ==============================================================================
 
 QHA_SPECS: List[ParamSpec] = [
+    derivative_spec(TASK_NAME),
     # --------------------------------------------------------------------------
     # Category 1: Analytical Model & Volumetric Strain Sampling
     # --------------------------------------------------------------------------
@@ -386,6 +389,7 @@ def resolve_qha_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
     ):
         raise ValueError("qpoint_shift must contain three finite values in [0, 1).")
     resolved["qpoint_shift"] = shift.tolist()
+    resolved["derivative_method"] = requested_method(resolved)
     return resolved
 
 

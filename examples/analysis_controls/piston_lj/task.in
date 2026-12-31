@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "piston_lj"
+payload = {"structure": {"lattice_a": [[20.0, 0.0, 0.0], [0.0, 20.0, 0.0], [0.0, 0.0, 20.0]], "fractional": [[0.2, 0.2, 0.2], [0.7, 0.2, 0.2]], "elements": ["Ar", "Ar"], "pbc": [true, true, false]}, "lj": {"epsilon_ev": 0.01032, "sigma_a": 3.405, "cutoff_a": 8.0}, "velocities_m_s": [[0, 0, 0], [0, 0, 0]], "piston_ids": [0], "speed_m_s": 800, "timestep_fs": 1.0, "steps": 4}

@@ -1,0 +1,171 @@
+{
+  "analysis_version": 1,
+  "tool": "configuration_spectrum",
+  "payload": {
+    "host": {
+      "lattice": [
+        [
+          3.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          3.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          3.0
+        ]
+      ],
+      "frac_coords": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "elements": [
+        "C"
+      ]
+    },
+    "members": [
+      {
+        "cell": {
+          "lattice": [
+            [
+              6,
+              0,
+              0
+            ],
+            [
+              0,
+              3,
+              0
+            ],
+            [
+              0,
+              0,
+              3
+            ]
+          ],
+          "frac_coords": [
+            [
+              0.0,
+              0,
+              0
+            ]
+          ],
+          "elements": [
+            "C"
+          ]
+        },
+        "weights": [
+          [
+            0.5,
+            0.5,
+            0.5
+          ],
+          [
+            0.5,
+            0.5,
+            0.5
+          ]
+        ],
+        "freqs": [
+          [
+            1.0,
+            1.0,
+            1.0
+          ],
+          [
+            1.0,
+            1.0,
+            1.0
+          ]
+        ],
+        "numerical_smearing_thz": 0.03,
+        "gamma_only": true
+      },
+      {
+        "cell": {
+          "lattice": [
+            [
+              6,
+              0,
+              0
+            ],
+            [
+              0,
+              3,
+              0
+            ],
+            [
+              0,
+              0,
+              3
+            ]
+          ],
+          "frac_coords": [
+            [
+              0.5,
+              0,
+              0
+            ]
+          ],
+          "elements": [
+            "C"
+          ]
+        },
+        "weights": [
+          [
+            0.5,
+            0.5,
+            0.5
+          ],
+          [
+            0.5,
+            0.5,
+            0.5
+          ]
+        ],
+        "freqs": [
+          [
+            3.0,
+            3.0,
+            3.0
+          ],
+          [
+            3.0,
+            3.0,
+            3.0
+          ]
+        ],
+        "numerical_smearing_thz": 0.03,
+        "gamma_only": true
+      }
+    ],
+    "q_coords_frac": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0.5,
+        0,
+        0
+      ]
+    ],
+    "frequency_grid_thz": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "sigma_thz": 0.1
+  }
+}

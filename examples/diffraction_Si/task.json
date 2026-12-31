@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "diffraction",
+    "input_structure": "POSCAR",
+    "output_prefix": "si"
+  },
+  "diffraction": {
+    "wavelength_a": 1.5406,
+    "scattering_file": "factors.json"
+  }
+}

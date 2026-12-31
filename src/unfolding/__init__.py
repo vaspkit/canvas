@@ -5,6 +5,7 @@ Phonon Band Unfolding and Effective Band Structure (EBS) Package.
 
 from canvas.unfolding.dynmat import SupercellDynamicalMatrixSolver
 from canvas.unfolding.engine import PhononUnfoldingEngine
+from .ensemble import configuration_spectrum
 from canvas.unfolding.mapper import UnfoldingMapper, get_commensurate_points
 from canvas.unfolding.plotter import UnfoldingPlotter
 from canvas.unfolding.projector import UnfoldingProjector
@@ -17,6 +18,7 @@ from canvas.unfolding.schema import (
 from canvas.unfolding.verification import UnfoldingVerificationSuite
 
 __all__ = [
+    "configuration_spectrum",
     "UnfoldingMapper",
     "get_commensurate_points",
     "SupercellDynamicalMatrixSolver",

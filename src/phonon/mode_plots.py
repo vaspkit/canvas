@@ -122,15 +122,18 @@ def response_plots(data, prefix, sigma):
             continue
         optical = key in ("ir", "raman")
         freq = np.atleast_2d(data["gamma_thz" if optical else "scattering_thz"])
-        grid = np.linspace(0, max(freq.max(), 0) + 5 * sigma, 4096)
+        # FWHM = sqrt(8 ln 2) sigma. Keep INS and IXS broadening unchanged.
+        width = (data["optical_fwhm_thz"] / np.sqrt(8 * np.log(2))
+                 if optical and "optical_fwhm_thz" in data else sigma)
+        grid = np.linspace(0, max(freq.max(), 0) + 5 * width, 4096)
         fig, ax = plt.subplots(layout="constrained")
         try:
             for i, (modes, weights) in enumerate(zip(freq, np.atleast_2d(data[key]))):
                 curve = np.zeros_like(grid)
                 for f, intensity in zip(modes, weights):
                     if intensity:
-                        curve += intensity * np.exp(-0.5 * ((grid - f) / sigma) ** 2)
-                ax.plot(grid, curve / (np.sqrt(2 * np.pi) * sigma), label=f"Q{i + 1}")
+                        curve += intensity * np.exp(-0.5 * ((grid - f) / width) ** 2)
+                ax.plot(grid, curve / (np.sqrt(2 * np.pi) * width), label=f"Q{i + 1}")
             if 1 < len(freq) <= 10:
                 ax.legend()
             ax.set(
@@ -141,3 +144,25 @@ def response_plots(data, prefix, sigma):
             save_plot(fig, prefix + key + ".pdf")
         finally:
             plt.close(fig)
+        polarized = data.get("polarized_" + key)
+        if polarized is None:
+            continue
+        group_f = np.asarray(data["optical_group_thz"])
+        if not group_f.size:
+            continue
+        for index, (temp, group) in enumerate(
+                zip(data["optical_temperatures"], polarized), 1):
+            fig, ax = plt.subplots(layout="constrained")
+            try:
+                for pair, line in enumerate(group.T, 1):
+                    density = np.zeros_like(grid)
+                    for center, weight in zip(group_f, line):
+                        density += weight*np.exp(-.5*((grid-center)/width)**2)
+                    ax.plot(grid, density/(np.sqrt(2*np.pi)*width), label=f"P{pair}")
+                if len(group.T) <= 10:
+                    ax.legend()
+                ax.set(xlabel="Frequency (THz)", ylabel=f"{label} (relative units/THz)",
+                       title=f"Polarized {key.upper()} at {temp:g} K")
+                save_plot(fig, prefix + f"polarized_{key}_{index}.pdf")
+            finally:
+                plt.close(fig)

@@ -1,0 +1,6 @@
+{
+  "plot_request_version": 1,
+  "plot_data": "data.plot.json",
+  "plot_config_file": "plot.json",
+  "plot_output": "replay.pdf"
+}

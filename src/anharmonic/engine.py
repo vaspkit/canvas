@@ -55,6 +55,7 @@ import os
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -73,6 +74,12 @@ from canvas.anharmonic.schema import (
 )
 from canvas.anharmonic.triplets import AnharmonicTripletEngine
 from canvas.core.builder import StructureBuilder
+from canvas.core.execution import (
+    _force_worker_session,
+    current_execution,
+    force_evaluator,
+    validate_execution_support,
+)
 from canvas.core.selector import AtomSelector
 from canvas.core.structure import Structure
 from canvas.core.symmetry import CrystalSymmetry
@@ -80,6 +87,7 @@ from canvas.phonon.displacement import DisplacementRunner
 from canvas.phonon.displacement_symmetry import _supports_symmetry
 from canvas.phonon.force_constants import StrictForceConstants
 from canvas.potentials.base import BasePotential
+from canvas.potentials._compat import checkpoint_class
 from canvas.potentials.capabilities import check_applicability
 
 # Checkpoint schema specification version for state persistence validation
@@ -242,7 +250,7 @@ class AnharmonicEngine:
     def _potential_identity(self):
         """Model bytes and active calculator configuration identify a restart."""
         pot = self.potential
-        identity = {"class": f"{type(pot).__module__}.{type(pot).__qualname__}"}
+        identity = {"class": checkpoint_class(type(pot))}
         custom = getattr(pot, "checkpoint_fingerprint", None)
         if custom is not None:
             identity["custom"] = str(custom() if callable(custom) else custom)
@@ -562,7 +570,34 @@ class AnharmonicEngine:
         Tuple[np.ndarray, float, float]
             (ifc3_tensor, asr_drift_before, asr_drift_after)
         """
+        with ExitStack() as stack:
+            return self._extract_ifc3(stack)
+
+    def _displaced_samples(self, pending):
+        """Yield the exact signed stencils for the uncommitted rows.
+
+        Share a single F(0) among all diagonal stencils. As in serial runs,
+        recalculating this reference checks the equilibrium force on resume.
+        """
+        h = self.h
+        yield self.supercell
+        for j, k, b, g, diagonal in pending:
+            home = self.ref_sc_indices[j]
+            for left in (h, -h):
+                first = (home, b, left)
+                if diagonal:
+                    yield self._displace_structure([first])
+                else:
+                    for right in (h, -h):
+                        yield self._displace_structure([first, (k, g, right)])
+
+    def _extract_ifc3(self, stack):
+        """Keep the force pool alive until the last complete stencil commits."""
+        from canvas.potentials.derivatives import select_method, third_rows
+
         if self.params["input_fc3_file"]:
+            if self.params["derivative_method"] == "autodiff":
+                raise ValueError("Imported FC3 cannot be differentiated")
             from canvas.core.structure import read_poscar
             from canvas.phonon.interchange import (
                 _read_native_triplet_cutoff,
@@ -588,6 +623,12 @@ class AnharmonicEngine:
             )
             return self._project_ifc3(ifc3)
 
+        self.actual_method = select_method(self.potential, self.params)
+        ad = self.actual_method == "autodiff"
+        resources = current_execution(self.params)
+        if ad and (resources["num_workers"] > 1 or resources["inference_batch"] > 1
+                   or resources["parallel_backend"] == "mpi"):
+            raise ValueError("Autodiff IFC3 requires a single unbatched derivative graph")
         start_time = time.time()
         self._initialize_supercell_and_pairs()
         assert self.supercell is not None
@@ -634,6 +675,8 @@ class AnharmonicEngine:
             )
             total_evals = reduced
         digest = hashlib.sha256()
+        if ad:
+            digest.update(b"autodiff")
         for task, images in groups.items():
             digest.update(bytes(str(task), "ascii"))
             for target, indices, matrix, sign in images:
@@ -642,8 +685,12 @@ class AnharmonicEngine:
                 digest.update((sign * matrix).tobytes())
         self._stencil_digest = digest.hexdigest()
         self._task_keys = {f"{j}_{k}_{b}_{g}" for j, k, b, g, _ in groups}
-        self.ifc3_evaluations = total_evals
-        self._print_banner(len(groups), total_evals)
+        self.ifc3_evaluations = 0 if ad else total_evals
+        if ad:
+            total_evals = len(groups)
+            print(f">>> [IFC3] {total_evals} Cartesian third-derivative rows")
+        else:
+            self._print_banner(len(groups), total_evals)
 
         expected_shape = (num_prim, 3, num_sc, 3, num_sc, 3)
         completed_keys, loaded_ifc3 = self._load_checkpoint(expected_shape)
@@ -653,19 +700,43 @@ class AnharmonicEngine:
             else np.zeros(expected_shape, dtype=np.float64)
         )
 
-        def forces(structure):
-            # Some calculators reuse the same array for successive evaluations.
-            values = self.potential.compute(structure)[1]
-            force = DisplacementRunner._validate_force_array(values, num_sc, "IFC3")
-            return force.copy()
-
         reconstructed = {t for images in groups.values() for t, *_ in images}
-        self.ifc3_resumed = sum(
-            2 if diag else 4
-            for j, k, b, g, diag in groups
-            if f"{j}_{k}_{b}_{g}" in completed_keys
-        )
-        f_zero = forces(self.supercell)
+        if ad:
+            # K[j0,b,k,g,i,a] = -d²F[i,a]/(du[j0,b]du[k,g]).
+            # The last Cartesian axis is the complete supercell response.
+            # Keep all K[i,j,:] rows for one i adjacent. third_rows caches
+            # only the most recent d²E/du_i du, not the full second graph.
+            # Sorting changes traversal only. The checkpoint keys and the
+            # canonical stencil digest above are independent of this order.
+            groups = dict(sorted(groups.items(), key=lambda t: (t[0][0], t[0][2])))
+            pairs = (
+                (3 * self.ref_sc_indices[j] + b, 3 * k + g)
+                for j, k, b, g, _ in groups
+                if f"{j}_{k}_{b}_{g}" not in completed_keys
+            )
+            derivatives = third_rows(self.potential, self.supercell, pairs)
+            self.ifc3_resumed = 0
+        else:
+            self.ifc3_resumed = sum(
+                2 if diag else 4
+                for j, k, b, g, diag in groups
+                if f"{j}_{k}_{b}_{g}" in completed_keys
+            )
+            pending = [
+                (j, k, b, g, diag)
+                for j, k, b, g, diag in groups
+                if f"{j}_{k}_{b}_{g}" not in completed_keys
+            ]
+            evaluate = stack.enter_context(force_evaluator(self.potential, resources))
+            samples = evaluate(self._displaced_samples(pending))
+
+            def force():
+                # Detach views before advancing a calculator with scratch arrays.
+                return DisplacementRunner._validate_force_array(
+                    next(samples), num_sc, "IFC3"
+                ).copy()
+
+            f_zero = force()
         eval_count = 0
         blocks_done = 0
 
@@ -673,41 +744,28 @@ class AnharmonicEngine:
             j_prim, k_sc, b, g, is_diag = task
             task_key = f"{j_prim}_{k_sc}_{b}_{g}"
             j_sc = self.ref_sc_indices[j_prim]
-            step_evals = 2 if is_diag else 4
+            step_evals = 1 if ad else (2 if is_diag else 4)
 
             if task_key in completed_keys:
                 eval_count += step_evals
                 blocks_done += 1
                 continue
 
-            if is_diag:
-                # Diagonal 2-point central second derivative: Phi = -[F(+h) - 2*F(0) + F(-h)] / h^2
-                s_pos = self._displace_structure([(j_sc, b, h)])
-                f_pos = forces(s_pos)
-
-                s_neg = self._displace_structure([(j_sc, b, -h)])
-                f_neg = forces(s_neg)
-
+            if ad:
+                response = next(derivatives).reshape(num_sc, 3)
+            elif is_diag:
+                # -d²F/du² (eV/Å³) uses the same F(0) at all diagonal entries.
+                f_pos, f_neg = force(), force()
                 d2f = (f_pos - 2.0 * f_zero + f_neg) / (h ** 2)
             else:
-                # Off-diagonal 4-point cross derivative: Phi = -[F(++) - F(+-) - F(-+) + F(--)] / (4*h^2)
-                s_pp = self._displace_structure([(j_sc, b, h), (k_sc, g, h)])
-                f_pp = forces(s_pp)
-
-                s_pm = self._displace_structure([(j_sc, b, h), (k_sc, g, -h)])
-                f_pm = forces(s_pm)
-
-                s_mp = self._displace_structure([(j_sc, b, -h), (k_sc, g, h)])
-                f_mp = forces(s_mp)
-
-                s_mm = self._displace_structure([(j_sc, b, -h), (k_sc, g, -h)])
-                f_mm = forces(s_mm)
-
+                # Mixed second derivatives consume (++,+-,-+,--) in this order.
+                f_pp, f_pm, f_mp, f_mm = force(), force(), force(), force()
                 d2f = (f_pp - f_pm - f_mp + f_mm) / (4.0 * h ** 2)
 
             # General rotations give linear combinations of stencils. Each
             # checkpoint holds the accumulated contributions of completed keys.
-            response = -d2f
+            if not ad:
+                response = -d2f
             if task not in reconstructed:
                 ifc3[j_prim, b, k_sc, g] = response
                 if k_sc in ref_map:
@@ -744,7 +802,7 @@ class AnharmonicEngine:
         sys.stdout.write(f"{'=' * 80}\n")
         elapsed = time.time() - start_time
         sys.stdout.write(
-            f">>> [AnharmonicEngine] Finite-difference IFC3 extraction finished in {elapsed:.2f} s.\n"
+            f">>> [AnharmonicEngine] {self.actual_method} IFC3 extraction finished in {elapsed:.2f} s.\n"
         )
         sys.stdout.flush()
 
@@ -774,6 +832,9 @@ class AnharmonicEngine:
                 self.primitive, self.supercell, idx, self.r_shifts,
                 self.triplet_cutoff,
             )
+        self._triplet_support_count = (
+            int(np.count_nonzero(support)) if support is not None else None
+        )
         if partial and not self.s3_symmetrize:
             sampled = sampled_pairs[:, :, None]
             support = (
@@ -852,6 +913,8 @@ class AnharmonicEngine:
         ] and _supports_symmetry(self.potential, self.params["symmetry_check"])
         runner.symmetry_prec = self.params["symmetry_prec"]
         runner.symmetry_check = self.params["symmetry_check"]
+        runner.derivative_method = self.params["derivative_method"]
+        runner.execution_params = current_execution(self.params)
         self.fc2_data = runner.run()
         self._project_supplied_fc2 = False
         self.ifc2_evaluations = runner.displacement_evaluations
@@ -868,6 +931,7 @@ class AnharmonicEngine:
         AnharmonicResult
             Encapsulated IFC3 and three-phonon transport observables container.
         """
+        validate_execution_support(self.params, "anharmonic")
         protected = {
             Path(self.params[key]).expanduser().resolve()
             for key in ("input_fc2_file", "input_fc3_file", "input_fc4_file",
@@ -883,15 +947,19 @@ class AnharmonicEngine:
         if self.auto_relax:
             self._pre_relax()
 
-        ifc3, asr_before, asr_after = self.extract_ifc3()
-        assert self.supercell is not None
-        assert self.prim_indices is not None
-        assert self.r_shifts is not None
+        # Share one immutable model across the two displacement schedules.
+        # Close the force pool before allocating the scattering worker tables.
+        with _force_worker_session(self.potential):
+            ifc3, asr_before, asr_after = self.extract_ifc3()
+            assert self.supercell is not None
+            assert self.prim_indices is not None
+            assert self.r_shifts is not None
+            cached_fc2 = self.fc2_data is not None
+            if self.calculate_scattering or self.params["output_fc2_file"]:
+                fc2 = self._ensure_harmonic_fc2()
 
-        cached_fc2 = self.fc2_data is not None
         scattering_data: Dict[str, Any] = {}
         if self.calculate_scattering:
-            fc2 = self._ensure_harmonic_fc2()
             scat_engine = ThreePhononScatteringEngine(
                 fc2_data=fc2,
                 ifc3=ifc3,
@@ -910,10 +978,8 @@ class AnharmonicEngine:
             scat_engine.configure_transport(
                 **{key: self.params[key] for key in TRANSPORT_OPTIONS}
             )
+            scat_engine._execution_params = current_execution(self.params)
             scattering_data = scat_engine.run()
-
-        if self.params["output_fc2_file"] and not self.calculate_scattering:
-            self._ensure_harmonic_fc2()
 
         # Build standardized result data container conforming to SSOT
         result = AnharmonicResult(
@@ -978,9 +1044,17 @@ class AnharmonicEngine:
             displacement_symmetry=self.params["displacement_symmetry"],
             full_ifc2=6 * self.primitive.num_atoms if generated else 0,
             reduced_ifc2=self.ifc2_evaluations if generated else 0,
+            sampled_pair_count=(
+                len(self.pairs) if not self.params["input_fc3_file"] else None
+            ),
+            half_min_plane_spacing=(
+                AnharmonicTripletEngine.compute_supercell_inradius(self.supercell)
+            ),
+            triplet_support_count=getattr(self, "_triplet_support_count", None),
             full_ifc3=getattr(self, "ifc3_full_evaluations", 0),
             reduced_ifc3=getattr(self, "ifc3_evaluations", 0),
-            equilibrium=int(not self.params["input_fc3_file"]),
+            derivative_method=getattr(self, "actual_method", "imported"),
+            equilibrium=int(getattr(self, "actual_method", "") == "finite_difference"),
             probes=(self.ifc2_probes if generated else 0)
             + getattr(self, "ifc3_probes", 0),
             resumed=getattr(self, "ifc3_resumed", 0),

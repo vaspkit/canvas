@@ -43,10 +43,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from canvas.core.execution import property_evaluator
 from canvas.core.geometry import cell_with_pbc
 from canvas.core.structure import Structure
 from canvas.io.plot_config import cast_plot_value
-from canvas.io.checkpoint import calculation_identity, validate_checkpoint_identity
+from canvas.io.checkpoint import calculation_identity
 from canvas.io.checkpoint import resolve_checkpoint_read_path
 from canvas.io.checkpoint import (
     atomic_dump_json,
@@ -59,9 +60,11 @@ from canvas.neb.interpolator import NEBInterpolator
 from canvas.neb.optimizer import NEBFIREOptimizer, NEBQuickMinOptimizer
 from canvas.neb.path import NEBEndpointLoader, NEBForceEngine
 from canvas.neb.plotter import NEBPlotter
-from canvas.neb.result import NEBResult
-from canvas.neb.schema import resolve_neb_params
+from canvas.neb.result import NEBResult, format_observable
+from canvas.neb.schema import CELL_DEFAULTS, resolve_neb_params
+from canvas.neb.transfer import band_contract, observe, restore_band, seal_band
 from canvas.potentials.capabilities import check_applicability
+from canvas.relax.sampling import sample_resources
 
 
 class NEBEngine:
@@ -80,18 +83,36 @@ class NEBEngine:
         merged_params = (params or {}).copy()
         merged_params.update(kwargs)
         self._auto_plot = cast_plot_value("auto_plot", merged_params.get("auto_plot", True))
-        from canvas.core.execution import validate_execution_support
-
-        self._batch_size = validate_execution_support(merged_params, "neb")["inference_batch"]
-        if self._batch_size > 1 and not callable(getattr(potential, "compute_batch", None)):
-            raise ValueError("Batched NEB requires potential.compute_batch")
         self.params: Dict[str, Any] = resolve_neb_params(merged_params)
+        self._resources = sample_resources(self.params, potential, "neb")
+        self._batch_size = self._resources["inference_batch"]
+        self._image_map = None
+        workers = self._resources["num_workers"]
+        if workers > 1 and self.params["vibration_workers"] not in (1, workers):
+            raise ValueError("vibration_workers conflicts with num_workers")
+
+        self.cell = None
+        if self.params["variable_cell"] and self.params["derivative_method"] == "autodiff":
+            raise ValueError("SSNEB requires generalized cell derivatives")
+        if not self.params["variable_cell"]:
+            # Keep solid-state parameters out of fixed-cell fingerprints.
+            for key in CELL_DEFAULTS:
+                self.params.pop(key, None)
 
         final_struct_obj = self.params.get("final_structure", None)
         if final_struct_obj is None:
             raise ValueError("[NEBEngine] Missing required parameter 'final_structure'.")
 
         self.potential: Any = potential
+        self._risk = getattr(potential, "_deployment_monitor", None)
+        if "risk_action" in self.params:
+            from canvas.validation.monitor import RiskMonitor
+
+            self._risk = RiskMonitor(potential, self.params, "neb")
+        if self._resources["num_workers"] > 1 and not callable(
+            getattr(potential, "compute", None)
+        ):
+            raise ValueError("NEB image workers require potential.compute")
         check_applicability(potential, "neb")
         self.use_mic: bool = bool(self.params["use_mic"])
 
@@ -102,6 +123,12 @@ class NEBEngine:
             use_mic=self.use_mic,
             params=self.params,
         )
+
+        if self.params.get("variable_cell"):
+            from .cell import BandCell
+
+            self.cell = BandCell(self.initial_structure, self.final_structure, self.params)
+            self.band_coordinates = None
 
         self.n_images: int = int(self.params["n_images"])
         self.spring_k: float = float(self.params["spring_constant"])
@@ -139,18 +166,12 @@ class NEBEngine:
             k_max=float(self.params["spring_k_max"]),
         )
 
-        opt_cls = NEBQuickMinOptimizer if self.optimizer_type == "quickmin" else NEBFIREOptimizer
-        self.optimizer = opt_cls(
-            n_images=self.n_images,
-            num_atoms=self.initial_structure.num_atoms,
-            dt_init=float(self.params["dt_init"]),
-            dt_max=float(self.params["dt_max"]),
-            dt_min=float(self.params["dt_min"]),
-            max_step=self.max_step,
-        )
+        self.insertions = []
+        self._reset_optimizer()
 
         # Discretized path state storage
         self.start_step: int = 1
+        self._fixed_coordinates = None
         self.all_structures: List[Structure] = []
         self.energies: np.ndarray = np.zeros(self.n_images + 2, dtype=np.float64)
         self.true_forces: List[np.ndarray] = [
@@ -167,12 +188,30 @@ class NEBEngine:
         ]
         self.climbing_index: int = -1
 
+        # Preserve the original fingerprint when all new options are inactive.
+        from .schema import AUTO_SPECS, PREPARATION_SPECS
+
+        self._paused_audit = False
+        identity_params = self.params.copy()
+        if self._risk:
+            identity_params = self._risk.checkpoint_settings(self.params, potential)
+        for spec in PREPARATION_SPECS + AUTO_SPECS:
+            if identity_params[spec.name] == spec.default:
+                identity_params.pop(spec.name)
         self._run_identity = calculation_identity(
             [self.initial_structure, self.final_structure],
             self.potential,
-            self.params,
+            identity_params,
             type(self).__name__,
         )
+
+        self._transfer_contract = band_contract(self, struct)
+        self._transfer_counts = {"held": 0, "evaluations": 0}
+        self._transfer_rebuild = False
+        self._transfer_terminal = False
+        self.preparation = {}
+        if "auto" in (self.params["atom_mapping"], self.params["cell_mapping"]):
+            self.preparation["mapping"] = self.final_structure.info["neb_mapping"]
 
         # 3. Checkpoint state machine resolution
         checkpoint_path = (
@@ -180,16 +219,46 @@ class NEBEngine:
                 self.checkpoint_file, legacy_names=("CHECKPOINT.json",)
             ) if self.resume_calc else self.checkpoint_file
         )
+        if self._risk and not self.resume_calc and checkpoint_path.is_file():
+            raise FileExistsError(f"Protected checkpoint: {checkpoint_path}. Use --resume")
+        if self.resume_calc and self._risk and not checkpoint_path.is_file():
+            raise FileNotFoundError(checkpoint_path)
         if self.resume_calc and checkpoint_path.is_file():
             ckpt = load_checkpoint(checkpoint_path)
+            if self._risk and (not ckpt or ckpt.get("task_type") != "neb"):
+                raise ValueError("Expected a valid NEB checkpoint for risk recovery")
+            if ckpt and ckpt.get("status") == "risk_paused":
+                from canvas.workflow.artifacts import digest
+
+                if ckpt.pop("risk_sha256", None) != digest(ckpt):
+                    raise ValueError("Corrupt paused NEB checkpoint")
             if ckpt:
-                validate_checkpoint_identity(ckpt, self._run_identity)
+                ckpt = restore_band(self, ckpt, identity_params)
             if ckpt and ckpt.get("task_type") == "neb":
+                self.preparation.update(ckpt.get("preparation", {}))
+                if self.params["auto_relax"]:
+                    self.initial_structure, self.final_structure = [
+                        reconstruct_structure(s) for s in ckpt["relaxed_endpoints"]
+                    ]
+                    if self.cell:
+                        self.cell = BandCell(
+                            self.initial_structure, self.final_structure, self.params
+                        )
                 comp_step = int(ckpt.get("completed_step", 0))
                 self.start_step = comp_step + 1
+                self._paused_audit = ckpt.get("status") == "risk_paused"
                 st_state = ckpt.get("engine_state", {})
 
                 raw_structs = ckpt.get("path_structures", [])
+                if self.params["auto_neb"]:
+                    self.insertions = ckpt["insertions"]
+                    self.n_images += len(self.insertions)
+                    if (self.n_images > self.params["max_images"]
+                            or len(raw_structs) != self.n_images + 2
+                            or len(st_state["energies"]) != len(raw_structs)
+                            or len(st_state["true_forces"]) != len(raw_structs)):
+                        raise ValueError("Invalid AutoNEB checkpoint")
+                    self._reset_optimizer()
                 if raw_structs and len(raw_structs) == self.n_images + 2:
                     self.all_structures = [reconstruct_structure(s) for s in raw_structs]
                 else:
@@ -202,7 +271,31 @@ class NEBEngine:
                 if "climbing_index" in st_state:
                     self.climbing_index = int(st_state["climbing_index"])
 
+                if self.params["multi_ci"] and ckpt.get("stationary_indices"):
+                    from .multici import bind_segments
+
+                    bind_segments(self, ckpt["stationary_indices"])
                 optimizer_state = st_state.get("optimizer_state", {})
+                if self.cell:
+                    # Reevaluate the saved image set before its next optimizer step.
+                    self.start_step = comp_step
+                    self.band_coordinates = np.asarray(st_state["band_coordinates"])
+                    shape = (self.n_images + 2, *self.cell.start.shape)
+                    if (self.band_coordinates.shape != shape
+                            or not np.isfinite(self.band_coordinates).all()
+                            or not np.array_equal(self.band_coordinates[0], self.cell.start)
+                            or not np.array_equal(self.band_coordinates[-1], self.cell.end)
+                            or np.shape(optimizer_state.get("velocities"))
+                            != self.optimizer.velocities.shape):
+                        raise ValueError("Invalid SSNEB checkpoint")
+                elif "cartesian_coordinates" in st_state:
+                    saved = np.asarray(st_state["cartesian_coordinates"], dtype=float)
+                    images = np.asarray([s.cartesian_coords for s in self.all_structures])
+                    if (not self.all_structures or saved.shape != images.shape
+                            or not np.isfinite(saved).all()
+                            or not np.allclose(saved, images, rtol=1e-12, atol=1e-12)):
+                        raise ValueError("Invalid Cartesian NEB checkpoint coordinates")
+                    self._fixed_coordinates = list(saved)
                 if optimizer_state:
                     self.optimizer.load_state_dict(optimizer_state)
 
@@ -211,6 +304,24 @@ class NEBEngine:
                     f"(Checkpoint: '{self.checkpoint_file.name}').\n"
                 )
                 sys.stdout.flush()
+
+    def _reset_optimizer(self):
+        opt_cls = NEBQuickMinOptimizer if self.optimizer_type == "quickmin" else NEBFIREOptimizer
+        extra = {}
+        if self.optimizer_type in ("fire2", "lbfgs"):
+            from .projected import ProjectedOptimizer
+
+            opt_cls = ProjectedOptimizer
+            extra["optimizer_type"] = self.optimizer_type
+        self.optimizer = opt_cls(
+            **extra,
+            n_images=self.n_images,
+            num_atoms=self.initial_structure.num_atoms + (2 if self.cell else 0),
+            dt_init=float(self.params["dt_init"]),
+            dt_max=float(self.params["dt_max"]),
+            dt_min=float(self.params["dt_min"]),
+            max_step=self.max_step,
+        )
 
     def _evaluate_structure(self, structure: Structure) -> Tuple[float, np.ndarray]:
         """
@@ -239,15 +350,9 @@ class NEBEngine:
 
         return e, f
 
-    def _initialize_path(self) -> None:
-        """Generates initial path replicas via MIC-compliant linear or IDPP interpolation."""
-        if self.all_structures and len(self.all_structures) == self.n_images + 2:
-            print(">>> [NEBEngine] Restored path structures from checkpoint. Skipping interpolation.")
-            return
-
-        print(f">>> [NEBEngine] Generating {self.n_images} intermediate replicas via '{self.interp_method}'...")
-        mask = self.initial_structure.selective_mask
-        intermediates = NEBInterpolator.interpolate(
+    def _intermediate_images(self):
+        """Build interior replicas before checking contacts and evaluating the band."""
+        return NEBInterpolator.interpolate(
             initial=self.initial_structure,
             final=self.final_structure,
             n_images=self.n_images,
@@ -258,11 +363,28 @@ class NEBEngine:
             step_size=float(self.params.get("idpp_step_size", 0.05)),
         )
 
+    def _initialize_path(self) -> None:
+        """Generates initial path replicas via MIC-compliant linear or IDPP interpolation."""
+        if self.all_structures and len(self.all_structures) == self.n_images + 2:
+            print(">>> [NEBEngine] Restored path structures from checkpoint. Skipping interpolation.")
+            return
+
+        print(f">>> [NEBEngine] Generating {self.n_images} intermediate replicas via '{self.interp_method}'...")
+        mask = self.initial_structure.selective_mask
+        intermediates = self._intermediate_images()
+
         for st in intermediates:
             if mask is not None and st.selective_mask is None:
                 st.selective_mask = mask.copy()
 
         self.all_structures = [self.initial_structure] + intermediates + [self.final_structure]
+
+        if self.params["check_initial_path"]:
+            from .validation import check_path
+
+            self.preparation["contacts_A"] = check_path(
+                self.all_structures, self.params["min_distance_ratio"]
+            )
 
         print(">>> [NEBEngine] Evaluating stationary endpoint ground states...")
         e_is, f_is = self._evaluate_structure(self.all_structures[0])
@@ -275,28 +397,42 @@ class NEBEngine:
 
         self._evaluate_interior()
 
-    def _evaluate_interior(self):
+    def _evaluate_interior(self, active=None):
         """Evaluate independent replicas before advancing any path coordinates."""
-        size = self._batch_size
-        for start in range(1, self.n_images + 1, size):
-            cells = self.all_structures[start:min(start + size, self.n_images + 1)]
-            if size == 1:
-                values = [self._evaluate_structure(cells[0])]
-            else:
-                values = self.potential.compute_batch(cells, compute_stress=False)
-                if len(values) != len(cells):
-                    raise ValueError("Incomplete NEB image batch")
-            for k, result in enumerate(values, start):
-                force = np.asarray(result[1], dtype=float)
-                if (
-                    force.shape != (len(self.all_structures[k]), 3)
-                    or not np.isfinite(force).all()
-                    or not np.isfinite(result[0])
-                ):
-                    raise ValueError(f"Invalid energy or forces for NEB image {k}")
-                mask = self.all_structures[k].selective_mask
-                self.energies[k] = float(result[0])
-                self.true_forces[k] = np.where(mask, force, 0.0) if mask is not None else force
+        ids = np.arange(self.n_images) if active is None else active
+        observe(self, ids)
+        indices = np.asarray(ids, dtype=int) + 1
+        cells = [self.all_structures[k] for k in indices]
+        if (self._resources["num_workers"] == 1 and self._batch_size == 1
+                and self._resources["parallel_backend"] != "mpi"):
+            values = [self._evaluate_structure(cell) for cell in cells]
+        else:
+            values = self._evaluate_images(cells)
+        for k, result in zip(indices, values):
+            if not isinstance(result, (tuple, list)):
+                result = (result.energy, result.forces)
+            force = np.asarray(result[1], dtype=float)
+            if (
+                force.shape != (len(self.all_structures[k]), 3)
+                or not np.isfinite(force).all()
+                or not np.isfinite(result[0])
+            ):
+                raise ValueError(f"Invalid energy or forces for NEB image {k}")
+            mask = self.all_structures[k].selective_mask
+            self.energies[k] = float(result[0])
+            self.true_forces[k] = (
+                np.where(mask, force, 0.0) if mask is not None else force
+            )
+
+    def _evaluate_images(self, cells):
+        """Collect every active E/F[/stress] row before updating path state."""
+        if self._image_map is not None:
+            return list(self._image_map(cells))
+        with property_evaluator(
+            self.potential, dict(self._resources, inference_batch=self._batch_size),
+            compute_stress=bool(self.cell),
+        ) as evaluate:
+            return list(evaluate(cells))
 
     def _compute_reaction_coordinates(self) -> np.ndarray:
         """Computes cumulative Cartesian reaction path distance across images under MIC."""
@@ -338,7 +474,57 @@ class NEBEngine:
                 "optimizer_state": self.optimizer.state_dict(),
             },
         }
+        if self.params["auto_neb"]:
+            payload["insertions"] = self.insertions
+            if self.n_images < self.params["max_images"]:
+                payload["status"] = "running"
+        if self.params["multi_ci"]:
+            peaks = self.force_engine.climbers
+            if peaks:
+                payload["stationary_indices"] = sorted(
+                    (*peaks, *self.force_engine.basins)
+                )
+            else:
+                payload["status"] = "running"
+        if self.preparation:
+            payload["preparation"] = self.preparation
+        if self.params["auto_relax"]:
+            payload["relaxed_endpoints"] = [
+                sanitize_for_json(s)
+                for s in (self.initial_structure, self.final_structure)
+            ]
+        if self.cell:
+            payload["engine_state"]["band_coordinates"] = self.band_coordinates.tolist()
+        elif self._fixed_coordinates is not None:
+            # The optimizer advances X[image, atom, axis] in Angstrom.
+            # A fractional round trip X @ inv(L) @ L loses low bits that
+            # affect subsequent quasi-Newton curvature updates.
+            payload["engine_state"]["cartesian_coordinates"] = [
+                x.tolist() for x in self._fixed_coordinates
+            ]
+        if status == "risk_paused":
+            payload["status"] = status
+        seal_band(self, payload)
+        if status == "risk_paused":
+            from canvas.workflow.artifacts import digest
+
+            payload["risk_sha256"] = digest(sanitize_for_json(payload))
         atomic_dump_json(payload, self.checkpoint_file)
+
+    def _monitor_band(self, iteration, completed):
+        """Save the evaluated band and velocities before any optimizer update."""
+        if self._risk is None:
+            return
+        from canvas.validation.monitor import RiskPause
+
+        try:
+            for i, image in enumerate(self.all_structures):
+                self._risk.observe(image, iteration, image_index=i,
+                                   variable_cell=self.cell is not None,
+                                   energy_ev=float(self.energies[i]))
+        except RiskPause:
+            self._save_checkpoint(completed, "risk_paused")
+            raise
 
     def _audit_path(self, coords, lattice, mask, iteration):
         """Project the current path and measure its physical convergence force."""
@@ -350,6 +536,11 @@ class NEBEngine:
         climbing = self.climbing_image and (
             max_perp < self.climb_force_threshold or iteration > self.climb_min_iters
         )
+        if self.params["auto_neb"] and climbing:
+            i = int(np.argmax(self.energies[1:-1])) + 1
+            climbing = self.energies[i] >= max(self.energies[i-1], self.energies[i+1])
+        if self.params["multi_ci"]:
+            climbing = bool(self.force_engine.climbers)
         self.projected_forces, self.perp_forces, self.climbing_index = (
             self.force_engine.project_forces(
                 coords, self.energies, self.true_forces, climbing_active=climbing,
@@ -367,16 +558,99 @@ class NEBEngine:
             )))
             for i, force in enumerate(self.perp_forces)
         )
+        if self.params["auto_neb"] or self.params["multi_ci"]:
+            # The perpendicular residual alone cannot equilibrate split springs.
+            residual = max(float(np.linalg.norm(f, axis=1).max())
+                           for f in self.projected_forces)
+            if self.climbing_image and not climbing:
+                residual = float("inf")
         return climbing, residual
 
     def run(self) -> NEBResult:
         """
         Executes the iterative NEB path optimization cycle using FIRE or QuickMin dynamics.
         """
+        # A run owns one bounded evaluator across all optimizer and insertion
+        # steps. A failed image leaves no partially committed band checkpoint.
+        with property_evaluator(
+            self.potential, dict(self._resources, inference_batch=self._batch_size),
+            compute_stress=bool(self.cell),
+        ) as evaluate:
+            self._image_map = evaluate
+            try:
+                return self._run_path()
+            finally:
+                self._image_map = None
+
+    def _run_path(self) -> NEBResult:
+        """Perform all dependent band updates on the coordinating process."""
+        if not self.all_structures:
+            from .validation import check_endpoints, relax_endpoint
+
+            if self.params["auto_relax"]:
+                relaxed = [
+                    relax_endpoint(s, self.potential, self.params)
+                    for s in (self.initial_structure, self.final_structure)
+                ]
+                self.initial_structure, self.final_structure = relaxed
+                if self.cell:
+                    from .cell import BandCell
+
+                    self.cell = BandCell(*relaxed, self.params)
+                self.preparation["relaxed"] = True
+            if self.params["check_endpoints"] or self.params["auto_relax"]:
+                check_endpoints(self)
+                self.preparation["stationary_endpoints"] = True
+
+        if self.params["auto_neb"]:
+            from .autoneb import configure_stage, insert_image
+
+            configure_stage(self)
+        multi = self.params["multi_ci"]
+        if multi or self.params["downhill_check"]:
+            from .multici import begin_refinement, finish_refinement
+
+        while True:
+            if multi:
+                self.climbing_image = bool(self.force_engine.climbers)
+            if self.cell:
+                from .ssneb import run_band
+
+                result = run_band(self)
+            else:
+                result = self._run_fixed()
+            if not result.is_converged:
+                break
+            if self.params["auto_neb"] and self.n_images < self.params["max_images"]:
+                insert_image(self, result)
+                continue
+            if multi and not self.force_engine.climbers:
+                begin_refinement(self, result)
+                continue
+            break
+
+        if self.params["auto_neb"]:
+            result.insertions = list(self.insertions)
+            result.saddle_candidates = result.find_saddles(
+                self.params["saddle_prominence"]
+            )
+        if multi:
+            finish_refinement(self, result)
+            if self.params["check_saddle"]:
+                result.saddle_check = result.multi_ci
+        elif self.params["downhill_check"]:
+            finish_refinement(self, result)
+        self._write_output_files(result)
+        return result
+
+    def _run_fixed(self) -> NEBResult:
         start_time = time.time()
         self._initialize_path()
-
-        coords_list = [struct.cartesian_coords.copy() for struct in self.all_structures]
+        # Older checkpoints contain only the materialized structures.
+        coords_list = self._fixed_coordinates
+        if coords_list is None:
+            coords_list = [s.cartesian_coords.copy() for s in self.all_structures]
+        self._fixed_coordinates = coords_list
         lat = (
             cell_with_pbc(self.initial_structure.lattice, self.initial_structure.pbc)
             if self.use_mic
@@ -409,13 +683,16 @@ class NEBEngine:
 
         last_iteration = self.start_step - 1
         is_converged = False
-        if last_iteration:
+        if last_iteration and not self._paused_audit:
             _, residual = self._audit_path(coords_list, lat, mask, last_iteration)
             is_converged = residual < self.force_tol
+            if self._transfer_terminal and not is_converged:
+                raise ValueError("Stored band is no longer converged")
 
         for iteration in range(self.start_step, self.max_iters + 1):
             if is_converged:
                 break
+            self._monitor_band(iteration, iteration - 1)
             last_iteration = iteration
             climbing_active, max_conv_f = self._audit_path(coords_list, lat, mask, iteration)
 
@@ -427,7 +704,7 @@ class NEBEngine:
             if iteration % self.print_interval == 0 or iteration == 1 or max_conv_f < self.force_tol:
                 sys.stdout.write(
                     f" {iteration:5d} | {max_conv_f:16.5e} | {e_ts:14.5f} | "
-                    f"{barrier:15.5f} | {ci_str:^5} | {dt_curr:7.3f}\n"
+                    f"{format_observable(barrier, 15, 5)} | {ci_str:^5} | {dt_curr:7.3f}\n"
                 )
                 sys.stdout.flush()
 
@@ -442,14 +719,18 @@ class NEBEngine:
                 break
 
             # 5. Advance kinematics with MaxStep displacement limits and selective pinning
-            coords_list = self.optimizer.step(coords_list, self.projected_forces, selective_mask=mask)
+            from .dyneb import advance
+
+            coords_list, active = advance(self, coords_list, self.projected_forces, mask)
+
+            self._fixed_coordinates = coords_list
 
             # 6. Update structures and evaluate new potential energies and true forces
             for k in range(1, self.n_images + 1):
                 self.all_structures[k].cartesian_coords = coords_list[k].copy()
                 if mask is not None:
                     self.all_structures[k].selective_mask = mask.copy()
-            self._evaluate_interior()
+            self._evaluate_interior(active)
 
             # Periodic checkpoint dump
             if iteration % 10 == 0:
@@ -457,6 +738,8 @@ class NEBEngine:
 
         # A budget-limited last step can update the actual path. Recompute the
         # projected forces at that final geometry, including on replay.
+        if not is_converged:
+            self._monitor_band(max(1, last_iteration), last_iteration)
         climbing_active, final_max_force = self._audit_path(
             coords_list, lat, mask, max(1, last_iteration),
         )
@@ -502,12 +785,29 @@ class NEBEngine:
         )
 
         self._save_checkpoint(last_iteration, status="completed" if is_converged else "running")
-        self._write_output_files(result)
+        # An insertion or new climbing stage starts from its own path.
+        self._fixed_coordinates = None
         return result
 
     def _write_output_files(self, result: NEBResult) -> None:
         """Serializes output deliverables: TS POSCAR, ExtXYZ trajectory, MEP table, report, and plots."""
         prefix = self.output_prefix.strip()
+
+        if self.preparation:
+            result.preparation = self.preparation.copy()
+        if result.multi_ci is not None:
+            atomic_dump_json(result.multi_ci, Path(f"{prefix}_segments.json"))
+        if result.insertions is not None:
+            atomic_dump_json({
+                "profile": "H" if self.cell else "E",
+                "converged": result.is_converged,
+                "target_interior": self.params["max_images"],
+                "saddle_prominence_eV": self.params["saddle_prominence"],
+                "insertions": result.insertions,
+                "candidates": result.saddle_candidates,
+            }, Path(f"{prefix}_autoneb.json"))
+        if result.saddle_check is not None:
+            atomic_dump_json(result.saddle_check, Path(f"{prefix}_curvature.json"))
 
         # 1. Transition State POSCAR
         result.save_transition_state_poscar(filename=str(self.ts_poscar_file))
@@ -520,6 +820,19 @@ class NEBEngine:
 
         # 4. Formatted Diagnostic Text Report
         result.save_report(filename=str(self.rep_file))
+
+        if self.cell:
+            unit = result.cell_residual_unit
+            np.savetxt(
+                f"{prefix}_cell.dat",
+                np.column_stack((
+                    result.reaction_coordinates, result.volumes, result.enthalpies,
+                    np.r_[np.nan, result.cell_residuals, np.nan],
+                    result.stresses.reshape(-1, 9),
+                )),
+                header=f"s_A V_A3 H_eV projected_residual_{unit} "
+                       "stress_eV_A3[xx xy xz yx yy yz zx zy zz]",
+            )
 
         # 5. Optional Vibrational Analysis
         if self.run_vibrational and result.is_converged:

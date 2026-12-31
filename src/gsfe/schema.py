@@ -182,6 +182,16 @@ GSFE_SPECS: List[ParamSpec] = [
         ),
     ),
     ParamSpec(
+        name="calc_polarization",
+        default=False,
+        type=bool,
+        section="GSFE",
+        description=(
+            "Sample Cartesian sheet polarization (pC/m) on the sliding grid. "
+            "Use lattice_dim=2D, mace_field and a nonperiodic normal."
+        ),
+    ),
+    ParamSpec(
         name="grid_mesh",
         default=[20, 20],
         type=list,
@@ -630,6 +640,11 @@ def resolve_gsfe_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[st
         raise ValueError('plot_tile dimensions must be positive')
     if resolved.get('contour_levels', 5) < 0:
         raise ValueError('contour_levels must be nonnegative')
+    if resolved["calc_polarization"]:
+        if resolved["path_segments"] is not None:
+            raise ValueError("calc_polarization requires grid_mesh, omit path_segments")
+        if resolved.get("potential_type", "mace_field") != "mace_field":
+            raise ValueError("calc_polarization requires potential_type=mace_field")
     return resolved
 
 

@@ -1,0 +1,24 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "steinhardt_series",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "cutoff": 3.4,
+    "l_values": [
+      4,
+      6
+    ],
+    "w_values": [
+      4,
+      6
+    ]
+  },
+  "analysis_output": "steinhardt_series_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

@@ -54,6 +54,7 @@ class SupercellSearch(ModelGeometry):
         """
         if not isinstance(deduplicate,(bool,np.bool_)):raise ValueError('deduplicate must be boolean.')
         lat_matrix = np.array(structure.lattice_vectors, dtype=float)
+        periodic = np.asarray(getattr(structure, "pbc", [True]*3), dtype=bool)
 
         prim_species = np.array(structure.atomic_species)
         n_atoms_orig = len(prim_species)
@@ -158,6 +159,8 @@ class SupercellSearch(ModelGeometry):
 
             for m3 in m3_candidates:
                 p_matrix = np.array([m1, m2, m3])
+                if not periodic.all() and (~np.any(p_matrix[:, ~periodic], axis=1)).sum() != periodic.sum():
+                    continue
                 det_raw = np.linalg.det(p_matrix)
                 det_p = int(round(abs(det_raw)))
 

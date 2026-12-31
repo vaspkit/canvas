@@ -1,0 +1,49 @@
+{
+  "analysis_version": 1,
+  "tool": "kinetic_friction",
+  "payload": {
+    "force_n": [
+      [
+        -0.2,
+        1.0,
+        0.0
+      ],
+      [
+        -0.2,
+        1.0,
+        0.0
+      ],
+      [
+        -0.2,
+        1.0,
+        0.0
+      ],
+      [
+        -0.2,
+        1.0,
+        0.0
+      ],
+      [
+        -0.2,
+        1.0,
+        0.0
+      ],
+      [
+        -0.2,
+        1.0,
+        0.0
+      ]
+    ],
+    "direction": [
+      1.0,
+      0,
+      0
+    ],
+    "normal_load_n": 2.0,
+    "speed_m_s": 3.0,
+    "area_a2": 25.0,
+    "bath": "remote",
+    "sink_power_w": 0.6,
+    "tolerance": 0.01
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "reference_version": "1.0",
+  "reference_kind": "validation_plan",
+  "description": "Two-site silicon tests signed force components and a prescribed initial velocity.",
+  "comparison_conditions": "The perturbed diamond primitive and one femtosecond of NVE dynamics test the interface. They cannot establish a diffusion coefficient.",
+  "checks": [
+    "Compare the omat_pbe energy, forces and stress at the input coordinates.",
+    "Compare both half-femtosecond steps in angstroms and metres per second."
+  ]
+}

@@ -135,6 +135,15 @@ from canvas.md.trajectory import read_pcdat, read_xdatcar
 
 __all__.extend(["trajectory_quality", "read_pcdat", "read_xdatcar"])
 
+from canvas.md.dynamics import current_spectrum, four_point_structure
+from canvas.md.events import cascade_damage, reactive_analysis
+from canvas.md.green_kubo import shear_viscosity
+from canvas.md.transport import hopping_channels
 from canvas.md.thermal import compute_thermal_conductivity, heat_correlations
+
+__all__.extend([
+    "current_spectrum", "four_point_structure", "reactive_analysis",
+    "shear_viscosity", "cascade_damage", "hopping_channels",
+])
 
 __all__.extend(["compute_thermal_conductivity", "heat_correlations"])

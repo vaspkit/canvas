@@ -25,7 +25,7 @@ CONFIG = {
     "system": {
         "task_type": "unfolding",
         "input_structure": "initial.POSCAR",
-        "pbc_dimension": 2,
+        "lattice_dim": "2D",
         "resume_calc": False,
     },
     "potential": {

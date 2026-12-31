@@ -1,4 +1,4 @@
-"""Wang non-analytic phonon correction for three-dimensional bulk insulators."""
+"""Long-range dipole corrections for insulating bulk crystals and sheets."""
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -60,3 +60,75 @@ class WangNAC:
             return None
         direction = q_cart / magnitude
         return direction @ self.born, float(direction @ self.dielectric @ direction)
+
+
+@dataclass(frozen=True)
+class SheetNAC:
+    """Long-wavelength 2D correction with isotropic dielectric surroundings."""
+
+    born: np.ndarray
+    screening_length_a: float
+    epsilon_top: float
+    epsilon_bottom: float
+    factor: float = 14.3996454784
+
+    def __post_init__(self):
+        z = np.asarray(self.born, float)
+        if (z.ndim != 3 or z.shape[1:] != (3, 3) or not np.isfinite(z).all()
+                or not np.allclose(z.sum(axis=0), 0., atol=1e-7)):
+            raise ValueError("Require charge-neutral Cartesian Born tensors.")
+        object.__setattr__(self, "born", z)
+        values = [self.epsilon_top, self.epsilon_bottom, self.factor]
+        if (not np.isfinite(values+[self.screening_length_a]).all()
+                or min(values) <= 0 or self.screening_length_a < 0):
+            raise ValueError("Use positive dielectric constants and nonnegative screening length.")
+
+    @classmethod
+    def from_file(cls, filename, primitive):
+        """Read a dedicated sheet response without a bulk dielectric tensor."""
+        from canvas.io.json_files import read_json
+
+        row = read_json(filename)
+        if (sum(primitive.pbc) != 2 or row.get("elements") != list(primitive.elements)
+                or any(k not in row for k in ("born_e", "screening_length_a",
+                                              "epsilon_top", "epsilon_bottom"))):
+            raise ValueError("Match ordered sheet elements, charges and screening.")
+        return cls(np.asarray(row["born_e"], float), float(row["screening_length_a"]),
+                   float(row["epsilon_top"]), float(row["epsilon_bottom"]))
+
+    @staticmethod
+    def reciprocal(struct):
+        """Return reciprocal rows in Å⁻¹ with periodic rows tangent to the sheet.
+
+        For the two direct lattice rows A, the sheet dual B satisfies
+        B Aᵀ = 2π I and B n = 0. Removing the normal component of the
+        3D dual leaves B Aᵀ unchanged, including for tilted vacuum vectors.
+        Keep the open row so that an invalid vacuum component cannot vanish.
+        """
+        active = np.asarray(struct.pbc, dtype=bool)
+        if active.sum() != 2:
+            raise ValueError("Sheet NAC needs two periodic axes.")
+        basis = np.array(struct.reciprocal_lattice, dtype=float, copy=True)
+        normal = basis[~active][0]
+        normal = normal / np.linalg.norm(normal)
+        basis[active] -= np.outer(basis[active] @ normal, normal)
+        return basis
+
+    def correction(self, struct, q_cart, masses):
+        """Return the mass-weighted dipole contribution in eV/(amu Å²)."""
+        lattice = np.asarray(struct.lattice)[np.asarray(struct.pbc, bool)]
+        if len(lattice) != 2:
+            raise ValueError("Sheet NAC needs two periodic axes.")
+        normal = np.cross(*lattice)
+        area = np.linalg.norm(normal)
+        if abs(q_cart @ normal) > 1e-10 * area:
+            raise ValueError("Supply an in-plane Cartesian wavevector.")
+        # Evaluate the linear long-wave kernel at the nearest in-plane
+        # reciprocal image. Equivalent q and q + G share the same correction.
+        q_cart = minimum_image(q_cart, self.reciprocal(struct), struct.pbc)
+        k = np.linalg.norm(q_cart)
+        if k == 0:
+            return np.zeros((3*len(masses),)*2)
+        charge = (q_cart/k @ self.born) / np.sqrt(masses[:, None])
+        screening = (self.epsilon_top+self.epsilon_bottom)/2 + self.screening_length_a*k
+        return (2*np.pi*self.factor*k/(area*screening))*np.outer(charge, charge)

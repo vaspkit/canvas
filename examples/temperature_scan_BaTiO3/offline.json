@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "ferroelectricity",
+    "output_prefix": "offline"
+  },
+  "ferroelectricity": {
+    "polar_trajectory": "sample_polar.extxyz",
+    "fe_mode": "temperature_scan",
+    "polar_block": 2,
+    "reversible_branch": true
+  }
+}

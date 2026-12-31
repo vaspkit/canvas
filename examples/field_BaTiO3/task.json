@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "ferroelectricity",
+    "lattice_dim": "3D",
+    "input_structure": "initial.POSCAR",
+    "output_prefix": "batio3"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_file": "../../models/MACEField-MH-1.model",
+    "dataset_type": "pt_head",
+    "tensor_dtype": "float64"
+  },
+  "ferroelectricity": {
+    "fe_mode": "field_scan",
+    "field_direction": [
+      0,
+      0,
+      1
+    ],
+    "field_values": [
+      0.001,
+      0,
+      -0.001
+    ],
+    "field_relax": "both",
+    "switch_force_tol": 0.001,
+    "switch_steps": 250
+  }
+}

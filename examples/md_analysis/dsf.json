@@ -1,0 +1,27 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "dsf",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "Ag",
+    "q_vectors": [
+      [
+        0,
+        0,
+        1
+      ]
+    ],
+    "q_coordinate": "reciprocal",
+    "part": "both",
+    "max_lag": 80,
+    "window": "hann"
+  },
+  "analysis_output": "dsf_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

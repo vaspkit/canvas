@@ -1097,9 +1097,9 @@ def demo_get_supported_formats():
 
     print("\n" + "=" * 70)
 
-def convert_si_datasets():
+def convert_si_datasets(base_dir="."):
     # Base directory containing the Si input files
-    base_dir = Path("/Users/wangvei/Desktop/iDemo/Si")
+    base_dir = Path(base_dir)
 
     poscar_path = base_dir / "POSCAR"
     chgcar_path = base_dir / "CHGCAR"

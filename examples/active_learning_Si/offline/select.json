@@ -1,0 +1,26 @@
+{
+  "active_learning_version": 2,
+  "command": "select",
+  "parameters": {
+    "trajectories": [
+      "reference/pool.extxyz"
+    ],
+    "model_paths": [
+      "initial/301.model",
+      "initial/302.model"
+    ],
+    "output_dir": "selection",
+    "lower_threshold": 0.0,
+    "upper_threshold": 10.0,
+    "budget": 2,
+    "min_frame_spacing": 1,
+    "frame_stride": 1,
+    "audit_fraction": 0.0,
+    "seed": 42,
+    "descriptor_cutoff": 5.0,
+    "descriptor_bins": 24,
+    "dataset_type": "default",
+    "device": "cpu",
+    "dtype": "float64"
+  }
+}

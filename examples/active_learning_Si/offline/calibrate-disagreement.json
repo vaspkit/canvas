@@ -1,0 +1,16 @@
+{
+  "active_learning_version": 2,
+  "command": "calibrate-disagreement",
+  "parameters": {
+    "committee": "initial/accepted_models.json",
+    "reference": "reference/pool.extxyz",
+    "output": "results/calibration.json",
+    "bin_edges": [
+      0.05,
+      0.25,
+      1.0
+    ],
+    "min_count": 1,
+    "force_error_threshold": 0.3
+  }
+}

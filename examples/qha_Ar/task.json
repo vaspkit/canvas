@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "qha",
+    "input_structure": "initial.extxyz",
+    "lattice_dim": "3D",
+    "resume_calc": false
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_cutoff": 4.9,
+    "lj_sigma": 3.405,
+    "lj_epsilon": 0.01032
+  },
+  "qha": {
+    "eos_model": "bm3",
+    "num_volumes": 7,
+    "strain_range": 0.13,
+    "relax_atoms": false,
+    "supercell_matrix": [
+      2,
+      2,
+      2
+    ],
+    "qpoint_mesh": [
+      4,
+      4,
+      4
+    ],
+    "qpoint_shift": [
+      0.25,
+      0.25,
+      0.25
+    ],
+    "finite_disp": 0.002,
+    "smearing_method": "gaussian",
+    "smearing_width": 0.07,
+    "temp_min": 0.0,
+    "temp_max": 30.0,
+    "temp_step": 15.0,
+    "pressures_gpa": [
+      0.1,
+      99.0
+    ],
+    "output_prefix": "../../benchmark/example_outputs/qha_Ar/argon"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  }
+}

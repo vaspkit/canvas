@@ -1,0 +1,23 @@
+[system]
+task_type = ferroelectricity
+input_structure = POSCAR
+lattice_dim = 3D
+output_prefix = sample
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+compute_device = cpu
+
+[ferroelectricity]
+fe_mode = local_polarization
+polar_reference = reference.vasp
+polar_supercell = [8, 1, 1]
+local_model_born = true
+polar_axis = [0, 0, 1]
+wall_axis = 0
+
+[execution]
+cpu_threads = 1

@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "site_equilibrium"
+payload = {"site_counts": [6, 4], "binding_ev": [[0.01, 0.02], [0.01, 0.02]], "temperature_k": 600, "totals": [1, 2]}

@@ -1,7 +1,7 @@
 # Force-constant symmetry and transport examples
 
 For a quick run use the [Ar cell](Ar/POSCAR) and [INI file](Ar/INPUT.in).
-For numerical checks see the [paired values](../../benchmark/transport_20261212/README.md).
+For numerical checks see the paired values (local archive `benchmark/transport_20261212/README.md`).
 The [harmonic](../../src/phonon/README.md) and
 [anharmonic](../../src/anharmonic/README.md) guides define the units,
 approximations, defaults and equations.
@@ -53,7 +53,7 @@ print(result.kappa_tensors[0])  # W/(m K) at 300 K
 
 Look for 6 → 2 IFC2 force evaluations, 954 → 54 IFC3 evaluations,
 one equilibrium evaluation and eight extra covariance checks. The
-[report](../../benchmark/transport_20261212/final/routes/ar/python/sample_report.txt)
+report (local archive `benchmark/transport_20261212/final/routes/ar/python/sample_report.txt`)
 shows the measured counts. The conductivity file contains all nine
 Cartesian components. Set `auto_plot=.TRUE.` under `[PLOT]` to
 export each property to a separate PDF with the default plot settings.
@@ -104,7 +104,7 @@ LAMMPS Python distribution providing `share/lammps/potentials/Si.sw`.
 The scripts import [the Si adapter](../anharmonic_si/si.py) and
 [the interface runner](../regression/interfaces.py). The `canvas` executable
 must sit beside the selected Python executable. See the
-[recorded versions](../../benchmark/transport_20261212/environment.txt).
+recorded versions (local archive `benchmark/transport_20261212/environment.txt`).
 The first ten lines there identify the software, followed by pre-change
 source hashes. Use a fresh output directory and run without `python -O`.
 
@@ -147,8 +147,8 @@ python report.py "$out"
   addition to file inputs and Python import. It writes each command and
   MCP request to `command.json`. For a short run after extracting Si,
   use `python routes.py "$out" "$out/si-only" si`. See the actual
-  [CLI command](../../benchmark/transport_20261212/final/routes/si/cli/command.json)
-  and [MCP request](../../benchmark/transport_20261212/final/routes/si/mcp/command.json).
+  CLI command (local archive `benchmark/transport_20261212/final/routes/si/cli/command.json`)
+  and MCP request (local archive `benchmark/transport_20261212/final/routes/si/mcp/command.json`).
   Adapt the executable and working directory to the local environment.
   The raw Ar control repeats 961 calls per entry point and takes longer.
 - [report.py](report.py) reads saved arrays and interface files, checks

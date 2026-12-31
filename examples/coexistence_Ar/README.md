@@ -18,7 +18,7 @@ in each replica's `.interfaces.json`.
 
 The 70 K and 79 K benchmark records the tracking coverage and uncertainty
 that limited the paired velocity comparison, alongside independent controls.
-[LJ stationarity and LAMMPS comparison](../../benchmark/coexistence/stationarity-ci-20261212/report.md)
+LJ stationarity and LAMMPS comparison (local archive `benchmark/coexistence/stationarity-ci-20261212/report.md`)
 
 The [matched 70 K and 79 K pilot](window_thickness/README.md) tests a longer
 observation window and a thicker solid slab against the same initial states in LAMMPS.

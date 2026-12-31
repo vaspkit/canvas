@@ -38,6 +38,19 @@ def plot_config_context(config):
         _ACTIVE_CONFIG.reset(token)
 
 
+def automatic_plot(params=None):
+    """Resolve the automatic switch separately from manual rendering."""
+    from canvas.io.values import parse_bool
+
+    params = params or {}
+    if "auto_plot" in params:
+        return parse_bool(params["auto_plot"], "auto_plot")
+    config = _ACTIVE_CONFIG.get() or load_plot_config(
+        params, launch_dir=params.get("__config_directory__")
+    )
+    return config["auto_plot"]
+
+
 def _call_config(function, args, kwargs):
     """Resolve the snapshot and settings explicitly supplied by the caller."""
     signature = inspect.signature(function)
@@ -252,6 +265,18 @@ def save_plot(figure, filename, *, plot_config=None, apply_style=True, **kwargs)
         kwargs.setdefault('bbox_inches', config['save_bbox'])
     kwargs.setdefault('pad_inches', config['save_pad_inches'])
     kwargs.setdefault('transparent', config['transparent_background'])
+    if config['plot_preset'] in {'paper_single', 'paper_double'}:
+        from matplotlib.collections import QuadMesh
+
+        if figure._suptitle is not None:
+            figure._suptitle.set_text('')
+        for axis in figure.axes:
+            for location in ('left', 'center', 'right'):
+                axis.set_title('', loc=location)
+            if kwargs['format'] == 'pdf':
+                for artist in axis.collections:
+                    if isinstance(artist, QuadMesh) and artist.get_array().size >= 10000:
+                        artist.set_rasterized(True)
     with config.context():
         if apply_style:
             _apply_figure(config, figure)

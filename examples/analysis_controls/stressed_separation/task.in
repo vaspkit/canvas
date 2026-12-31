@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "stressed_separation"
+payload = {"bulk": {"host": "Fe", "insertion_ev": 0.0, "volume_a3": [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]}, "joined": {"host": "Fe", "insertion_ev": [-0.2], "volume_a3": [[[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]], "dry_ev": 0.0, "counts": [2]}, "cleaved": {"host": "Fe", "insertion_ev": [-0.3], "volume_a3": [[[2.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]], "dry_ev": 1.0, "counts": [2]}, "saddle": {"host": "Fe", "insertion_ev": 0.4, "volume_a3": [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]}, "stress_gpa": [[1.6021766339999999, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], "area_a2": 10.0, "temperature_k": 400.0, "attempt_hz": 1000000000000.0, "h_total": 1.0}

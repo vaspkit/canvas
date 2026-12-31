@@ -1,0 +1,25 @@
+{
+  "font_family": "DejaVu Sans",
+  "line_widths": [
+    1.0
+  ],
+  "marker_symbols": [
+    "None"
+  ],
+  "marker_scale": 1.0,
+  "fill_areas": false,
+  "figure_width": 6.0,
+  "figure_height": 3.8,
+  "figure_format": "pdf",
+  "line_colors": [
+    "blue",
+    "cyan",
+    "red",
+    "magenta",
+    "orange",
+    "lawngreen",
+    "deeppink",
+    "brown",
+    "dodgerblue"
+  ]
+}

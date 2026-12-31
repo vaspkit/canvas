@@ -12,5 +12,5 @@ or additional force calculations are needed.
 | [Si quartic spring](quartic/README.md) | Three four-phonon channels in RTA |
 
 All cases use 300 K. The coarse meshes are intended for reproducibility
-checks. See the [validation report](../../benchmark/phase5c_20261213/README.md)
+checks. See the validation report (local archive `benchmark/phase5c_20261213/README.md`)
 for independent references and what the examples establish.

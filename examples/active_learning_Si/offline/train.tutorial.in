@@ -1,0 +1,7 @@
+[request]
+name = active_learning.train
+
+[parameters]
+dataset = "results/dataset"
+output = "results/trained"
+settings = {"seeds": [301, 302], "limits": {"energy_rmse": 10.0, "force_rmse": 10.0}, "training": {"reference_energies": "average", "compute_device": "cpu", "tensor_dtype": "float64", "total_epochs": 2, "batch_size": 2, "channel_width": 8, "interaction_layers": 2, "max_harmonic_l": 1, "correlation_order": 1, "cutoff_radius": 4.0, "learning_rate": 0.01, "energy_weight": 10.0, "forces_weight": 30.0, "eval_interval": 1}}

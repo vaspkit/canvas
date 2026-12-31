@@ -1,0 +1,23 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "non_affine",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "start_frame": 0,
+    "end_frame": 100,
+    "cutoff": 3.4,
+    "axes": [
+      0,
+      1,
+      2
+    ]
+  },
+  "analysis_output": "non_affine_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

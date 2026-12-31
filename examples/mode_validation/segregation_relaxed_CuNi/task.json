@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "segregation",
+    "input_structure": "Cu_Sigma5.vasp",
+    "pbc_dimension": 3
+  },
+  "potential": {
+    "potential_type": "eam",
+    "potential_file": "CuNi.eam.alloy"
+  },
+  "plot": {
+    "auto_plot": false
+  },
+  "segregation": {
+    "reference_site": 31,
+    "dopant": "Ni",
+    "defect_sites": [
+      1,
+      11,
+      21,
+      31,
+      41,
+      51,
+      61,
+      71,
+      81,
+      91,
+      101,
+      111,
+      121,
+      131,
+      141,
+      151,
+      2,
+      3
+    ],
+    "relax_atoms": true,
+    "force_tol": 0.0001,
+    "max_iters": 500,
+    "output_prefix": "sample"
+  }
+}

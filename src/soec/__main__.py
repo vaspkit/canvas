@@ -14,7 +14,7 @@ from canvas.soec.engine import SOECEngine
 from canvas.soec.schema import resolve_soec_params
 from canvas.io.config import read_input
 from canvas.core.structure import read_poscar
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 
 
 def main() -> None:

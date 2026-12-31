@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "defect",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "eam",
+    "potential_file": "Al_zhou.eam.alloy"
+  },
+  "plot": {
+    "auto_plot": false
+  },
+  "defect": {
+    "defect_type": "dumbbell",
+    "supercell": [
+      2,
+      2,
+      2
+    ],
+    "relax_atoms": false,
+    "output_prefix": "dumbbell",
+    "dumbbell_axis": [
+      1,
+      0,
+      0
+    ],
+    "split_distance": 2.0,
+    "select_atoms": "1"
+  }
+}

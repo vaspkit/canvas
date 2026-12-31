@@ -1,0 +1,13 @@
+[system]
+task_type = "diffusion"
+input_structure = "POSCAR"
+lattice_dim = "3D"
+
+[diffusion]
+site_type = "explicit"
+sites = [[0.0, 0.0, 0.5]]
+temperature_k = 700.0
+kmc_steps = 1000
+random_seed = 42
+lags_s = [2e-13, 4e-13, 6e-13]
+hops = [[1, 1, 1, 0, 0, 0.0, 0.0, 1000000000000.0], [1, 1, 0, 1, 0, 0.0, 0.0, 1000000000000.0], [1, 1, 1, 1, 0, 0.0, 0.0, 1000000000000.0], [1, 1, 0, 0, 1, 0.0, 0.0, 250000000000.0]]

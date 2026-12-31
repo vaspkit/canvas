@@ -13,7 +13,7 @@ mkdir "$out/quickstart"
 (cd "$out/quickstart" && python "$scripts/run.py")
 ```
 
-The following reproduces the [paired results](../../benchmark/si_ifc3_20261212/README.md).
+The following reproduces the paired results (local archive `benchmark/si_ifc3_20261212/README.md`).
 Each extraction writes a fresh directory. Keep the files for subsequent
 checks. The comparison uses fully enumerated grids and can take time.
 
@@ -55,4 +55,4 @@ schedule. Use the same phono3py reference for both transport comparisons.
 For a second system run `python argon.py "$out/ar"` in this directory with
 a fresh destination. It compares unreduced and reduced FCC Ar with
 phono3py and invokes all five routes with live LJ displacements.
-See the [paired results](../../benchmark/si_ifc3_20261212/reduction/README.md).
+See the paired results (local archive `benchmark/si_ifc3_20261212/reduction/README.md`).

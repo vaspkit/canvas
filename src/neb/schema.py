@@ -35,6 +35,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 import numpy as np
 
+from canvas.io.values import normalize_selector_value as _normalize_selector_value
+
+from canvas.potentials.derivatives import derivative_spec, requested_method
+from canvas.io.risk import resolve_risk, risk_specs
 from canvas.io.schema import (
     ParamSpec,
     specs_to_aliases,
@@ -44,13 +48,115 @@ from canvas.io.schema import (
 # Autonomous discovery metadata for dynamic CLI catalog reflection
 TASK_NAME: str = "neb"
 TASK_ALIASES = ('ci_neb', 'climbing_image', 'transition_state')
-TASK_DESCRIPTION: str = "Climbing Image Nudged Elastic Band (CI-NEB) reaction barrier exploration"
+TASK_DESCRIPTION: str = "Fixed-cell and solid-state NEB with optional climbing image"
 
 # ==============================================================================
 # Canonical Parameter Specifications for Nudged Elastic Band (NEB) Workflows
 # ==============================================================================
 
+CELL_DEFAULTS = {
+    "variable_cell": False,
+    "target_pressure": 0.0,
+    "stress_tol": 0.01,
+    "in_plane_stress_tol": 0.01,
+    "max_strain_step": 0.02,
+}
+
+PREPARATION_SPECS = [
+    ParamSpec(name=name, default="input", type=str, choices=["input", "auto"],
+              section="NEB", category="Endpoint preparation",
+              description=description)
+    for name, description in (
+        ("atom_mapping", "Preserve input order or match same-species atoms."),
+        ("cell_mapping", "Preserve input basis or search periodic basis maps."),
+    )
+] + [
+    ParamSpec(name=name, default=False, type=bool, section="NEB",
+              category="Path validation", description=description)
+    for name, description in (
+        ("auto_relax", "Relax both endpoints before interpolating."),
+        ("check_endpoints", "Require stationary endpoints before running."),
+        ("check_initial_path", "Check initial images for short contacts."),
+        ("check_saddle", "Inspect joint SSNEB endpoint and saddle curvatures."),
+    )
+] + [
+    ParamSpec("min_distance_ratio", 0.7, float, section="NEB",
+              description="Minimum contact relative to the closer endpoint pair."),
+    ParamSpec("curvature_tol", 1e-4, float, section="NEB",
+              description="Unresolved curvature threshold in eV/Å²."),
+]
+
+AUTO_SPECS = [
+    ParamSpec("dyneb", False, bool, section="NEB",
+              description="Hold locally converged images until reactivated."),
+    ParamSpec("downhill_check", False, bool, section="NEB",
+              description="Relax both signs of each unstable multi-CI mode."),
+    ParamSpec("downhill_step", .05, float, section="NEB",
+              description="Initial downhill displacement in band coordinates (Å)."),
+    ParamSpec("downhill_steps", [], list, section="NEB",
+              description="Additional distinct downhill amplitudes in Å."),
+    ParamSpec("vibration_atoms", "", str, section="NEB",
+              description="Multi-CI mode centers, one-based indices or species."),
+    ParamSpec("vibration_workers", 1, int, section="NEB",
+              description="CPU workers for fixed-cell Hessians only."),
+    ParamSpec("cache_hessian", False, bool, section="NEB",
+              description="Checkpoint completed central-difference pairs."),
+    ParamSpec("vibration_radius", 0., float, section="NEB",
+              description="Shell radius around vibration_atoms (Å)."),
+    ParamSpec("wigner", False, bool, section="NEB",
+              description="Report second-order tunneling factors for harmonic rates."),
+    ParamSpec("vibration_masses", [], list, section="NEB",
+              description="Optional isotope masses (amu) in path atom order."),
+    ParamSpec("rate_model", "htst", str, choices=["htst", "vineyard"],
+              section="NEB", description="Quantum HTST or classical Vineyard."),
+
+    ParamSpec("multi_ci", False, bool, section="NEB",
+              description="Refine and verify all resolved path peaks and minima."),
+    ParamSpec("rate_temperatures", [], list, section="NEB",
+              description="Positive temperatures (K) for multi-CI harmonic rates."),
+    ParamSpec("auto_neb", False, bool, aliases=("autoneb",), section="NEB",
+              description="Refine a converged band one image at a time."),
+    ParamSpec("max_images", 11, int, section="NEB",
+              description="Target interior image count for AutoNEB."),
+    ParamSpec("space_energy_ratio", 0.5, float, section="NEB",
+              description="Geometry versus energy gap decision threshold."),
+    ParamSpec("saddle_prominence", 0., float, section="NEB",
+              description="Minimum sampled peak prominence in eV per cell."),
+]
+
 NEB_SPECS: List[ParamSpec] = [
+    *risk_specs("NEB"),
+    ParamSpec("checkpoint_file", "checkpoint.json", str, section="NEB",
+              is_path=True, description="Path to the band checkpoint."),
+    derivative_spec(TASK_NAME),
+    *AUTO_SPECS,
+    *PREPARATION_SPECS,
+    ParamSpec(
+        name="variable_cell", default=CELL_DEFAULTS["variable_cell"],
+        type=bool, section="NEB", category="Solid-state NEB",
+        description="Optimize the cell and atoms jointly (SSNEB).",
+    ),
+    ParamSpec(
+        name="target_pressure", default=CELL_DEFAULTS["target_pressure"],
+        type=float, section="NEB", category="Solid-state NEB",
+        description="Bulk hydrostatic pressure in GPa, positive for compression.",
+    ),
+    ParamSpec(
+        name="stress_tol", default=CELL_DEFAULTS["stress_tol"],
+        type=float, section="NEB", category="Solid-state NEB",
+        description="Projected bulk cell tolerance in GPa.",
+    ),
+    ParamSpec(
+        name="in_plane_stress_tol", default=CELL_DEFAULTS["in_plane_stress_tol"],
+        type=float, section="NEB", category="Solid-state NEB",
+        description="Projected slab stress tolerance in N/m.",
+    ),
+    ParamSpec(
+        name="max_strain_step", default=CELL_DEFAULTS["max_strain_step"],
+        type=float, section="NEB", category="Solid-state NEB",
+        description="Maximum Frobenius norm of a log strain increment.",
+    ),
+
     # --------------------------------------------------------------------------
     # Category 1: Boundary States & Band Discretization
     # --------------------------------------------------------------------------
@@ -204,11 +310,11 @@ NEB_SPECS: List[ParamSpec] = [
         name="optimizer_type",
         default="fire",
         type=str,
-        choices=["fire", "quickmin"],
+        choices=["fire", "quickmin", "fire2", "lbfgs"],
         aliases=("optimizer", "opt_method", "algorithm", "method", "neb_method"),
         section="NEB",
         category="4. Convergence Criteria & Optimizers",
-        description="Path minimization algorithm: 'fire' (Fast Inertial Relaxation Engine) or 'quickmin' (damped velocity projection).",
+        description="Path minimization algorithm: fire, quickmin, fire2 or lbfgs.",
     ),
     ParamSpec(
         name="force_tol",
@@ -342,7 +448,7 @@ NEB_SPECS: List[ParamSpec] = [
         aliases=("delta_vib", "hessian_step"),
         section="NEB",
         category="6. Checkpointing, Kinetics & Deliverables",
-        description="Finite-difference Cartesian step size (Angstrom) for Hessian construction. [Active only when run_vibrational=True].",
+        description="Finite-difference Cartesian step size (Angstrom) for Hessian construction. [For vibrations or check_saddle].",
     ),
     ParamSpec(
         name="freq_cutoff_thz",
@@ -409,30 +515,6 @@ _SELECTOR_STR_KEYS = (
 )
 
 
-def _normalize_selector_value(val: Any) -> Optional[str]:
-    """
-    Normalizes user-supplied AtomSelector arguments (str, list, tuple, or ndarray)
-    into a bracket-free string compatible with AtomSelector.resolve_groups()
-    and AtomSelector.parse_range().
-    """
-    if val is None:
-        return None
-    if isinstance(val, str):
-        cleaned = val.strip()
-        if not cleaned or cleaned.lower() in ("none", "null"):
-            return None
-        return cleaned
-    if isinstance(val, (list, tuple, np.ndarray)):
-        if len(val) == 0:
-            return None
-        if isinstance(val[0], (list, tuple, np.ndarray)):
-            channels = [
-                ", ".join(str(item).strip() for item in sub if str(item).strip())
-                for sub in val
-            ]
-            return " ; ".join(ch for ch in channels if ch) or None
-        return ", ".join(str(x).strip() for x in val if str(x).strip()) or None
-    return str(val).strip()
 
 
 def resolve_neb_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -476,8 +558,82 @@ def resolve_neb_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
                 and not np.isfinite(params[spec.name])):
             raise ValueError(f"[NEB Schema] '{spec.name}' must be finite.")
 
+    for key in ("atom_mapping", "cell_mapping"):
+        params[key] = str(params[key]).lower()
+        if params[key] not in ("input", "auto"):
+            raise ValueError(f"{key} must be input or auto")
+    if not 0 < params["min_distance_ratio"] <= 1:
+        raise ValueError("min_distance_ratio must be in (0, 1]")
+    if params["multi_ci"] and not params["climb_image"]:
+        raise ValueError("multi_ci requires climb_image=true")
+    if params["check_saddle"] or params["multi_ci"]:
+        if not params["multi_ci"] and (
+            not params["variable_cell"] or not params["climb_image"]
+        ):
+            raise ValueError("check_saddle requires climbing-image SSNEB")
+        if params["vib_step_size"] <= 0 or params["curvature_tol"] <= 0:
+            raise ValueError("Use positive vib_step_size and curvature_tol")
+    if params["variable_cell"]:
+        if params["target_pressure"] is None:
+            raise ValueError("SSNEB requires a numeric target_pressure")
+        for key in ("stress_tol", "in_plane_stress_tol", "max_strain_step"):
+            if params[key] is None or params[key] <= 0:
+                raise ValueError(f"SSNEB requires positive {key}")
+        if params["run_vibrational"]:
+            raise ValueError("SSNEB requires run_vibrational=false (cell modes)")
+    elif params.get("target_pressure"):
+        raise ValueError("NEB target_pressure requires variable_cell=true")
+
     # Strict type casting and physical boundary verification
     params["image_count"] = int(params["image_count"])
+    for spec in AUTO_SPECS:
+        if params[spec.name] is None:
+            raise ValueError(f"{spec.name} cannot be null")
+    temps = [float(t) for t in params["rate_temperatures"]]
+    if temps and not (params["multi_ci"] or params["downhill_check"]):
+        raise ValueError("rate_temperatures requires multi_ci or downhill_check")
+    if any(not np.isfinite(t) or t <= 0 for t in temps) or len(set(temps)) != len(temps):
+        raise ValueError("Use unique, finite positive rate_temperatures in K")
+    params["rate_temperatures"] = temps
+    if (params["wigner"] or params["vibration_masses"]) and not temps:
+        raise ValueError("Isotopes and Wigner factors require rate_temperatures")
+    masses = np.asarray(params["vibration_masses"], float)
+    if masses.ndim != 1 or not np.isfinite(masses).all() or np.any(masses <= 0):
+        raise ValueError("Use finite positive vibration_masses in amu")
+    params["vibration_masses"] = masses.tolist()
+    if params["rate_model"] not in ("htst", "vineyard"):
+        raise ValueError("Unknown rate_model")
+    if params["rate_model"] == "vineyard" and not temps:
+        raise ValueError("Vineyard requires rate_temperatures")
+    for name in ("downhill_step", "vibration_radius"):
+        if not np.isfinite(params[name]) or params[name] < 0:
+            raise ValueError(f"Invalid {name}")
+    steps = np.asarray(params["downhill_steps"], float)
+    if (steps.ndim != 1 or not np.isfinite(steps).all() or np.any(steps <= 0)
+            or len(set(steps) | {params["downhill_step"]}) != len(steps) + 1):
+        raise ValueError("Expected distinct positive finite downhill steps")
+    if steps.size and not params["downhill_check"]:
+        raise ValueError("downhill_steps requires downhill_check")
+    params["downhill_steps"] = steps.tolist()
+    if not params["downhill_step"]:
+        raise ValueError("downhill_step must be positive")
+    if params["vibration_workers"] < 1:
+        raise ValueError("Positive vibration_workers required")
+    if params["vibration_workers"] > 1 and params["variable_cell"]:
+        raise ValueError("CPU Hessian workers require fixed cells")
+    if (params["vibration_workers"] > 1 or params["cache_hessian"]) and not (
+            params["multi_ci"] or params["downhill_check"] or params["check_saddle"]):
+        raise ValueError("Enable stationary-point curvature analysis")
+    if params["vibration_radius"] and not params["vibration_atoms"]:
+        raise ValueError("vibration_radius requires vibration_atoms")
+    if params["downhill_check"] and not params["climb_image"]:
+        raise ValueError("Downhill checks require climbing images")
+    if params["vibration_atoms"] and not (params["downhill_check"] or params["multi_ci"]):
+        raise ValueError("Local vibration checks require multi_ci or downhill_check")
+    if params["auto_neb"] and params["max_images"] <= params["image_count"]:
+        raise ValueError("AutoNEB requires max_images > image_count (interior)")
+    if params["space_energy_ratio"] < 0 or params["saddle_prominence"] < 0:
+        raise ValueError("space_energy_ratio and saddle_prominence must be >= 0")
     if params["image_count"] < 1:
         raise ValueError(f"[NEB Schema] 'image_count' must be >= 1 (received: {params['image_count']}).")
 
@@ -514,9 +670,9 @@ def resolve_neb_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
         )
 
     params["optimizer_type"] = str(params["optimizer_type"]).strip().lower()
-    if params["optimizer_type"] not in ("fire", "quickmin"):
+    if params["optimizer_type"] not in ("fire", "quickmin", "fire2", "lbfgs"):
         raise ValueError(
-            f"[NEB Schema] Unsupported optimizer_type '{params['optimizer_type']}'. Choose 'fire' or 'quickmin'."
+            f"[NEB Schema] Unsupported optimizer_type '{params['optimizer_type']}'. Choose fire, quickmin, fire2 or lbfgs."
         )
 
     params["spline_method"] = str(params["spline_method"]).strip().lower()
@@ -575,6 +731,8 @@ def resolve_neb_params(user_params: Optional[Dict[str, Any]] = None) -> Dict[str
     params["neb_method"] = params["optimizer_type"]
     params["optimizer"] = params["optimizer_type"]
 
+    params["derivative_method"] = requested_method(params)
+    resolve_risk(params)
     return params
 
 

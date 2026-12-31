@@ -14,7 +14,7 @@ from canvas.eos.engine import EOSEngine
 from canvas.eos.schema import resolve_eos_params
 from canvas.io.config import read_input
 from canvas.core.structure import read_poscar
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 
 
 # One definition also supplies the configuration-mode override parser.

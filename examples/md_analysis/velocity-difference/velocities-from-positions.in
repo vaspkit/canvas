@@ -1,0 +1,15 @@
+[request]
+name = md.velocity_spectrum
+trajectories = ["agi.extxyz"]
+plot = true
+plot_config_file = "plot.json"
+analysis_output = "results/analysis.json"
+
+[analysis_params]
+selection = "Ag"
+source = "difference"
+max_lag = 100
+quantity = "both"
+
+[trajectory_options]
+frame_spacing = 10.0

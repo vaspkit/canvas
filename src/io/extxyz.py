@@ -13,6 +13,16 @@ HEADER = re.compile(
 )
 
 
+def parse_pbc(text, location):
+    """Validate three periodic flags with the same grammar for every reader."""
+    words = text.lower().split()
+    if len(words) != 3 or any(
+        w not in ("t", "f", "true", "false", "1", "0") for w in words
+    ):
+        raise ValueError(f"{location}: Malformed ExtXYZ PBC flags {text!r}")
+    return tuple(w in ("t", "true", "1") for w in words)
+
+
 def read_frames(filename):
     """Yield validated frame dictionaries without inventing missing labels."""
     source = (nullcontext(filename) if hasattr(filename, "readline")
@@ -44,13 +54,7 @@ def read_frames(filename):
             if periodic_text is None:
                 pbc = (lattice_text is not None,) * 3
             else:
-                words = periodic_text.split()
-                if len(words) != 3 or any(
-                    w.lower() not in ("t", "f", "true", "false", "1", "0")
-                    for w in words
-                ):
-                    raise ValueError("Malformed ExtXYZ PBC flags")
-                pbc = tuple(w.lower() in ("t", "true", "1") for w in words)
+                pbc = parse_pbc(periodic_text, filename)
             descriptor = info.pop("Properties", "species:S:1:pos:R:3").split(":")
             if len(descriptor) % 3:
                 raise ValueError("Malformed ExtXYZ property descriptor")

@@ -94,6 +94,6 @@ phase and size dependence before using any temperature as a melting estimate.
 The same-start pair counts as one preparation. No NPH estimate enters
 the production velocity-bracket fit.
 
-See the [recorded comparison](../../../benchmark/coexistence/eam-al-pilot-20261212/report.md),
+See the recorded comparison (local archive `benchmark/coexistence/eam-al-pilot-20261212/report.md`),
 [NIST calculations for the Mendelev model](https://www.ctcms.nist.gov/potentials/entry/2008--Mendelev-M-I-Kramer-M-J-Becker-C-A-Asta-M--Al/2008--Mendelev-M-I--Al--LAMMPS--ipr1.html)
 and [experimental fusion temperature](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7429905&Mask=586).

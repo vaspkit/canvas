@@ -1,0 +1,39 @@
+# The lateral periodicity matches the archived four-cell Al pilot.
+units metal
+atom_style atomic
+boundary p p p
+lattice fcc 4.137986466405283
+region box block 0 6 0 6 0 20
+create_box 1 box
+create_atoms 1 box
+pair_style eam/fs/opt
+pair_coeff * * ${pot} Al
+mass 1 26.981538
+neighbor 0.5 bin
+neigh_modify delay 0 every 1 check yes
+timestep 0.002
+thermo 100
+thermo_style custom step temp pe etotal press pxx pyy pzz lx lz
+thermo_modify flush yes norm no format float %.12g
+velocity all create 930 372581 mom yes rot no dist gaussian
+fix warm all nvt temp 930 930 0.15
+run 750
+unfix warm
+# Pin the lower 16 of 40 planes during melting to allow some regrowth.
+region base block INF INF INF INF INF 7.75 units lattice
+group solid region base
+group mobile subtract all solid
+velocity solid set 0 0 0
+fix integrate mobile nve
+fix heat mobile langevin 2300 2300 0.1 824071
+run 1500
+unfix heat
+fix cool mobile langevin 930 930 0.1 635903
+run 750
+unfix cool
+unfix integrate
+velocity all create 930 472369 mom yes rot no dist gaussian
+fix settle all npt temp 930 930 0.15 z 0 0 0.8 fixedpoint 0 0 0
+run 1500
+unfix settle
+write_data parent.data nocoeff

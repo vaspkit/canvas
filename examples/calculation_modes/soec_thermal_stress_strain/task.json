@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "soec",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "eam",
+    "potential_file": "Al_zhou.eam.alloy"
+  },
+  "soec": {
+    "temperature_k": 300.0,
+    "thermal_method": "stress_strain",
+    "thermal_npt_steps": 0,
+    "thermal_nvt_steps": 96,
+    "thermal_sample_interval": 2,
+    "thermal_seed": 617,
+    "discard_fraction": 0.3,
+    "timestep_fs": 1.0,
+    "num_points": 4,
+    "strain_range": 0.001,
+    "directional_analysis": false,
+    "output_prefix": "result"
+  },
+  "execution": {
+    "cpu_threads": 1
+  },
+  "plot": {
+    "auto_plot": false
+  }
+}

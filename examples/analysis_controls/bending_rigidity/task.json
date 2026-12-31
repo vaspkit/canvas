@@ -1,0 +1,22 @@
+{
+  "analysis_version": 1,
+  "tool": "bending_rigidity",
+  "payload": {
+    "curvatures": [
+      -0.1,
+      0,
+      0.1
+    ],
+    "energies_ev": [
+      0.2,
+      0.01,
+      0.22
+    ],
+    "area_a2": 20,
+    "membrane_ev": [
+      0.01,
+      0.01,
+      0.01
+    ]
+  }
+}

@@ -26,6 +26,7 @@ File Capabilities & Architecture Overview:
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
@@ -34,11 +35,19 @@ from canvas.anharmonic.result import AnharmonicResult
 from canvas.anharmonic.scattering import ThreePhononScatteringEngine
 from canvas.anharmonic.triplets import AnharmonicTripletEngine
 from canvas.core.builder import StructureBuilder
+from canvas.core.execution import (
+    _force_worker_session,
+    current_execution,
+    force_evaluator,
+    validate_execution_support,
+)
 from canvas.core.structure import Structure
+from canvas.io.values import parse_bool
 from canvas.phonon.displacement import DisplacementRunner
 from canvas.phonon.force_constants import StrictForceConstants
 from canvas.potentials.base import BasePotential
 from canvas.potentials.capabilities import check_applicability
+from canvas.sscha.checkpoint import IterationCheckpoint
 from canvas.sscha.correlation import SupercellCorrelationMatrix
 from canvas.sscha.ensemble import StochasticFCExtractor
 from canvas.sscha.result import SSCHAResult
@@ -77,6 +86,9 @@ class SSCHAEngine:
         raw_params = dict(params or {})
         raw_params.update(kwargs)
         self.params: Dict[str, Any] = resolve_sscha_params(raw_params)
+        from canvas.io.plot_runtime import automatic_plot
+
+        self._auto_plot = automatic_plot(raw_params)
 
         self.primitive: Structure = Structure.coerce(struct).copy()
         self.potential: BasePotential = potential
@@ -244,17 +256,26 @@ class SSCHAEngine:
         )
         inv_lat = np.linalg.inv(self.supercell.lattice)
 
-        for k in range(n_snaps):
-            snap = self.supercell.copy()
-            new_cart = base_cart + displacements[k]
-            snap.cartesian_coords = new_cart
-            if hasattr(snap, "cart_coords"):
-                snap.cart_coords = new_cart
-            if hasattr(snap, "positions"):
-                snap.positions = new_cart
-            snap.frac_coords = new_cart @ inv_lat
-            _, f_k, _ = self.potential.compute(snap)
-            forces[k] = f_k
+        def snapshots():
+            for displacement in displacements:
+                snap = self.supercell.copy()
+                new_cart = base_cart + displacement
+                snap.cartesian_coords = new_cart
+                if hasattr(snap, "cart_coords"):
+                    snap.cart_coords = new_cart
+                if hasattr(snap, "positions"):
+                    snap.positions = new_cart
+                snap.frac_coords = new_cart @ inv_lat
+                yield snap
+
+        # Antithetic pairs and their order are determined by the parent RNG.
+        # Do not update the centroid or Hessian until all (N_sc,3) forces arrive.
+        with force_evaluator(self.potential, self.params) as evaluate:
+            results = evaluate(snapshots())
+            for k in range(n_snaps):
+                forces[k] = DisplacementRunner._validate_force_array(
+                    next(results), self.supercell.num_atoms, f"SSCHA sample {k}"
+                )
 
         return forces
 
@@ -295,10 +316,30 @@ class SSCHAEngine:
             Container encapsulating renormalized force constants, convergence
             diagnostics, spectra, and optional BTE thermal transport results.
         """
+        validate_execution_support(self.params, "sscha")
+        with ExitStack() as forces:
+            forces.enter_context(_force_worker_session(self.potential))
+            return self._run_iterations(forces)
+
+    def _run_iterations(self, force_session):
+        """Keep the model fixed across the initial Hessian and all samples."""
         # ------------------------------------------------------------------
         # Step 0: Structural Pre-Relaxation (if auto_relax is enabled)
         # ------------------------------------------------------------------
-        if self.params.get("auto_relax", False):
+        prefix = self.output_prefix if self.fc2_0k_data is not None else ""
+        default_file = f"{prefix}_checkpoint.json" if prefix else "checkpoint.json"
+        init_runner = DisplacementRunner(
+            primitive=self.primitive,
+            potential=self.potential,
+            supercell_scaling=self.supercell_scaling.tolist(),
+            disp_delta=self.init_disp_delta,
+            asr_mode="simple",
+            resume_calc=parse_bool(self.params.get("resume_calc", False), "resume_calc"),
+            checkpoint_file=self.params.get("checkpoint_file") or default_file,
+        )
+        init_runner.execution_params = current_execution(self.params)
+        checkpoint = IterationCheckpoint(self, init_runner)
+        if self.params.get("auto_relax", False) and not checkpoint.resuming:
             sys.stdout.write(
                 f">>> [SSCHAEngine] Pre-relaxing primitive cell "
                 f"(force_tol={self.params.get('force_tol', 1e-4):.1e} eV/Å)...\n"
@@ -312,11 +353,14 @@ class SSCHAEngine:
                 params={
                     "force_tol": self.params.get("force_tol", 1e-4),
                     "relax_cell": self.params.get("relax_cell", False),
+                    "auto_plot": self._auto_plot,
                 },
             )
             rel_res = relax_engine.run()
             self.primitive = rel_res.structure.copy()
 
+        checkpoint.prepare(self.primitive)
+        if self.params.get("auto_relax", False):
             m_mat = (
                 np.diag(self.supercell_scaling)
                 if self.supercell_scaling.ndim == 1
@@ -344,14 +388,12 @@ class SSCHAEngine:
                 f"{self.supercell.num_atoms}-atom supercell...\n"
             )
             sys.stdout.flush()
-            init_runner = DisplacementRunner(
-                primitive=self.primitive,
-                potential=self.potential,
-                supercell_scaling=self.supercell_scaling.tolist(),
-                disp_delta=self.init_disp_delta,
-                asr_mode="simple",
-                resume_calc=False,
-            )
+            init_runner.primitive = self.primitive
+            if (
+                "history" in checkpoint.state
+                and not init_runner.checkpoint_file.is_file()
+            ):
+                raise ValueError("SSCHA resume requires the harmonic checkpoint")
             self.fc2_0k_data = init_runner.run()
 
         # Safely extract 2nd-order force constant array using canonical `ifc`
@@ -382,6 +424,22 @@ class SSCHAEngine:
         history_max_mean_force: List[float] = []
         history_force_error: List[float] = []
         history_rms_disp: List[float] = []
+        histories = (
+            history_iter, history_min_freq, history_max_freq, history_rms_dfreq,
+            history_max_mean_force, history_force_error, history_rms_disp,
+        )
+        if checkpoint.restore(self, fc2_arr_0k, histories):
+            fc2_full = checkpoint.arrays["fc2"]
+            prev_freqs = checkpoint.arrays["frequencies"]
+            force_bound = checkpoint.state["force_bound"]
+            converged = checkpoint.state["converged"]
+            if self.extract_fc3 and (converged or len(history_iter) == self.max_iters):
+                last_disps = checkpoint.arrays["u"]
+                last_forces = checkpoint.arrays["f"]
+                last_upsilon = checkpoint.arrays["precision"]
+            sys.stdout.write(
+                f">>> [SSCHAEngine] Restored {len(history_iter)} iterations.\n"
+            )
 
         # ------------------------------------------------------------------
         # Step 2: Self-Consistent Quantum Loop (Strict 80-Column Layout)
@@ -397,7 +455,9 @@ class SSCHAEngine:
         sys.stdout.write("-" * 80 + "\n")
         sys.stdout.flush()
 
-        for iteration in range(1, self.max_iters + 1):
+        for iteration in range(len(history_iter) + 1, self.max_iters + 1):
+            if converged:
+                break
             corr = SupercellCorrelationMatrix(
                 self.supercell, fc2_full, cutoff_frequency_thz=self.cutoff_freq_thz
             )
@@ -485,7 +545,7 @@ class SSCHAEngine:
             last_forces = forces
             last_upsilon = corr.upsilon_matrix
 
-            if (
+            converged = bool(
                 iteration > 1
                 and rms_df < self.freq_tol
                 and np.all(corr.internal_frequencies_thz > 0.0)
@@ -495,23 +555,30 @@ class SSCHAEngine:
                     not self.relax_positions
                     or force_bound <= float(self.params["force_tol"])
                 )
-            ):
-                converged = True
+            )
+            checkpoint.save(
+                self, histories, fc2_full, prev_freqs, force_bound, converged,
+                (last_disps, last_forces, last_upsilon),
+            )
+            if converged:
                 sys.stdout.write("-" * 80 + "\n")
                 sys.stdout.write(
                     f">>> [SSCHAEngine] Self-consistency converged at iteration {iteration}!\n"
                 )
                 sys.stdout.flush()
                 break
-        else:
+        if not converged:
             sys.stdout.write("-" * 80 + "\n")
             sys.stdout.write(
                 f">>> [SSCHAEngine] Reached maximum iterations ({self.max_iters}).\n"
             )
             sys.stdout.flush()
 
-        # Symmetrize and fold converged full FC2 back into compact representation
-        fc2_full, fc2_compact = self._symmetrize_fc2_translations(fc2_full)
+        # Both the mixed iterate and a restored checkpoint already contain
+        # the projected Hessian used for prev_freqs. A second projection
+        # changes roundoff at the translational null space. Preserve that
+        # exact (Ns, 3, Ns, 3) tensor and extract only the home-cell rows.
+        fc2_compact = fc2_full[self.ref_sc_indices].copy()
 
         # Strictly instantiate StrictForceConstants with matching canonical arguments
         renormalized_fc2_data = StrictForceConstants(
@@ -524,6 +591,9 @@ class SSCHAEngine:
         )
 
         # ------------------------------------------------------------------
+        # Release worker models before any scattering workers are created.
+        force_session.close()
+
         # Step 3: Extract Stochastic Finite-Temperature IFC3 (if enabled)
         # ------------------------------------------------------------------
         ifc3_compact = None
@@ -570,6 +640,7 @@ class SSCHAEngine:
                 temperatures=[self.temperature_k],
                 smearing_width=self.smearing_width,
             )
+            scat_engine._execution_params = current_execution(self.params)
             scat_data = scat_engine.run()
             anh_res = AnharmonicResult(
                 primitive=self.primitive,
@@ -598,7 +669,7 @@ class SSCHAEngine:
             )
             if hasattr(anh_res, "save_scattering_dat"):
                 anh_res.save_scattering_dat(f"{p}bte_scattering.dat")
-            if hasattr(anh_res, "plot"):
+            if self._auto_plot and hasattr(anh_res, "plot"):
                 anh_res.plot(f"{p}bte_summary.pdf")
 
         # ------------------------------------------------------------------
@@ -624,6 +695,9 @@ class SSCHAEngine:
             history_max_mean_force=history_max_mean_force,
             history_rms_disp=history_rms_disp,
             anharmonic_result=anh_res,
+            seed=int(self.params["seed"]),
+            pool_identity=(checkpoint.pool_identity + "/" + checkpoint.state["trial"]
+                           if checkpoint.pool_identity else None),
         )
 
         result.save_fc2_npz(f"{p}force_constants_2nd.npz")
@@ -643,7 +717,8 @@ class SSCHAEngine:
                     "SCHA auxiliary frequencies are not a free-energy Hessian "
                     "or physical spectral frequencies.\n"
                 )
-        result.plot(plot_file)
+        if self._auto_plot:
+            result.plot(plot_file)
 
         return result
 

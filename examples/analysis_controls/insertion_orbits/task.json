@@ -1,0 +1,16 @@
+{
+  "analysis_version": 1,
+  "tool": "insertion_orbits",
+  "payload": {
+    "site_count": 4,
+    "occupancy": 2,
+    "permutations": [
+      [
+        1,
+        2,
+        3,
+        0
+      ]
+    ]
+  }
+}

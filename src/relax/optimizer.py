@@ -11,10 +11,9 @@ Theoretical Foundations & Computational Mechanics:
    energy extrapolation catastrophes), both cell and atomic degrees of freedom are
    consistently scaled to real-space Cartesian units (Angstroms):
        x_cell  = Logarithmic Frechet strain scaled by L_scale = V_0^(1/3)
-       x_atoms = S * L_scale
-   This ensures that all optimization variables possess dimensions of Angstroms,
-   all gradient components possess dimensions of eV/Angstrom, and L-BFGS operates
-   on a strictly conditioned Hessian with uniform step dynamics.
+       x_atoms = S * L_scale for joint relaxation. Fixed-cell L-BFGS
+       uses each row length to scale its fractional component. The resulting
+       gradient projects Cartesian forces onto the corresponding unit vectors.
 
 2. Feasible Geometry and Backtracking:
    Trial cells are checked for degeneracy, pair overlap, and periodic self-image
@@ -30,12 +29,14 @@ import sys
 import itertools
 from collections import OrderedDict
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 from scipy.optimize import minimize
+from scipy.spatial import cKDTree
 
 from canvas.constants import EV_PER_ANGSTROM_CUBED_TO_GPA
+from canvas.core.progress import report_progress
 from canvas.core.structure import Structure
 from canvas.exceptions import ConvergenceReached
 from canvas.io.logger import OutputManager
@@ -44,6 +45,7 @@ from canvas.relax.gradients import (
     SymmetryProjector,
     mandel_voigt_to_symmetric_tensor,
     _normalize_stress_tensor,
+    _pack_frechet_strain,
     get_analytical_gradients,
     low_dimensional_cell_residual,
     pack_frechet_strain,
@@ -82,6 +84,12 @@ class StructureOptimizer:
         self.struct: Structure = init_struct.copy()
         self.init_struct: Structure = init_struct.copy()
         self.potential: BasePotential = potential
+        self._journal = None
+        self._risk = None
+        if "risk_action" in self.params:
+            from canvas.validation.monitor import RiskMonitor
+
+            self._risk = RiskMonitor(potential, self.params, "relax")
 
         self.mode: str = str(self.params["relax_mode"]).lower()
         self.relax_cell: bool = bool(self.params["relax_cell"])
@@ -93,6 +101,7 @@ class StructureOptimizer:
 
         # Characteristic real-space scaling factor L_scale = V_0^(1/3) in Angstroms
         self.lat_scale: float = float(np.cbrt(self.init_struct.volume))
+        self._ionic_history = None
 
         # Space-group symmetry preservation setup
         self.preserve_symmetry: bool = bool(self.params.get("preserve_symmetry", False))
@@ -180,6 +189,17 @@ class StructureOptimizer:
             self.output_structure = None
 
         self.free_idx: np.ndarray = np.where(self.struct.selective_mask.flatten())[0]
+        self._axis_scale = None
+        if (
+            self.relax_atoms
+            and not self.relax_cell
+            and self.opt_type == "lbfgs"
+            and self.params["relax_method"] == "single"
+            and self.sd_steps == 0
+            and getattr(self.potential, "relax_sequence", None) is None
+        ):
+            lengths = np.linalg.norm(self.init_struct.lattice, axis=1)
+            self._axis_scale = lengths[self.free_idx % 3] / self.lat_scale
         self.step: int = 0
         self.curr_f: float = 1e9
         self.curr_f_rms: float = 1e9
@@ -209,7 +229,7 @@ class StructureOptimizer:
             self.params["output_trajectory"] = str(raw_traj)
             self.params["output_traj"] = str(raw_traj)
 
-        self.output_manager: OutputManager = OutputManager(self.params)
+        self.output_manager: Optional[OutputManager] = None
         self.potential_calls = 0
         self._evaluation_cache = OrderedDict()
         self.stages: List[Dict[str, Any]] = []
@@ -232,8 +252,15 @@ class StructureOptimizer:
             self._evaluation_cache.move_to_end(key)
             energy, forces, stress = self._evaluation_cache[key]
             return energy, forces.copy(), None if stress is None else stress.copy()
+        if self._journal is not None:
+            energy, raw_forces, raw_stress = self._journal.evaluate(self, target_struct)
+        else:
+            if self._risk is not None:
+                self._risk.observe(
+                    target_struct, self.step, evaluation=self.potential_calls
+                )
+            energy, raw_forces, raw_stress = compute(target_struct)
         self.potential_calls += 1
-        energy, raw_forces, raw_stress = compute(target_struct)
         if not np.isfinite(energy):
             raise ValueError("Potential returned non-finite energy")
         if self.relax_atoms and raw_forces is None:
@@ -274,6 +301,14 @@ class StructureOptimizer:
         p_ext_au = self.target_p / EV_PER_ANGSTROM_CUBED_TO_GPA
         return float(energy + p_ext_au * struct.volume)
 
+    def _convergence_reason(self) -> str:
+        """Describe only the criteria active in the current relaxation."""
+        if not self.relax_cell:
+            return "atomic force tolerances satisfied"
+        if not self.relax_atoms or not len(self.free_idx):
+            return "cell tolerances satisfied"
+        return "force and stress tolerances satisfied"
+
     def _format_header_banner(self, dof_desc: str) -> str:
         w = 80
         sep_double = "=" * w
@@ -282,12 +317,17 @@ class StructureOptimizer:
         header_title = " | ".join(f"{name:^{w_col}}" for name, w_col in zip(col_names, col_widths))
         divider = "-+-".join("-" * w_col for w_col in col_widths)
 
+        criteria = []
+        if self.relax_atoms and len(self.free_idx):
+            criteria.append(f"force_tol={self.fmax:.2e} eV/A")
+        if self.relax_cell:
+            criteria.append(f"target_p={self.target_p:.2f} GPa")
+            criteria.append(f"cell_tol={self.cell_tol:.2e} {self.cell_residual_unit}")
+
         lines = [
             sep_double,
             f"  GEOMETRY OPTIMIZATION : {dof_desc}",
-            f"  Criteria: force_tol={self.fmax:.2e} eV/A | "
-            f"target_p={self.target_p:.2f} GPa | "
-            f"cell_tol={self.cell_tol:.2e} {self.cell_residual_unit}",
+            "  Criteria: " + (" | ".join(criteria) or "no free degrees of freedom"),
             sep_double,
             header_title,
             divider,
@@ -316,20 +356,42 @@ class StructureOptimizer:
             f"{volume:9.2f}\n"
         )
 
+    @property
+    def _axis_factor(self) -> Union[float, np.ndarray]:
+        """Scale free fractional components in the fixed-cell L-BFGS metric."""
+        # Tensile reuses secant pairs across different cells in one common
+        # coordinate system. A varying metric would invalidate that history.
+        if self._axis_scale is None or self._ionic_history is not None:
+            return 1.0
+        return self._axis_scale
+
     def _pack(self, target_struct: Structure) -> np.ndarray:
         """
         Packs degrees of freedom into real-space Angstrom scale:
-        x_atoms = fractional_coords * L_scale (units of Angstroms).
+        x_atoms = fractional_coords * lat_scale * axis_factor (units of Angstroms).
         """
         components = []
         if self.relax_cell:
             if self.cell_filter == "frechet":
-                components.append(pack_frechet_strain(target_struct.lattice, self.init_struct.lattice))
+                # An older journal may include an extra trial one ulp from
+                # the reference. Replay the same map, never skip that trial.
+                if getattr(self.potential, "_legacy_frechet_origin", False):
+                    strain = _pack_frechet_strain(
+                        target_struct.lattice, self.init_struct.lattice,
+                        legacy_origin=True,
+                    )
+                else:
+                    strain = pack_frechet_strain(
+                        target_struct.lattice, self.init_struct.lattice
+                    )
+                components.append(strain)
             else:
                 components.append(target_struct.lattice.flatten() / self.lat_scale)
         if self.relax_atoms:
             # Scaled to Angstrom units
-            scaled_pos = target_struct.frac_coords.flatten()[self.free_idx] * self.lat_scale
+            fractions = target_struct.frac_coords.ravel()[self.free_idx]
+            # Apply the diagonal metric after the shared coordinate map.
+            scaled_pos = fractions * self.lat_scale * self._axis_factor
             components.append(scaled_pos)
         return np.concatenate(components)
 
@@ -366,9 +428,20 @@ class StructureOptimizer:
             target_struct.lattice = new_lat
 
         if self.relax_atoms:
-            # Convert from Angstrom units back to fractional: s = x / L_scale
+            # Invert the same scale used to pack the free coordinates.
             pos = target_struct.frac_coords.flatten()
-            pos[self.free_idx] = params_array[unp_idx:] / self.lat_scale
+            # Preserve the exact initial image, including negative coordinates
+            # passed from a joint cell solve. Keep ordered VASP replay unchanged.
+            if (
+                not self.relax_cell
+                and self.sym_projector is None
+                and getattr(self.potential, "relax_sequence", None) is None
+                and np.array_equal(params_array, self._pack(self.init_struct))
+            ):
+                target_struct.frac_coords = self.init_struct.frac_coords.copy()
+                return
+            free_pos = params_array[unp_idx:] / self._axis_factor
+            pos[self.free_idx] = free_pos / self.lat_scale
             coords = pos.reshape(-1, 3)
             pbc = np.asarray(target_struct.pbc, dtype=bool)
             coords[:, pbc] %= 1.0
@@ -498,10 +571,12 @@ class StructureOptimizer:
             f"dE: {self.step_de:9.2e} eV | "
             f"Vol: {self.struct.volume:8.3f} A^3\n"
         )
-        sys.stdout.write(
-            f"    Residual: Fmax     = {self.curr_f:12.4e} eV/A   (tol: {self.fmax:.2e} eV/A)\n"
-            f"              F_rms    = {self.curr_f_rms:12.4e} eV/A\n"
-        )
+        if self.relax_atoms and len(self.free_idx):
+            sys.stdout.write(
+                f"    Residual: Fmax     = {self.curr_f:12.4e} eV/A   "
+                f"(tol: {self.fmax:.2e} eV/A)\n"
+                f"              F_rms    = {self.curr_f_rms:12.4e} eV/A\n"
+            )
 
         if self.relax_cell:
             lengths, angles = self._get_lattice_parameters()
@@ -532,6 +607,9 @@ class StructureOptimizer:
         self._unpack_to_target(self.struct, xk)
 
         energy, forces, stress = self._evaluate_potential(self.struct)
+        accept = getattr(self.potential, "accept_electronic_step", None)
+        if callable(accept):
+            accept(self.struct)
 
         cell_vol = self.struct.volume
         enthalpy = self._compute_enthalpy(energy, self.struct)
@@ -565,11 +643,26 @@ class StructureOptimizer:
             sys.stdout.flush()
 
         safe_stress = stress if stress is not None else np.zeros((3, 3), dtype=np.float64)
-        self.output_manager.record_step(self.step, self.struct, forces, safe_stress, enthalpy)
+        if self.output_manager is not None and not self._replaying:
+            self.output_manager.record_step(self.step, self.struct, forces, safe_stress, enthalpy)
         self.step += 1
+        self._report_progress(self.step - 1)
 
         if is_conv:
             raise ConvergenceReached()
+
+    @property
+    def _replaying(self):
+        return self._journal is not None and self._journal.replaying
+
+    def _report_progress(self, step, *, finished=False):
+        if self._replaying:
+            return
+        report_progress(
+            "relaxation", step=step, target_step=self.maxiter, finished=finished,
+            fmax_ev_angstrom=float(self.curr_f),
+            force_tolerance_ev_angstrom=self.fmax,
+        )
 
     def _validate_geometry(self, struct: Structure) -> None:
         """Reject degeneracy and severe overlap without an initial-volume wall.
@@ -587,6 +680,27 @@ class StructureOptimizer:
             raise InvalidGeometry("Trial cell changed handedness")
         cutoff = self.params["min_distance"]
         pbc = np.asarray(struct.pbc, dtype=bool)
+        # ||df @ lattice|| >= sigma_min * ||df||. Below half a fractional
+        # period no non-nearest translation or self image can violate the
+        # guard. Query a padded superset only, then use the original strict
+        # Cartesian test in Å. Keep full enumeration for short/skew cells.
+        radius = cutoff / singular[-1]
+        if (struct.num_atoms >= 48 and radius < .49
+                and singular[0] / singular[-1] < 1e5
+                and np.max(np.abs(struct.frac_coords)) < 1e4):
+            frac = struct.frac_coords.copy()
+            frac[:, pbc] %= 1.0
+            frac[:, pbc] = np.where(frac[:, pbc] >= 1., 0., frac[:, pbc])
+            tree = cKDTree(frac, boxsize=pbc.astype(float))
+            i, j = tree.query_pairs(radius + 1e-9, output_type="ndarray").T
+            delta = struct.frac_coords[i] - struct.frac_coords[j]
+            delta[:, pbc] -= np.round(delta[:, pbc])
+            cart = delta @ lattice
+            if np.any(np.sum(cart * cart, axis=-1) < cutoff**2):
+                raise InvalidGeometry(
+                    "Trial contains overlapping atoms or periodic self images"
+                )
+            return
         delta = struct.frac_coords[:, None, :] - struct.frac_coords[None, :, :]
         delta[..., pbc] -= np.round(delta[..., pbc])
         bounds = np.floor(.5 + cutoff * np.linalg.norm(np.linalg.inv(lattice), axis=0)).astype(int)
@@ -617,12 +731,18 @@ class StructureOptimizer:
     def _limit_direction(self, current: np.ndarray, direction: np.ndarray,
                          max_step: float) -> np.ndarray:
         """Cap maximum atomic displacement and cell strain, not the full 3N norm."""
-        trial = self.struct.copy()
-        self._unpack_to_target(trial, current)
+        trial = self.struct
+        if self.relax_cell:
+            trial = self.struct.copy()
+            self._unpack_to_target(trial, current)
         factor = 1.
+        metric = self._axis_factor
+        direction = direction / metric
         if self.relax_atoms and len(self.free_idx):
             fractional = np.zeros(trial.num_atoms*3)
-            fractional[self.free_idx] = direction[self.cell_dof_count:] / self.lat_scale
+            fractional[self.free_idx] = (
+                direction[self.cell_dof_count:] / self.lat_scale
+            )
             displacement = fractional.reshape(-1,3) @ trial.lattice
             largest = np.max(np.linalg.norm(displacement, axis=1), initial=0.)
             if largest > max_step:
@@ -638,7 +758,7 @@ class StructureOptimizer:
             cap = min(.03, .15*max_step)
             if magnitude > cap:
                 factor = min(factor, cap/magnitude)
-        return direction*factor
+        return direction * factor * metric
 
     def _feasible_update(self, current: np.ndarray, proposed: np.ndarray) -> np.ndarray:
         """Shorten native dynamical steps until geometry is admissible."""
@@ -657,7 +777,7 @@ class StructureOptimizer:
     def _bound_fixed_cell_step(self, current, proposed, velocity=None):
         """Enforce the angstrom cap after a scaled-coordinate solver step.
 
-        With q=L*f and row lattice A, displacement is (delta q/L)@A.
+        With a row lattice, the step cap acts on Cartesian displacements.
         Rescale inertial velocity by the same factor; leave admissible steps
         unchanged. Variable-cell bounds retain their separate update path.
         """
@@ -710,8 +830,9 @@ class StructureOptimizer:
                     grad[:9] = self.direct_lattice_projector @ grad[:9]
 
         if self.relax_atoms:
-            # Chain rule: dH / d(s * L_scale) = (dH / ds) / L_scale
+            # Chain rule: dH / d(s_i L_i) = (dH / ds_i) / L_i
             grad[self.cell_dof_count:] /= max(self.lat_scale, 1e-8)
+            grad[self.cell_dof_count:] /= self._axis_factor
 
         if self.relax_cell and self.fix_volume:
             from canvas.relax.gradients import volume_constrained_cell_gradient
@@ -860,7 +981,7 @@ class StructureOptimizer:
                     x = next_x
                     self._check_convergence(x)
             except ConvergenceReached:
-                reason = "force and stress tolerances satisfied"
+                reason = self._convergence_reason()
                 raise
             finally:
                 self.stages.append(dict(optimizer="fire", attempt=attempt,
@@ -895,7 +1016,7 @@ class StructureOptimizer:
                 self._unpack_to_target(self.struct, x)
                 reason = str(outcome.message)
             except ConvergenceReached:
-                reason = "force and stress tolerances satisfied"
+                reason = self._convergence_reason()
                 raise
             except _StageStalled:
                 x = self._pack(self.struct)
@@ -908,9 +1029,22 @@ class StructureOptimizer:
         return x
 
     def run(self) -> Structure:
+        result = self._optimize()
+        if self._journal is not None:
+            self._journal.finish()
+        return result
+
+    def _optimize(self) -> Structure:
         start_time = time.time()
         self._evaluation_cache.clear()
         converged_cleanly = False
+
+        if self._risk and (
+            self.params["risk_action"] == "pause" or self.params.get("resume_calc")
+        ):
+            from .recovery import RiskJournal
+
+            self._journal = RiskJournal(self)
 
         use_precon = (
             self.opt_type in ("precon_fire", "pfire", "precon_quickmin")
@@ -945,6 +1079,10 @@ class StructureOptimizer:
             sys.stdout.write(self._format_header_banner(dof_desc))
             sys.stdout.flush()
 
+        from canvas.io.config_paths import check_results
+
+        check_results(dict(self.params, task_type="relax"))
+        self.output_manager = OutputManager(self.params)
         with self.output_manager as io:
             self._validate_geometry(self.struct)
             if not self.relax_cell and (len(self.free_idx) == 0 or not self.relax_atoms):
@@ -981,6 +1119,9 @@ class StructureOptimizer:
                 return self.struct
 
             init_energy, init_forces, init_stress = self._evaluate_potential(self.struct)
+            accept = getattr(self.potential, "accept_electronic_step", None)
+            if callable(accept):
+                accept(self.struct)
             self.prev_energy = init_energy
 
             cell_vol = self.struct.volume
@@ -1008,10 +1149,13 @@ class StructureOptimizer:
                 sys.stdout.flush()
 
             safe_init_stress = init_stress if init_stress is not None else np.zeros((3, 3), dtype=np.float64)
-            io.record_step(
-                0, self.struct, init_forces, safe_init_stress, init_enthalpy, is_final=is_init_converged
-            )
+            if not self._replaying:
+                io.record_step(
+                    0, self.struct, init_forces, safe_init_stress, init_enthalpy,
+                    is_final=is_init_converged,
+                )
 
+            self._report_progress(0)
             if is_init_converged:
                 self._print_summary(init_energy, start_time, True)
                 if self.output_structure:
@@ -1065,6 +1209,8 @@ class StructureOptimizer:
                         options = {"gtol": self.gtol, "maxiter": remaining,
                                    "max_step": self.max_step, "step_limiter": self._limit_direction, "use_cg": self.opt_type == "cg",
                                    "ftol": self.factr * np.finfo(float).eps}
+                        if self._ionic_history is not None:
+                            options["ionic_history"] = self._ionic_history
                         outcome = minimize(self.objective, x, method=method, jac=True,
                                            callback=self._check_convergence, options=options)
                         x = outcome.x
@@ -1078,11 +1224,16 @@ class StructureOptimizer:
                 self._evaluation_cache.clear()
                 raise
             finally:
+                # A paused trial is not an accepted final geometry.
+                if self._journal and (self._risk.paused or self._replaying):
+                    if sys.exc_info()[0] is not None:
+                        raise
+                    raise ValueError("Incomplete relaxation replay")
                 try:
                     final_energy, final_forces, final_stress = self._evaluate_potential(self.struct)
                     converged_cleanly = self._is_converged(final_forces, final_stress)
                     if converged_cleanly:
-                        self.termination_reason = "force and stress tolerances satisfied"
+                        self.termination_reason = self._convergence_reason()
                 except Exception:
                     # A failed final evaluation is not a usable relaxation result.
                     # In particular missing model files must still stop the caller.
@@ -1131,6 +1282,7 @@ class StructureOptimizer:
                     cell_residual_unit=self.cell_residual_unit,
                 )
 
+        self._report_progress(self.result.total_steps, finished=True)
         return self.struct
 
 

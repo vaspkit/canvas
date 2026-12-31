@@ -1,0 +1,7 @@
+{
+  "phase": "beta-Li3PS4",
+  "temperatures_k": [300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200],
+  "selection": "Li",
+  "equilibration_discard_ps": 10.0,
+  "archive_pilot": {"temperature_k": 750, "scheduler_job_id": "1703"}
+}

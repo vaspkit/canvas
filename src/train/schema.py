@@ -63,7 +63,11 @@ TRAIN_SPECS: List[ParamSpec] = [
         aliases=("input_structure", "structure"),
         section="TRAIN",
         category="1. Dataset Partitioning & Checkpoint Restart",
-        description="Path to target training Extended XYZ dataset file.",
+        description=(
+            "Training ExtXYZ. For mace_field use reference cells with trajectory_id, "
+            "piezoelectric columns, per-atom born_e or bulk epsilon_inf. "
+            "Piezoelectric labels require strain_amplitude and e0_unit."
+        ),
         is_path=True,
     ),
     ParamSpec(
@@ -121,7 +125,9 @@ TRAIN_SPECS: List[ParamSpec] = [
         aliases=("max_num_epochs", "epochs"),
         section="TRAIN",
         category="2. Optimization Schedules & Hyperparameters",
-        description="Maximum optimization epochs for neural network potential training.",
+        description=(
+            "Maximum optimization epochs. A mace_field fine-tune defaults to one epoch."
+        ),
     ),
     ParamSpec(
         name="batch_size",
@@ -163,6 +169,48 @@ TRAIN_SPECS: List[ParamSpec] = [
     # --------------------------------------------------------------------------
     # Category 3: Multi-Task Loss Balancing Weights
     # --------------------------------------------------------------------------
+    *[
+        ParamSpec(
+            name=f"{key}_{option}", default=None, type=float, section="TRAIN",
+            category="3. Multi-Task Loss Balancing Weights",
+            description=f"MACE-Field {label} " + (
+                "relative loss weight. Omit for 1 on available labels, 0 disables."
+                if option == "weight" else
+                f"positive scale ({unit}). Default is material-balanced training RMS."
+            ),
+        )
+        for key, label, unit in (
+            ("piezo", "clamped piezoelectric", "C/m2 or pC/m"),
+            ("born", "Born effective charge", "e"),
+            ("dielectric", "electronic relative permittivity", "dimensionless"),
+        )
+        for option in ("weight", "scale")
+    ],
+    ParamSpec(
+        "trend_weight", None, float, section="TRAIN",
+        description="MACE-Field relative weight for adjacent piezoelectric slopes "
+        "along background_strain in a trajectory. Omit or set 0 to disable.",
+    ),
+    ParamSpec(
+        "trend_scale", None, float, section="TRAIN",
+        description="Positive slope scale per unit strain (bulk C/m2, sheet pC/m). "
+        "Default uses training targets only.",
+    ),
+    ParamSpec(
+        "field_balance", "fixed", str, section="TRAIN",
+        description="MACE-Field optimization weights: fixed or gradient. "
+        "Gradient balances initial normalized gradient norms on training data only.",
+    ),
+    ParamSpec(
+        "unfreeze_layers", "none", str, section="TRAIN",
+        description="Extra MACE-Field layers to train: none, last_product, "
+        "last_interaction or last_block (both). Field layers always train.",
+    ),
+    ParamSpec(
+        "replay_weight", None, float, section="TRAIN",
+        description="MACE-Field pt_head force replay weight relative to each "
+        "supervised head. Default 1 when pt_train_file and pt_valid_file are set.",
+    ),
     ParamSpec(
         name="energy_weight",
         default=10.0,
@@ -281,7 +329,29 @@ TRAIN_SPECS.extend([
     ),
     ParamSpec(
         name='foundation_head', default=None, type=str,
-        section='TRAIN', description='Source head for a multihead MACE foundation model.',
+        section='TRAIN', description=(
+            "Source MACE head. For mace_field this selects the supervised head "
+            "for electrical response fitting of the shared field layers."
+        ),
+    ),
+    ParamSpec(
+        name="multiheads_finetuning", default=False, type=bool, section="TRAIN",
+        description="Fit several MACE heads. For mace_field use existing checkpoint heads.",
+    ),
+    ParamSpec(
+        name="additional_heads", default={}, type=dict, section="TRAIN",
+        description=(
+            "Extra targets keyed by head name, each with train_file "
+            "and valid_file. Use exact checkpoint names for MACE-Field."
+        ),
+    ),
+    ParamSpec(
+        name="pt_train_file", default=None, type=str, is_path=True, section="TRAIN",
+        description="Replay ExtXYZ. MACE-Field uses zero-field REF_forces (eV/angstrom).",
+    ),
+    ParamSpec(
+        name="pt_valid_file", default=None, type=str, is_path=True, section="TRAIN",
+        description="Independent replay validation ExtXYZ for pt_head.",
     ),
     ParamSpec(
         name='ema', default=False, type=bool,
@@ -292,12 +362,12 @@ TRAIN_SPECS.extend([
         section='TRAIN', description='Optional exponential moving-average decay.',
     ),
     ParamSpec(
-        name='amsgrad', default=False, type=bool,
-        section='TRAIN', description='Enable AMSGrad optimization.',
+        name='amsgrad', default=None, type=bool,
+        section='TRAIN', description='Use AMSGrad (on by default for MACE scratch Adam/AdamW).',
     ),
     ParamSpec(
         name='weight_decay', default=None, type=float,
-        section='TRAIN', description='Optional MACE weight decay setting.',
+        section='TRAIN', description='Weight decay (5e-7 for MACE scratch Adam/AdamW).',
     ),
     ParamSpec(
         name='scheduler', default=None, type=str,
@@ -317,15 +387,16 @@ TRAIN_SPECS.extend([
     ),
     ParamSpec(
         name='clip_grad', default=None, type=float,
-        section='TRAIN', description='Optional MACE clip grad setting.',
+        section='TRAIN', description='Gradient norm limit (10 for MACE scratch Adam/AdamW).',
     ),
     ParamSpec(
         name='huber_delta', default=None, type=float,
-        section='TRAIN', description='Optional MACE huber delta setting.',
+        section='TRAIN', description='MACE joint fine-tuning Huber threshold (default 0.01).',
     ),
     ParamSpec(
         name='valid_batch_size', default=None, type=int,
-        section='TRAIN', description='Optional MACE valid batch size setting.',
+        section='TRAIN',
+        description='MACE validation batch size (default 10, keep the tail).',
     ),
     ParamSpec(
         name='radial_type', default=None, type=str,
@@ -349,6 +420,10 @@ TRAIN_SPECS.extend(
     for key, (default, description) in NEP_ARCHITECTURE.items()
 )
 TRAIN_SPECS.extend([
+    ParamSpec("adaptive_training", {}, dict, section="TRAIN",
+              description="MACE gradient balancing, retention and property monitoring."),
+    ParamSpec("property_targets_file", None, str, is_path=True, section="TRAIN",
+              description="JSON targets for EOS, stiffness, phonons, defects and barriers."),
     ParamSpec("test_file", None, str, is_path=True, section="TRAIN",
               description="Independent test set evaluated after model selection."),
     ParamSpec("loss_type", None, str, section="TRAIN",
@@ -490,7 +565,8 @@ TRAIN_SPECS.extend(
         ("check_duplicates", False, "Reject repeated ordered or permuted geometries."),
         ("min_distance", 0.0, "Reject closer pairs in angstrom, zero disables."),
         ("max_force", 0.0, "Maximum atomic force norm in eV/Å, zero disables."),
-        ("split_method", "legacy", "legacy, random, stratified or trajectory."),
+        ("split_method", "legacy", "legacy, random, stratified, trajectory, parent, strain_path or family."),
+        ("check_leakage", False, "Audit source IDs and cross-split structural equivalence."),
         ("test_fraction", 0.0, "Fraction reserved for independent testing."),
         ("config_weights", {}, "Training multipliers keyed by ExtXYZ config_type."),
         ("streaming", False, "Index native training frames on disk."),
@@ -504,6 +580,159 @@ TRAIN_ALIASES: Dict[str, str] = specs_to_aliases(TRAIN_SPECS)
 _SPEC_MAP: Dict[str, ParamSpec] = {spec.name: spec for spec in TRAIN_SPECS}
 
 
+def resolve_head_files(heads, base):
+    """Resolve each extra downstream training and validation pair in input order."""
+    if not isinstance(heads, dict):
+        raise ValueError("additional_heads requires a mapping of head names to files")
+    result = {}
+    seen = {"pt_head", "default", "pt"}
+    for name, files in heads.items():
+        if (
+            not isinstance(name, str)
+            or not name.replace("-", "_").replace(".", "_").isidentifier()
+            or name.lower() in seen
+        ):
+            raise ValueError(f"Invalid, reserved or repeated MACE head name: {name!r}")
+        seen.add(name.lower())
+        if not isinstance(files, dict) or set(files) != {"train_file", "valid_file"}:
+            raise ValueError(f"{name} requires exactly train_file and valid_file")
+        result[name] = {}
+        for key in ("train_file", "valid_file"):
+            value = files[key]
+            if not isinstance(value, (str, Path)) or not str(value).strip():
+                raise ValueError(f"{name}.{key} requires a file path")
+            result[name][key] = str((Path(base) / Path(value).expanduser()).resolve())
+    return result
+
+
+def _resolve_field(params, raw_params, train_file, is_finetune, head):
+    """Require an explicit checkpoint and a grouped response dataset."""
+    from canvas.potentials.mlip.mace_field import field_vector
+
+    if not is_finetune or not head:
+        raise ValueError("mace_field requires potential_path and foundation_head")
+    if params.get("dataset_type") not in (None, params["foundation_head"]):
+        raise ValueError("dataset_type conflicts with foundation_head")
+    if any(raw_params.get(k) not in (None, 0, 0.0) for k in (
+        "energy_weight", "forces_weight", "stress_weight"
+    )):
+        raise ValueError("Field-only fitting cannot optimize mechanical labels")
+    for key in ("energy_weight", "forces_weight", "stress_weight"):
+        params[key] = 0.0
+    if field_vector(params.get("electric_field", [0, 0, 0])).any():
+        raise ValueError("MACE-Field response fitting requires zero field")
+    if params["valid_file"] is None:
+        if not params["auto_split"]:
+            raise ValueError("Provide valid_file or enable grouped auto_split")
+        if params["split_method"] not in ("trajectory", "legacy"):
+            raise ValueError("mace_field requires trajectory-grouped splitting")
+        if not 0 < float(raw_params.get("valid_fraction", 0.15)) < 1:
+            raise ValueError("Require 0 < valid_fraction < 1")
+        params["split_method"] = "trajectory"
+    elif train_file.samefile(params["valid_file"]):
+        raise ValueError("Use separate training and validation sets")
+    for key in (
+        "resume_calc", "test_fraction", "compute_stress", "ema",
+        "scheduler", "config_weights", "max_force", "streaming", "reference_energies",
+        "energy_key", "forces_key", "huber_delta", "valid_batch_size",
+        "lr_factor", "scheduler_patience", "eval_interval", "ema_decay",
+    ):
+        if params.get(key):
+            raise ValueError(f"{key} is unsupported in field-only fine-tuning")
+    if params["optimizer_type"] not in ("adam", "adamw"):
+        raise ValueError("Field fine-tuning requires Adam or AdamW")
+    for key in ("total_epochs", "batch_size", "early_stopping_patience"):
+        if params[key] < 1:
+            raise ValueError(f"{key} must be positive")
+    for key in ("learning_rate", "clip_grad"):
+        if key in params and not 0 < params[key] < math.inf:
+            raise ValueError(f"{key} must be finite and positive")
+    if not 0 <= params.get("weight_decay", 0.0) < math.inf:
+        raise ValueError("weight_decay must be finite and nonnegative")
+    if Path(params["output_prefix"]).name != params["output_prefix"]:
+        raise ValueError("Use output_dir for the field model directory")
+
+
+def _adaptive_options(params):
+    """Validate opt-in controls before initializing models or touching checkpoints."""
+    opt = params.get("adaptive_training", {})
+    if isinstance(opt, str):
+        # INI may contain nested JSON booleans, which are not Python literals.
+        from canvas.io.json_files import strict_json_loads
+
+        params["adaptive_training"] = opt = strict_json_loads(opt)
+    if not isinstance(opt, dict) or opt.keys() - {
+        "balance", "rate", "alpha", "pcgrad", "freeze", "anchor_weight",
+        "distill_weight", "replay_frames", "replay_weight", "monitor",
+        "validation_targets", "history_size", "replay_ratio",
+    }:
+        raise ValueError("Invalid adaptive_training controls")
+    if not opt:
+        params.pop("adaptive_training", None)
+        return
+    if (params["potential_type"] != "mace" or params.get("multiheads_finetuning")
+            or params["auto_split"] or params["tensor_dtype"] != "float64"
+            or not params.get("valid_file")):
+        raise ValueError(
+            "adaptive_training needs single-head float64 MACE and fixed splits"
+        )
+    if opt.get("balance", "fixed") not in ("fixed", "gradnorm"):
+        raise ValueError("Use balance=fixed or gradnorm")
+    if {"rate", "alpha"} & opt.keys() and opt.get("balance") != "gradnorm":
+        raise ValueError("rate and alpha require GradNorm")
+    for key in ("rate", "alpha", "anchor_weight", "distill_weight", "replay_weight"):
+        if key in opt:
+            x = opt[key]
+            if type(x) not in (int, float) or not 0 < x < math.inf:
+                raise ValueError(f"Expected a finite positive {key}")
+    if type(opt.get("pcgrad", False)) is not bool:
+        raise ValueError("pcgrad must be boolean")
+    if (opt.get("monitor", "validation") not in ("validation", "property")
+            or opt.get("monitor") == "property" and not opt.get("validation_targets")):
+        raise ValueError(
+            "monitor=property needs validation_targets on validation frames"
+        )
+    if "validation_targets" in opt:
+        rows = opt["validation_targets"]
+        if not isinstance(rows, list) or not rows or not all(
+            isinstance(row, dict) for row in rows
+        ):
+            raise ValueError("Require a nonempty list of validation target records")
+    freeze = opt.get("freeze", [])
+    if not isinstance(freeze, list) or any(
+        not isinstance(key, str) or not key.strip() for key in freeze
+    ):
+        raise ValueError("freeze expects a list of parameter prefixes")
+    if not params["is_finetune"] and (
+        freeze or "distill_weight" in opt or "anchor_weight" in opt
+    ):
+        raise ValueError("Freezing, anchoring and distillation require a parent model")
+    if "history_size" in opt or "replay_ratio" in opt:
+        n = opt.get("history_size")
+        ratio = opt.get("replay_ratio", "auto")
+        if (type(n) is not int or n < 1 or "replay_frames" in opt
+                or not {"replay_weight", "distill_weight"} & opt.keys()
+                or (ratio != "auto" and (
+                    type(ratio) not in (float, int) or not 0 < ratio <= 1
+                ))):
+            raise ValueError(
+                "Automatic replay requires a positive history_size, replay "
+                "or distillation weight, no replay_frames and replay_ratio "
+                "of auto or (0, 1]"
+            )
+        # Historical frames must come exclusively from the training split.
+        params["check_duplicates"] = params["check_leakage"] = True
+        return
+    replay = opt.get("replay_frames", [])
+    if (not isinstance(replay, list)
+            or any(type(i) is not int or i < 0 for i in replay)
+            or len(set(replay)) != len(replay)
+            or bool(replay) != bool({"replay_weight", "distill_weight"} & opt.keys())):
+        raise ValueError(
+            "Use unique replay_frames and a replay_weight or distill_weight"
+        )
+
+
 def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
     """
     Sanitizes, validates, and completes training configuration parameters.
@@ -512,7 +741,7 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
         TRAIN_ALIASES.get(str(key).lower(), key): value
         for key, value in raw_params.items()
     }
-    for key in ('energy_key', 'forces_key', 'ema_decay', 'weight_decay',
+    for key in ('energy_key', 'forces_key', 'ema_decay', 'amsgrad', 'weight_decay',
                 'scheduler', 'lr_factor', 'scheduler_patience', 'eval_interval',
                 'clip_grad', 'huber_delta', 'valid_batch_size', 'radial_type',
                 'num_radial_basis'):
@@ -523,10 +752,35 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
     potential_type = str(params.get("potential_type", "mace")).strip().lower()
     params["potential_type"] = potential_type
 
-    from canvas.potentials.ml import ML_TYPES
+    from canvas.potentials.mlip.ml import ML_TYPES
+
+    for key, default, choices in (
+        ("field_balance", "fixed", ("fixed", "gradient")),
+        ("unfreeze_layers", "none",
+         ("none", "last_product", "last_interaction", "last_block")),
+    ):
+        value = str(params.get(key) or default).lower()
+        if value not in choices or (potential_type != "mace_field" and value != default):
+            raise ValueError(f"Invalid {key} for {potential_type}. Options: {choices}")
+        if potential_type == "mace_field":
+            params[key] = value
+        else:
+            params.pop(key, None)
+    for prop in ("piezo", "born", "dielectric", "trend"):
+        for option in ("weight", "scale"):
+            key = f"{prop}_{option}"
+            if params.get(key) is None:
+                params.pop(key, None)
+                continue
+            if potential_type != "mace_field":
+                raise ValueError(f"{key} requires potential_type=mace_field")
+            value = float(params[key])
+            if not math.isfinite(value) or value < 0 or (option == "scale" and not value):
+                raise ValueError(f"Invalid {key}: weights >= 0, scales > 0")
+            params[key] = value
 
     raw_pot_path = params.get("potential_path")
-    if potential_type in ML_TYPES and not raw_pot_path:
+    if not raw_pot_path and (potential_type in ML_TYPES or potential_type == "mace_field"):
         raw_pot_path = params.get("potential_file")
         if potential_type != "nep" and raw_pot_path in (None, "", "mace_model.model"):
             raise ValueError(f"{potential_type} requires a local fine-tuning checkpoint")
@@ -602,13 +856,18 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
     if size > 1 and is_finetune:
         raise ValueError("Independent initialization requires NEP scratch training")
     for key in ("check_dataset", "check_duplicates", "min_distance", "max_force",
-                "split_method", "test_fraction", "config_weights", "streaming"):
+                "split_method", "test_fraction", "config_weights", "streaming", "check_leakage"):
         params.setdefault(key, DEFAULT_TRAIN_PARAMS[key])
     for key in ("min_distance", "max_force", "test_fraction"):
         if not math.isfinite(params[key]) or params[key] < 0:
             raise ValueError(f"{key} must be finite and nonnegative")
-    if params["split_method"] not in ("legacy", "random", "stratified", "trajectory"):
-        raise ValueError("Use legacy, random, stratified or trajectory split_method")
+    if params["split_method"] not in (
+        "legacy", "random", "stratified", "trajectory", "parent", "strain_path", "family"
+    ):
+        raise ValueError("Unknown split_method. Choose legacy, random, stratified, "
+                         "trajectory, parent, strain_path or family")
+    if params["split_method"] in ("parent", "strain_path", "family"):
+        params["check_leakage"] = True
     if params["test_fraction"]:
         if params.get("test_file") not in (None, "none", "") or (
             params["test_fraction"] + valid_fraction >= 1
@@ -627,6 +886,69 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
         type(v) not in (int, float) or not 0 < v < math.inf for v in weights.values()
     ):
         raise ValueError("Provide config_weights as a mapping of positive numbers")
+    replay = params.get("multiheads_finetuning", False)
+    if type(replay) is not bool:
+        raise ValueError("multiheads_finetuning must be a boolean")
+    field = potential_type == "mace_field"
+    has_pt = any(params.get(key) for key in ("pt_train_file", "pt_valid_file"))
+    if params.get("replay_weight") is not None:
+        if (
+            not field or not has_pt or isinstance(params["replay_weight"], bool)
+            or not 0 < float(params["replay_weight"]) < math.inf
+        ):
+            raise ValueError(
+                "replay_weight requires a positive MACE-Field replay weight and files"
+            )
+        params["replay_weight"] = float(params["replay_weight"])
+    else:
+        params.pop("replay_weight", None)
+    if field and replay:
+        if not has_pt and not params.get("additional_heads"):
+            raise ValueError("Provide additional_heads or pt_train_file and pt_valid_file")
+        if has_pt and (head == "pt_head" or params["unfreeze_layers"] == "none"):
+            raise ValueError("Force replay requires a non-pt_head target and unfreeze_layers")
+    elif replay:
+        if potential_type != "mace" or not is_finetune or not head:
+            raise ValueError("MACE replay requires potential_path and foundation_head")
+        if energies not in (None, "foundation") or weights:
+            raise ValueError("Replay requires foundation E0s and no config_weights")
+        delta = float(params.get("huber_delta", 0.01))
+        if not 0 < delta < math.inf:
+            raise ValueError("huber_delta must be finite and positive")
+        params["huber_delta"] = delta
+    used = [params["train_file"], params["valid_file"], params.get("test_file")]
+    for key in ("pt_train_file", "pt_valid_file"):
+        raw = params.get(key)
+        if not replay or (field and not has_pt):
+            if raw not in (None, "", "none"):
+                raise ValueError(f"{key} requires multiheads_finetuning=True")
+            params.pop(key, None)
+            continue
+        if not raw:
+            raise ValueError(f"Replay requires {key}")
+        path = Path(raw).expanduser().resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"{key} not found: {path}")
+        if any(f and Path(f).is_file() and path.samefile(f) for f in used):
+            raise ValueError(f"Use an independent dataset for {key}")
+        params[key] = path
+        used.append(path)
+    extra = resolve_head_files(params.get("additional_heads", {}), Path.cwd())
+    if not field and any(not name.isidentifier() for name in extra):
+        raise ValueError("Invalid MACE head name")
+    if field and head in extra:
+        raise ValueError("additional_heads repeats foundation_head")
+    if extra and not replay:
+        raise ValueError("additional_heads requires multiheads_finetuning=True")
+    for name, files in extra.items():
+        for key, value in files.items():
+            path = Path(value)
+            if not path.is_file():
+                raise FileNotFoundError(f"{name}.{key} not found: {path}")
+            if any(f and Path(f).is_file() and path.samefile(f) for f in used):
+                raise ValueError(f"Use an independent dataset for {name}.{key}")
+            used.append(path)
+    params["additional_heads"] = extra
     params["shuffle"] = bool(params.get("shuffle", True))
     params["random_seed"] = int(params.get("random_seed", params.get("seed", 42)))
 
@@ -646,7 +968,7 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
 
     from canvas.potentials.precision import resolve_dtype
 
-    default = "float32" if potential_type == "mace" else "auto"
+    default = {"mace": "float32", "mace_field": "float64"}.get(potential_type, "auto")
     params["tensor_dtype"] = resolve_dtype(
         params.get("tensor_dtype", params.get("dtype", "auto")), default
     )
@@ -667,13 +989,33 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
     params["compute_stress"] = bool(params.get("compute_stress", False))
 
     _resolve_test(params)
+    if replay and params["auto_split"]:
+        prefix = params["output_prefix"]
+        if params["split_method"] != "legacy":
+            prefix = prefix or "canvas"
+        for suffix in ("dataset_train.extxyz", "dataset_valid.extxyz",
+                       "dataset_test.extxyz", "dataset_partition.json"):
+            name = f"{prefix}_{suffix}" if prefix else suffix
+            if (params["output_dir"] / name).resolve() in used:
+                raise ValueError(f"Dataset partition conflicts with {name}")
 
     # 5. Optimizer & Schedules
-    params["total_epochs"] = int(params.get("total_epochs", params.get("max_num_epochs", 100 if is_finetune else 120)))
+    default_epochs = 1 if potential_type == "mace_field" else (100 if is_finetune else 120)
+    params["total_epochs"] = int(params.get("total_epochs", params.get("max_num_epochs", default_epochs)))
     params["batch_size"] = int(params.get("batch_size", 8))
+    if potential_type == "mace":
+        params["valid_batch_size"] = int(params.get("valid_batch_size", 10))
+        if params["valid_batch_size"] < 1:
+            raise ValueError("valid_batch_size must be positive")
     params["learning_rate"] = float(params.get("learning_rate", params.get("lr", 1e-4 if is_finetune else 0.005)))
     params["optimizer_type"] = str(params.get("optimizer_type", params.get("optimizer", "adamw"))).lower()
     params["early_stopping_patience"] = int(params.get("early_stopping_patience", params.get("patience", 25)))
+
+    if (potential_type == "mace" and not is_finetune
+            and params["optimizer_type"] in ("adam", "adamw")):
+        params.setdefault("amsgrad", True)
+        params.setdefault("weight_decay", 5e-7)
+        params.setdefault("clip_grad", 10.0)
 
     if potential_type == "nep":
         if params.get("generations") is not None and "total_epochs" in raw_params:
@@ -717,6 +1059,9 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
         )):
             raise ValueError("MACE-specific options do not apply to ML fine-tuning")
 
+    if potential_type == "mace_field":
+        _resolve_field(params, raw_params, train_file, is_finetune, head)
+
     # 6. Equivariant Graph Representation
     params["cutoff_radius"] = float(params.get("cutoff_radius", params.get("r_max", 5.0)))
     params["interaction_layers"] = int(params.get("interaction_layers", params.get("num_interactions", 2)))
@@ -747,6 +1092,15 @@ def resolve_train_params(raw_params: Dict[str, Any]) -> Dict[str, Any]:
     params['restart_latest'] = params['resume_calc']
     params["resume"] = params["resume_calc"]
 
+    _adaptive_options(params)
+    if params.get("property_targets_file"):
+        if (potential_type != "mace" or params.get("multiheads_finetuning")
+                or params.get("auto_split") or params["tensor_dtype"] != "float64"):
+            raise ValueError("Use float64 MACE, fixed splits and one training head")
+        target_file = Path(params["property_targets_file"]).expanduser().resolve()
+        if not target_file.is_file():
+            raise FileNotFoundError(target_file)
+        params["property_targets_file"] = target_file
     return params
 
 

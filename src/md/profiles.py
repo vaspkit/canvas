@@ -65,7 +65,13 @@ def trajectory_quality(filename, timestep_fs=None, block_frames=None, volumes_a3
             raise ValueError("Volume samples must match the ionic log one to one.")
         if not np.allclose(volumes, volumes[0], rtol=1e-10, atol=1e-10):
             data["volume_a3"] = volumes
-    return dict(ionic_steps=steps.astype(int), **quality_statistics(elapsed,data,block_frames))
+    return dict(ionic_steps=steps.astype(int),
+                audit=dict(source_format="OSZICAR" if is_oszicar else "OUTCAR",
+                           statistics_only=True, time_unit="fs",
+                           energy_unit="eV", temperature_unit="K",
+                           losses=["coordinates", "atom_ids"],
+                           intervals_fs=np.diff(elapsed).tolist()),
+                **quality_statistics(elapsed,data,block_frames))
 
 
 def quality_statistics(elapsed, data, block_frames):
@@ -154,3 +160,48 @@ def layer_profile(coords, cell, elements, axis, bins, block_frames):
             number_density_block_sd=blocks.std(axis=0,ddof=1) if nblocks>1 else None)
     return dict(distance_a=(np.arange(bins)+.5)*lengths[axis_id]/bins, groups=groups,
                 bin_volume_a3=volume, complete_blocks=nblocks)
+
+
+
+def local_temperature(coords, velocities, elements, cell, mobile, axis, bins, pbc):
+    """Subtract projected mass-weighted bin flow before computing kinetic T."""
+    from types import SimpleNamespace
+
+    from canvas.constants import AMU_TO_EV_FS2_PER_ANG2, BOLTZMANN_CONSTANT_EV_K
+    from .constraints import FixedCellMotion
+
+    if axis not in ("a", "b", "c") or type(bins) is not int or bins < 1:
+        raise ValueError("Expected a lattice axis a/b/c and positive integer bins.")
+    if velocities is None:
+        raise ValueError("Local temperature requires saved velocities.")
+    k = "abc".index(axis)
+    fraction = (coords @ np.linalg.inv(cell))[:, :, k]
+    if pbc[k]:
+        fraction %= 1
+    elif np.any((fraction < 0) | (fraction > 1)):
+        raise ValueError("Nonperiodic positions must be inside the bin domain.")
+    labels = np.minimum((fraction*bins).astype(int), bins-1)
+    masses = np.asarray([ATOMIC_MASS_MAP[e] for e in elements], float)
+    dof = np.zeros((len(coords), bins), int)
+    thermal = np.zeros_like(dof, float)
+    flow = np.full((*dof.shape, 3), np.nan)
+    for frame, ids in enumerate(labels):
+        for b in np.unique(ids):
+            keep = ids == b
+            motion = FixedCellMotion(SimpleNamespace(
+                cartesian_coords=coords[frame, keep], masses=masses[keep],
+                selective_mask=mobile[keep], lattice=cell))
+            dof[frame, b] = motion.degrees(True)
+            if motion.rank:
+                v = np.asarray(velocities)[frame, keep]
+                flow[frame, b] = motion.inverse @ (motion.masses @ motion.project(v))
+                relative = motion.velocities(v, True)
+                thermal[frame, b] = (motion.masses @ np.sum(relative**2, axis=1)
+                                     * AMU_TO_EV_FS2_PER_ANG2 / BOLTZMANN_CONSTANT_EV_K)
+    total = dof.sum(axis=0)
+    temp = np.divide(thermal.sum(axis=0), total, where=total > 0,
+                     out=np.full(bins, np.nan))
+    return dict(fractional_centers=(np.arange(bins)+.5)/bins, axis=axis,
+                flow_m_s=flow*1e5, degrees_of_freedom=dof, temperature_k=temp,
+                insufficient_frames=(dof == 0).sum(axis=0),
+                usable_frames=(dof > 0).sum(axis=0))

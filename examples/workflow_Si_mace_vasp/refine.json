@@ -1,0 +1,45 @@
+{
+  "workflow_version": "1.0",
+  "inputs": {
+    "structure": {
+      "type": "structure"
+    }
+  },
+  "nodes": [
+    {
+      "id": "check",
+      "task_type": "single_point",
+      "inputs": {
+        "structure": "@inputs.structure"
+      }
+    },
+    {
+      "id": "relax",
+      "task_type": "relax",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "relax_mode": "both",
+        "relax_steps": 40,
+        "force_tol": 0.01,
+        "stress_tol": 0.1
+      }
+    }
+  ],
+  "outputs": {
+    "structure": "@relax.structure",
+    "candidate": "@relax.candidate",
+    "static": "@check.single_point_result"
+  },
+  "defaults": {
+    "potential": {
+      "potential_type": "vasp",
+      "vasp_binary": "vasp_std",
+      "incar_file": "INCAR",
+      "kpoints_file": "KPOINTS",
+      "potcar_file": "POTCAR",
+      "vasp_timeout_seconds": 1800
+    }
+  }
+}

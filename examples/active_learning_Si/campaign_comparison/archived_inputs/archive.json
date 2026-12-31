@@ -1,0 +1,55 @@
+{
+  "reference_method": {
+    "code": "VASP",
+    "input_sha256": {
+      "incar": "5d36421a4050e78acb638180306d9b2f836fd7ecda488986f6b7515d97e47b05",
+      "kpoints": "4acff69b4210c8a884c9fc966fbbc868085e712597a87489432e3ccf6097b1cf",
+      "potcar": "79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb",
+      "executable": "38ff55878e4438c46927e1de339e224ac0d11cac65fb32e61f46750a03b34110"
+    },
+    "energy_field": "e_fr_energy"
+  },
+  "units": {
+    "energy": "eV",
+    "forces": "eV/Angstrom"
+  },
+  "calculations": {
+    "e4cf28f35f195d60ea5a1b23f3fc2b21870dfe57107f143e69f8f1df1a8832ae": {
+      "electronic_converged": true,
+      "evidence": "benchmark/active_learning/si_two_atom/reference/pool_00/OUTCAR",
+      "outcar_sha256": "8f9011ff38cbb9336b24c75d3ecf7b84e5117402aed8ad4dedf15b9f5742a412",
+      "vasprun_sha256": "3f49a7916ba700250abbe7bf9385b1606658f569b377e00154e2d66fe9ee9165"
+    },
+    "c8f3b53a030253d965d15c829b61a7c66b52b112c3f28d92b9b42ab29540b4ab": {
+      "electronic_converged": true,
+      "evidence": "benchmark/active_learning/si_two_atom/reference/pool_01/OUTCAR",
+      "outcar_sha256": "2698698f52caa7a6dad088d42b7cc57578929f0acd11fd3f24c885eba275df27",
+      "vasprun_sha256": "4986ecb2815c364a1f0708e5daf61dd29a8bef28619f469be6b0e83145843849"
+    },
+    "f2a7f34900959766a95a5f48534f0c3c54589c8b801a78c5ec4bbbe66866da77": {
+      "electronic_converged": true,
+      "evidence": "benchmark/active_learning/si_two_atom/reference/pool_03/OUTCAR",
+      "outcar_sha256": "328861399c37a32b8121e0dad7c9904791d73dd3b43274c0282e695f56c774f1",
+      "vasprun_sha256": "06297c452652575d02bf287bbd3b91296c3368b8b2a7f25a26dc53607513a15c"
+    },
+    "08fc4ff138750a8b42a0bada2a7511deba84680196fc77af251b41a13ef4bca1": {
+      "electronic_converged": true,
+      "evidence": "benchmark/active_learning/si_two_atom/reference/pool_04/OUTCAR",
+      "outcar_sha256": "bd9233e958bb193e8d5342f447750a7300263ea1d9cf882fdd46af3566d37335",
+      "vasprun_sha256": "92c57d6eda85f6f99d0ff3b8426c7356e060f548b73c42512c440c34f27958b7"
+    },
+    "503aa60dfc6949c89507fbbb94e65b403add21a806b4693be10ff3e70c4b34c2": {
+      "electronic_converged": true,
+      "evidence": "benchmark/active_learning/si_round2/vasp/job_0000/OUTCAR",
+      "outcar_sha256": "a7fa7bfc5084318601045dc04717f95e61b176741a467e4d99b632d13e1a8172",
+      "vasprun_sha256": "39e28bbcd23ad9a4896d735396cde38d1300301efac0de18b0db2dc8a83ea804"
+    },
+    "e058501318c308f1ee1c5df3ae25ffa5298c18a6f9f63d6764cf15d8e7f40830": {
+      "electronic_converged": true,
+      "evidence": "benchmark/active_learning/si_round2/vasp/job_0001/OUTCAR",
+      "outcar_sha256": "6929c7f05e4063917dcb8d591466bfcbee15bb31369f793815471f5908779380",
+      "vasprun_sha256": "79fe8f8300afc790a04ee16dc6a4155fb9eb4886060d81bf32040a8a6e423ba9"
+    }
+  },
+  "labels_sha256": "e78db2d4011f9f00b6db9c7cec76d1e5c485d8bfabfc1e914d25a4e043f8ef63"
+}

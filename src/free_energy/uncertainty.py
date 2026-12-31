@@ -22,14 +22,13 @@ def block_statistics(series, length):
     )
 
 
-def resample(blocks, p, statistic):
+def _draws(blocks, p):
     """Resample contiguous circular blocks, preserving paired columns within a state."""
     length = p["block_size"]
     repeats = p["bootstrap_replicates"]
     if min(map(len, blocks)) < 2 * length:
         raise ValueError("Bootstrap requires at least two blocks in every state.")
     rng = np.random.default_rng(p["sampling_seed"])
-    values = []
     for _ in range(repeats):
         draw = []
         for x in blocks:
@@ -37,7 +36,14 @@ def resample(blocks, p, statistic):
             starts = rng.integers(n, size=(n + length - 1) // length)
             ids = (starts[:, None] + np.arange(length)) % n
             draw.append(x[ids.ravel()[:n]])
-        values.append(statistic(draw))
+        yield draw
+
+
+def resample(blocks, p, statistic):
+    """Summarize scalar estimates for each block draw."""
+    length = p["block_size"]
+    repeats = p["bootstrap_replicates"]
+    values = [statistic(draw) for draw in _draws(blocks, p)]
     return dict(
         block_size=length,
         bootstrap_replicates=repeats,

@@ -52,6 +52,7 @@ from canvas.io.checkpoint import atomic_dump_json, load_checkpoint, sanitize_for
 from canvas.potentials.base import BasePotential
 from canvas.potentials.capabilities import check_applicability
 from canvas.relax.optimizer import StructureOptimizer
+from canvas.relax.sampling import fixed_cell_samples, sample_resources, strain_grid
 from canvas.toec.deformations import (
     apply_finite_strain,
     get_toec_energy_modes,
@@ -88,6 +89,7 @@ class TOECEngine:
         check_applicability(potential, "toec")
         self._auto_plot = cast_plot_value("auto_plot", (params or {}).get("auto_plot", True))
         self.params: Dict[str, Any] = resolve_toec_params(params)
+        self._resources = sample_resources(self.params, potential, "toec")
 
         self.method: Literal["stress", "energy"] = str(self.params["toec_method"]).lower()
         self.relax_atoms: bool = bool(self.params["relax_atoms"])
@@ -196,36 +198,13 @@ class TOECEngine:
         sys.stdout.flush()
         return eq_struct, float(e0)
 
-    def _evaluate_state(
-        self,
-        strained_struct: Structure,
-        def_grad: np.ndarray,
-    ) -> Tuple[float, np.ndarray]:
-        """Relaxes internal coordinates (holding cell clamped) and extracts PK2 stress."""
-        if self.relax_atoms and strained_struct.num_atoms > 1:
-            target = strained_struct.copy()
-            target.selective_mask = strained_struct.selective_mask.copy()
-
-            opt_params = {
-                "relax_mode": "positions",
-                "force_tol": self.fmax,
-                "grad_tol": 1e-6,
-                "max_iters": int(self.params["max_iters"]),
-                "print_interval": 0,
-                "nprint": 0,
-                "verbose": False,
-                "traj_interval": 0,
-            }
-            optimizer = StructureOptimizer(target, self.potential, opt_params)
-            relaxed = optimizer.run()
-            if optimizer.result is None or not optimizer.result.converged:
-                raise RuntimeError("Elastic sample ionic relaxation did not converge")
-            energy, _, cauchy_stress = self.potential.compute(relaxed)
-        else:
-            energy, _, cauchy_stress = self.potential.compute(strained_struct)
-
-        s_voigt = stress_tensor_to_voigt_2nd_pk(cauchy_stress, def_grad)
-        return float(energy), s_voigt
+    def _strain_samples(self, reference, modes, cached):
+        """Pull each Cauchy stress back with its own deformation gradient."""
+        patterns = ((i, mode[2]) for i, mode in enumerate(modes))
+        points = strain_grid(self, reference, patterns, cached, apply_finite_strain)
+        samples = fixed_cell_samples(self, points, elastic=True)
+        for energy, stress, _, gradient in samples:
+            yield energy, stress_tensor_to_voigt_2nd_pk(stress, gradient)
 
     @staticmethod
     def _compute_metrics(y_true: np.ndarray, y_fit: np.ndarray) -> Dict[str, float]:
@@ -372,7 +351,8 @@ class TOECEngine:
         fit_metrics: Dict[str, Dict[str, float]] = {}
         raw_curve_data: Dict[str, Dict[str, Any]] = {}
 
-        for mode_idx, (m_label, indices, unit_pattern) in enumerate(modes):
+        samples = self._strain_samples(eq_struct, modes, cached_evals)
+        for mode_idx, (m_label, indices, _) in enumerate(modes):
             stress_points: List[np.ndarray] = []
             target_col = indices[0]
 
@@ -396,9 +376,7 @@ class TOECEngine:
                     )
                     continue
 
-                eta = delta * unit_pattern
-                strained, F = apply_finite_strain(eq_struct, eta)
-                energy, s_v = self._evaluate_state(strained, F)
+                energy, s_v = next(samples)
                 du_val = float(energy - e0)
                 stress_points.append(s_v)
 
@@ -453,6 +431,7 @@ class TOECEngine:
                 "unit": "GPa",
             }
 
+        samples.close()
         sys.stdout.write(f"{'=' * 80}\n\n")
         sys.stdout.flush()
 
@@ -554,7 +533,8 @@ class TOECEngine:
         fit_metrics: Dict[str, Dict[str, float]] = {}
         raw_curve_data: Dict[str, Dict[str, Any]] = {}
 
-        for mode_idx, (m_label, indices, unit_pattern) in enumerate(modes):
+        samples = self._strain_samples(eq_struct, modes, cached_evals)
+        for mode_idx, (m_label, indices, _) in enumerate(modes):
             delta_energies: List[float] = []
             target_col = indices[0]
 
@@ -581,9 +561,7 @@ class TOECEngine:
                     )
                     continue
 
-                eta = delta * unit_pattern
-                strained, F = apply_finite_strain(eq_struct, eta)
-                energy, s_v = self._evaluate_state(strained, F)
+                energy, s_v = next(samples)
                 du = float(energy - e0)
                 delta_energies.append(du)
 
@@ -630,6 +608,7 @@ class TOECEngine:
                 "unit": "eV",
             }
 
+        samples.close()
         sys.stdout.write(f"{'=' * 80}\n\n")
         sys.stdout.flush()
 
@@ -677,10 +656,29 @@ class TOECEngine:
 
     def run(self) -> TOECResult:
         """Executes full automated TOEC workflow, metrics tracking, and output formatting."""
+        from canvas.potentials.derivatives import select_method, strain_response
+
+        self.actual_method = select_method(self.potential, self.params)
+        if self.actual_method == "autodiff" and (
+            self._resources["num_workers"] > 1 or self._resources["inference_batch"] > 1
+            or self._resources["parallel_backend"] == "mpi"
+        ):
+            raise ValueError("Autodiff has no independent strain samples")
         self._identity()
         eq_struct, e0 = self._pre_relax()
 
-        if self.method == "stress":
+        if self.actual_method == "autodiff":
+            response = strain_response(
+                self.potential, eq_struct, relaxed=self.relax_atoms,
+                force_tol=self.fmax, third=True,
+            )
+            scale = EV_PER_ANGSTROM_CUBED_TO_GPA / eq_struct.volume
+            soec_mat = scale * response["stiffness"]
+            toec_vec = scale * np.array([
+                response["third"][key] for key in self.symmetry.keys
+            ])
+            fit_metrics, raw_curves = {}, {}
+        elif self.method == "stress":
             toec_vec, soec_mat, fit_metrics, raw_curves = self._solve_stress_strain(eq_struct, e0)
         elif self.method == "energy":
             toec_vec, soec_mat, fit_metrics, raw_curves = self._solve_energy_strain(eq_struct, e0)
@@ -725,9 +723,10 @@ class TOECEngine:
         out_dat = f"{prefix}_toec_tensors.dat"
         out_plot = self.params.get("output_plot") or f"{prefix}_toec_fits.pdf"
 
+        result.derivative_method = self.actual_method
         result.save_txt(out_txt)
         result.save_dat(out_dat)
-        if self._auto_plot:
+        if self._auto_plot and raw_curves:
             result.plot(out_plot)
 
         sys.stdout.write(
@@ -735,7 +734,7 @@ class TOECEngine:
             f"    - Numerical Report : {out_txt}\n"
             f"    - Tensor Data      : {out_dat}\n"
             + ("    - Property Figures: see individual saved paths above\n"
-               if self._auto_plot else "")
+               if self._auto_plot and raw_curves else "")
         )
         sys.stdout.flush()
         return result

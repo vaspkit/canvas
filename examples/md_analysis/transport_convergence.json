@@ -1,0 +1,35 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "transport_convergence",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0,
+    "frame_start": 61,
+    "frame_end": 166
+  },
+  "analysis_params": {
+    "charges_e": {
+      "Ag": 1,
+      "I": -1
+    },
+    "temperature_k": 656.96,
+    "fit_window_ps": [
+      0.2,
+      0.5
+    ],
+    "integration_window_ps": [
+      0.2,
+      0.5
+    ],
+    "frame_counts": [
+      71,
+      91,
+      106
+    ]
+  },
+  "analysis_output": "transport_convergence_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

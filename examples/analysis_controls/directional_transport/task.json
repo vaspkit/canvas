@@ -1,0 +1,85 @@
+{
+  "analysis_version": 1,
+  "tool": "directional_transport",
+  "payload": {
+    "sample": {
+      "tracer_m2_s": [
+        [
+          1e-10,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          4e-10,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1e-10
+        ]
+      ],
+      "collective_m2_s": [
+        [
+          1e-10,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2e-10,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          2e-10
+        ]
+      ]
+    },
+    "region": "boundary",
+    "volume_a3": 125.0,
+    "directions": [
+      [
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "count": 5,
+    "temperature_k": 400,
+    "charge_e": 1.0,
+    "mass_amu": 7.0,
+    "pressure_gpa": 1.0,
+    "strain": [
+      [
+        0.01,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    "prefactor_source": "Vineyard",
+    "event_source": "Li vacancy"
+  }
+}

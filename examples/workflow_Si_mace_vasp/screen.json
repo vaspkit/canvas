@@ -1,0 +1,27 @@
+{
+  "workflow_version": "1.0",
+  "inputs": {
+    "structure": {
+      "type": "structure"
+    }
+  },
+  "nodes": [
+    {
+      "id": "relax",
+      "task_type": "relax",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "relax_mode": "both",
+        "relax_steps": 40,
+        "force_tol": 0.01,
+        "stress_tol": 0.1
+      }
+    }
+  ],
+  "outputs": {
+    "structure": "@relax.structure",
+    "candidate": "@relax.candidate"
+  }
+}

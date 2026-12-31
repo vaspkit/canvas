@@ -1,0 +1,27 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "green_kubo_conductivity",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0,
+    "frame_start": 61,
+    "frame_end": 166
+  },
+  "analysis_params": {
+    "charges_e": {
+      "Ag": 1,
+      "I": -1
+    },
+    "temperature_k": 656.96,
+    "max_lag": 60,
+    "integration_window_ps": [
+      0.2,
+      0.5
+    ]
+  },
+  "analysis_output": "green_kubo_conductivity_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

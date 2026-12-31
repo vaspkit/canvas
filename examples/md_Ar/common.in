@@ -1,0 +1,26 @@
+[system]
+task_type = 'md'
+input_structure = 'common.extxyz'
+lattice_dim = '3D'
+resume_calc = False
+
+[potential]
+potential_type = 'lj'
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[md]
+ensemble_type = 'nve'
+total_steps = 200
+timestep_fs = 1.0
+temperature_k = 30.0
+print_interval = 50
+traj_interval = 5
+output_prefix = '../../benchmark/example_outputs/md_Ar/common'
+auto_plot = True
+
+[execution]
+cpu_threads = None
+num_workers = 1
+inference_batch = 1

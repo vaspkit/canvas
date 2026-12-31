@@ -143,7 +143,9 @@ class TrainResult:
             if self.is_finetune and self.base_model_path:
                 f.write(f"Foundation Model   : {self.base_model_path}\n")
             f.write(f"Total Elapsed Time : {self.total_time:.2f} seconds ({self.total_time / 60.0:.2f} min)\n")
-            f.write(f"Total Epochs Run   : {len(self.epochs)}\n\n")
+            count = len(self.epochs) - int(len(self.epochs) > 0 and self.epochs[0] == 0
+                                           and self.metadata.get("potential_type") == "mace_field")
+            f.write(f"Total Epochs Run   : {count}\n\n")
 
             f.write(f"{d_sep}\n")
             f.write(f"{'STATISTICAL ERROR BENCHMARKS (VALIDATION SET)':^80}\n")
@@ -151,22 +153,57 @@ class TrainResult:
             f.write(f"  {'Physical Quantity':<25} {'MAE':>18} {'RMSE':>18} {'Units':>12}\n")
             f.write(f"  {'-'*75}\n")
 
-            e_mae = self.metrics.get("energy_mae", float("nan"))
-            e_rmse = self.metrics.get("energy_rmse", float("nan"))
-            f_mae = self.metrics.get("force_mae", float("nan"))
-            f_rmse = self.metrics.get("force_rmse", float("nan"))
-            s_mae = self.metrics.get("stress_mae", float("nan"))
-            s_rmse = self.metrics.get("stress_rmse", float("nan"))
+            if self.metadata.get("potential_type") == "mace_field":
+                for key, title, unit in (
+                    ("e0", "Clamped piezoelectric", self.metadata["e0_unit"]),
+                    ("trend", "Piezo slope / strain", self.metadata["e0_unit"]),
+                    ("replay", "Replay force", "eV/Angstrom"),
+                    ("born", "Born effective charge", "e"),
+                    ("dielectric", "Electronic permittivity", "1"),
+                ):
+                    if key + "_mae" in self.metrics:
+                        f.write(
+                            f"  {title:<25} {self.metrics[key + '_mae']:18.6g}"
+                            f" {self.metrics[key + '_rmse']:18.6g} {unit:>12}\n"
+                        )
+            else:
+                e_mae = self.metrics.get("energy_mae", float("nan"))
+                e_rmse = self.metrics.get("energy_rmse", float("nan"))
+                f_mae = self.metrics.get("force_mae", float("nan"))
+                f_rmse = self.metrics.get("force_rmse", float("nan"))
+                s_mae = self.metrics.get("stress_mae", float("nan"))
+                s_rmse = self.metrics.get("stress_rmse", float("nan"))
 
-            f.write(f"  {'Total Energy':<25} {e_mae:18.6f} {e_rmse:18.6f} {'meV/atom':>12}\n")
-            f.write(f"  {'Cartesian Forces':<25} {f_mae:18.6f} {f_rmse:18.6f} {'eV/Å':>12}\n")
-            f.write(f"  {'Cauchy Stress':<25} {s_mae:18.6f} {s_rmse:18.6f} {'GPa':>12}\n")
+                f.write(f"  {'Total Energy':<25} {e_mae:18.6f} {e_rmse:18.6f} {'meV/atom':>12}\n")
+                f.write(f"  {'Cartesian Forces':<25} {f_mae:18.6f} {f_rmse:18.6f} {'eV/Å':>12}\n")
+                f.write(f"  {'Cauchy Stress':<25} {s_mae:18.6f} {s_rmse:18.6f} {'GPa':>12}\n")
             f.write(f"{d_sep}\n\n")
 
             f.write(f"{d_sep}\n")
             f.write(f"{'TRAINING HYPERPARAMETERS & SYSTEM ENVIRONMENT':^80}\n")
             f.write(f"{d_sep}\n")
             for k, v in sorted(self.metadata.items()):
+                if (
+                    k == "test_metrics"
+                    and self.metadata.get("potential_type") == "mace_field"
+                ):
+                    f.write(
+                        "\nHeld-out RMSE by head and material (selected minus initial)\n"
+                    )
+                    units = {
+                        "e0": self.metadata.get("e0_unit") or "C/m2",
+                        "born": "e",
+                        "dielectric": "1",
+                    }
+                    for row in v:
+                        f.write(
+                            f"  {row['head']:<22} {row['material']:<10} "
+                            f"{row['property']:<11} {row['initial_rmse']:.6g} -> "
+                            f"{row['selected_rmse']:.6g} "
+                            f"({row['delta_rmse']:+.3g}) {units[row['property']]}\n"
+                        )
+                    f.write("\n")
+                    continue
                 f.write(f"  {k:<30} : {v}\n")
             f.write(f"{sep}\n")
 

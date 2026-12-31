@@ -1,0 +1,22 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "hydrogen_bonds",
+  "trajectories": [
+    "XDATCAR"
+  ],
+  "trajectory_options": {
+    "traj_format": "xdatcar",
+    "frame_spacing": 20.0
+  },
+  "analysis_params": {
+    "donors": "1",
+    "hydrogens": "17",
+    "acceptors": "O",
+    "distance_cutoff": 3.5,
+    "angle_min_deg": 150,
+    "max_lag": 100,
+    "continuous": false
+  },
+  "analysis_output": "result.json",
+  "plot": true
+}

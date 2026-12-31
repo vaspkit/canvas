@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "property_gradients"
+payload = {"predictions": {"dynamical_matrix": [[-2.0, 0.0], [0.0, 2.0]], "polarization": [1.0, 0.0, 0.0]}, "labels": {"dynamical_matrix": {"unit": "THz^2", "scale": 1.0, "weight": 1.0, "target": [-1.0, 1.0]}, "polarization": {"unit": "C/m^2", "scale": 1.0, "weight": 3.0, "target": [0.0, 0.0, 0.0]}}}

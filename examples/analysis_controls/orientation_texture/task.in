@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "orientation_texture"
+payload = {"rotations": [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]], "weights": [2], "pole": [0, 0, 1], "specimen_axis": [1, 0, 0], "group": "O", "concentration": 0}

@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "akmc",
+    "input_structure": "POSCAR",
+    "lattice_dim": "3D",
+    "output_prefix": "akmc"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_sigma": 1.0,
+    "lj_epsilon": 0.2,
+    "lj_cutoff": 4.0
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1
+  },
+  "akmc": {
+    "output_dir": "results",
+    "temperature_k": 600.0,
+    "kmc_steps": 24,
+    "random_seed": 4,
+    "select_atoms": "all",
+    "initial_displacement": 0.28,
+    "force_tol": 1e-05,
+    "max_iters": 2400,
+    "min_searches": 6,
+    "repeat_window": 5,
+    "max_searches": 72,
+    "prefactor_mode": "vineyard",
+    "attempt_frequency": 10000000000000.0,
+    "single_vacancy": false,
+    "auto_plot": false,
+    "periodic_seeds": true,
+    "branch_angle_deg": 7.0,
+    "search_confidence": 0.8,
+    "verify_connectivity": true
+  }
+}

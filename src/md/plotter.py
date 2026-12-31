@@ -297,6 +297,36 @@ class MDPlotter:
                     add(data[0],y,unit_x,"Frame block",f"view{i}",heat=True)
                 else:
                     add(data[0],y,unit_x,label,f"view{i}")
+        elif method == "slab_rdf":
+            add(data["radius_a"], data["rdf"], "Radius (Å)", "g(r)", "slab_rdf")
+        elif method == "reactive_analysis":
+            counts = data["species"]
+            curve_labels = sorted({label for frame in counts for label in frame})
+            timeline = np.arange(len(counts))*data["frame_interval_fs"]
+            values = [[frame.get(label, 0) for label in curve_labels] for frame in counts]
+            add(timeline, values, "Time (fs)", "Molecule count", "species")
+        elif method == "four_point_structure":
+            curve_labels = [f"q = {q}" for q in data["q_inv_a"]]
+            add(data["time_ps"], data["s4"], "Lag (ps)", "S₄(q, t)", "s4")
+            bins = np.asarray(data["radial_edges_a"])
+            add(.5*(bins[1:]+bins[:-1]), data["g4"], "Radius (Å)", "Lag (ps)",
+                "g4", heat=data["time_ps"])
+        elif method == "cascade_damage":
+            curve_labels = ["Vacant sites", "Interstitials"]
+            values = np.column_stack([data["vacancies"], data["interstitials"]])
+            add(data["time_fs"], values, "Time (fs)", "Defect count", "damage")
+        elif method == "current_spectrum":
+            curve_labels = [f"q = {q}" for q in data["q_inv_a"]]
+            for mode in ("longitudinal", "transverse"):
+                add(data["frequency_thz"], np.asarray(data[mode]["spectrum"]).T,
+                    "Frequency (THz)", f"{mode.capitalize()} power (Å²/ps)", mode)
+        elif method == "shear_viscosity":
+            curve_labels = data["components"]
+            add(data["time_ps"], data["cumulative_pa_s"], "Lag (ps)",
+                "Running viscosity (Pa s)", "viscosity")
+        elif method == "local_temperature":
+            add(data["fractional_centers"], data["temperature_k"],
+                "Fractional position", "Temperature (K)", "temperature")
         elif method=="trajectory_quality":
             for label,arr in data["samples"].items():
                 add(data["time_fs"],arr,"Time (fs)",label,label)
@@ -367,6 +397,9 @@ class MDPlotter:
             y = t*data["slopes_a2_fs"][-1]+data["intercepts_a2"][-1]
             add(t,y,"Time (fs)","MSD fit (Å²)","fit")
         elif method=="arrhenius":
+            if "phase_fits" in data:
+                return [path for i, fit in enumerate(data["phase_fits"].values(), 1)
+                        for path in self.plot_analysis(method, fit, f"{prefix}_phase{i}")]
             values = data["fit_diffusion_cm2_s"]
             add(data["temperature_k"],values,"Temperature (K)","Fitted D (cm²/s)","fit")
         elif method=="dynamic_coordination":
@@ -391,6 +424,7 @@ class MDPlotter:
                         "self_radial_probability_a_inv":"Radial probability (Å⁻¹)",
                         "distinct_number_density_a3_inv":"Distinct density (Å⁻³)",
                         "xy":"Projected voxel probability", "hops":"Transition count",
+                        "g4": "Connected overlap G₄(r, t)",
                     }
                     add_colorbar(
                         fig, image, ax=ax, label=intensity_labels.get(name, "g(r)"),
@@ -398,7 +432,8 @@ class MDPlotter:
                 else:
                     if curve_labels:
                         for curve, label in zip(y.T, curve_labels):
-                            if method == "pair_distances" and name == "contact":
+                            if method == "reactive_analysis" or (
+                                    method == "pair_distances" and name == "contact"):
                                 ax.step(x, curve, label=label, where="post")
                             else:
                                 ax.plot(x, curve, label=label)
@@ -539,6 +574,28 @@ class MDPlotter:
         """Save the current, diagonal HCACF and running conductivity separately."""
         paths = []
         lag = data["lag_ps"]
+        if "energy_current_ev_a_ps" in data:
+            axes = "uv" if "area_a2" in data else "xyz"
+            series = [("energy_current", data["energy_current_ev_a_ps"],
+                       data["time_ps"], "Energy current (eV Å/ps)")]
+            for key, name, ylabel in (
+                ("cumulative_sheet_w_k", "sheet_conductance", "Sheet (W/K)"),
+                ("cumulative_kappa_w_m_k", "thermal_conductivity", "κ (W/m/K)"),
+            ):
+                if key in data:
+                    tensor = np.asarray(data[key], float)
+                    series.append((name, tensor.diagonal(axis1=1, axis2=2),
+                                   lag, ylabel))
+            for name, values, x, ylabel in series:
+                if not np.isfinite(values).any():
+                    continue
+                curves = [(axis, x, y) for axis, y in zip(axes, np.asarray(values).T)]
+                paths.append(self._save_curves(
+                    curves, f"{prefix}_{name}.pdf",
+                    "Time (ps)" if name == "energy_current" else "Lag (ps)",
+                    ylabel, name.replace("_", " ").capitalize(),
+                ))
+            return paths
         for name, values, x, ylabel, title in (
             ("heat_current", np.asarray(data["heat_current_ev_a_ps"]), data["time_ps"],
              "Heat current (eV Å/ps)", "Heat current"),

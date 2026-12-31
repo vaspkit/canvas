@@ -45,6 +45,8 @@ def evaluate_condition(condition, value):
         if not field:
             continue
         if not isinstance(value, dict) or field not in value:
+            if condition.get("field", "").startswith("scientific_quality."):
+                return False, "NOT_CHECKED"
             raise ValueError(f"Condition field is missing: {field}")
         value = value[field]
     if isinstance(value, np.generic):

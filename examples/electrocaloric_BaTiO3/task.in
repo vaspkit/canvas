@@ -1,0 +1,24 @@
+[system]
+task_type = ferroelectricity
+input_structure = POSCAR
+lattice_dim = 3D
+output_prefix = sample
+
+[ferroelectricity]
+polar_temperatures = [100.0, 150.0, 200.0]
+polar_seeds = [11, 22]
+polar_steps = 9
+polar_equil = 2
+polar_block = 2
+polar_timestep = 0.5
+field_values = [0.0, 5e-05, 0.0001]
+fe_mode = electrocaloric
+ec_ramp_steps = [2, 4]
+ec_hold_steps = 4
+reversible_branch = true
+ec_bootstrap = 100
+ec_start_k = 150.0
+polar_grid_file = grid.json
+
+[execution]
+cpu_threads = 1

@@ -1,0 +1,29 @@
+[SYSTEM]
+task_type = 'relax'
+input_structure = 'initial.POSCAR'
+pbc_dimension = 3
+resume_calc = false
+
+[POTENTIAL]
+potential_type = 'mace'
+potential_file = '../../../models/mace-mh-1.model'
+compute_device = 'cpu'
+tensor_dtype = 'float64'
+dataset_type = 'omat_pbe'
+
+[RELAX]
+relax_mode = 'both'
+relax_axes = 'xyz'
+force_tol = 0.001
+stress_tol = 0.01
+relax_steps = 200
+relax_method = 'fire_lbfgs'
+output_prefix = 'calculation'
+
+[EXECUTION]
+cpu_threads = None
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'plot.in'

@@ -7,7 +7,7 @@ from scipy.special import logsumexp
 
 from canvas.constants import BOLTZMANN_CONSTANT_EV_K, PLANCK_CONSTANT_EV_S
 from canvas.free_energy.schema import resolve_free_energy_params
-from canvas.phonon.schema import _parse_bool
+from canvas.io.values import parse_bool as _parse_bool
 from canvas.workflow.artifacts import atomic_write
 
 
@@ -179,7 +179,32 @@ def estimate(params):
         return melting(p)
     kt = BOLTZMANN_CONSTANT_EV_K * p["temperature_k"]
     method = p["estimator"]
-    if method == "fes":
+    if method == "instanton":
+        from .instanton import periodic_orbit
+
+        data = periodic_orbit(p, kt)
+    elif method == "pimd":
+        from .ring_polymer import sample_ring
+
+        data = sample_ring(p, kt)
+    elif method == "wham":
+        from .wham import wham
+
+        data = wham(p, kt)
+        # Circular coordinates need continuous observables at the branch cut.
+        data["window_sampling"] = []
+        for window in p["windows"]:
+            values = np.asarray(window["samples"], float).reshape(
+                len(window["samples"]), -1)
+            stats = []
+            for x, periodic in zip(values.T, p["periodic_axes"] or [False]):
+                if periodic:
+                    stats.append(dict(sin=_sample_info(np.sin(x)),
+                                      cos=_sample_info(np.cos(x))))
+                else:
+                    stats.append(_sample_info(x))
+            data["window_sampling"].append(stats)
+    elif method == "fes":
         from canvas.free_energy.surface import tabulated_surface
 
         data = tabulated_surface(p, kt)
@@ -223,7 +248,11 @@ def estimate(params):
                 - np.log(len(b))
             )
         )
-    if p["bootstrap_replicates"]:
+    if p["bootstrap_replicates"] and method == "wham":
+        from .wham import bootstrap_profile
+
+        data["uncertainty"] = bootstrap_profile(p, kt, data)
+    elif p["bootstrap_replicates"]:
         from canvas.free_energy.uncertainty import estimator_uncertainty
 
         data["uncertainty"] = estimator_uncertainty(p)
@@ -235,10 +264,16 @@ def run_free_energy(params):
     data = estimate(params)
     prefix = params.get("output_prefix", "canvas")
     atomic_write(f"{prefix}_free_energy.json", data)
+    if data["estimator"] == "instanton":
+        print(f"Periodic instanton action S/ℏ = {data['action_over_hbar']:.9g}")
+        return data
+    if data["estimator"] == "pimd":
+        print(f"Mean squared coordinate = {data['mean_square_A2']:.9g} Å²")
+        return data
     if data["estimator"] == "uncertainty":
         print(f"Signed closure = {data['closure_ev']:.9g} eV")
         return data
-    if data["estimator"] == "fes":
+    if data["estimator"] in ("fes", "wham"):
         from canvas.free_energy.plotter import plot_profile
 
         if _parse_bool(params.get("auto_plot", True), "auto_plot"):

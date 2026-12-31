@@ -1,0 +1,136 @@
+{
+  "analysis_version": 1,
+  "tool": "assess_joint_scan",
+  "payload": {
+    "task": "piezoelectricity",
+    "axes": {
+      "strain_amplitude": [
+        0.02,
+        0.01,
+        0.005
+      ],
+      "field_step": [
+        0.01,
+        0.005,
+        0.0025
+      ]
+    },
+    "points": [
+      {
+        "settings": {
+          "strain_amplitude": 0.02,
+          "field_step": 0.01
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.000004
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.02,
+          "field_step": 0.005
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.000004
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.02,
+          "field_step": 0.0025
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.000004
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.01,
+          "field_step": 0.01
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.000001
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.01,
+          "field_step": 0.005
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.000001
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.01,
+          "field_step": 0.0025
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.000001
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.005,
+          "field_step": 0.01
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.0000002500000003
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.005,
+          "field_step": 0.005
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.0000002500000003
+          ]
+        }
+      },
+      {
+        "settings": {
+          "strain_amplitude": 0.005,
+          "field_step": 0.0025
+        },
+        "identity": "same-v",
+        "samples": {
+          "e31": [
+            2.0000002500000003
+          ]
+        }
+      }
+    ],
+    "criteria": {
+      "e31": {
+        "absolute_tolerance": 1e-05,
+        "relative_tolerance": 0,
+        "unit": "C/m2"
+      }
+    }
+  }
+}

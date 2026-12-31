@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "compare_physical_records"
+payload = {"actual": {"geometry": "AlN", "unit": "C/m2", "dimension": 3, "basis": "Cartesian", "kind": "electric", "observable": "response", "boundary": "fixed E", "component_order": ["xx", "yy", "zz", "yz", "xz", "xy"], "shear": "engineering", "reference_phase": "wurtzite", "values": [[0.3, 0.3, 0.6, 0.0, 0.0, 0.0]]}, "reference": {"geometry": "AlN", "unit": "C/m2", "dimension": 3, "basis": "Cartesian", "kind": "electric", "observable": "response", "boundary": "fixed E", "component_order": ["xx", "yy", "zz", "yz", "xz", "xy"], "shear": "engineering", "reference_phase": "wurtzite", "values": [[0.3, 0.3, 0.65, 0.0, 0.0, 0.0]]}, "atol": 1e-08, "rtol": 1e-05}

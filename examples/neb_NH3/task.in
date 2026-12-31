@@ -9,7 +9,7 @@ example_version = '1.0'
 [job.initial_relax.system]
 task_type = 'relax'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 0
+lattice_dim = '0D'
 resume_calc = false
 
 [job.initial_relax.potential]
@@ -35,7 +35,7 @@ inference_batch = 1
 [job.final_relax.system]
 task_type = 'relax'
 input_structure = 'final.POSCAR'
-pbc_dimension = 0
+lattice_dim = '0D'
 resume_calc = false
 
 [job.final_relax.potential]
@@ -63,7 +63,7 @@ final_from = 'final_relax'
 [job.neb.system]
 task_type = 'neb'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 0
+lattice_dim = '0D'
 resume_calc = false
 
 [job.neb.potential]

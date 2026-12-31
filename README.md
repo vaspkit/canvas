@@ -1,6 +1,6 @@
 # CANVAS
 
-**Version 1.0.1** (2026-12-17)
+**CANVAS Version 1.1.0 (01 Feb. 2027)**
 
 ![CANVAS logo](logo/logo.svg)
 
@@ -39,7 +39,7 @@ PyTorch version.
 | Installation command | Included backends and dependencies |
 | --- | --- |
 | `python -m pip install .` | All classical potentials and six machine-learning backends |
-| `python -m pip install '.[deepmd]'` | Default installation plus DeePMD 3.0.2 with PyTorch 2.2.2 |
+| `python -m pip install '.[deepmd]'` | Default installation plus a platform-compatible DeePMD wheel |
 | `python -m pip install '.[all]'` | Default installation, DeePMD and validation dependencies |
 | `python -m pip install '.[mace]'` | Compatibility alias for the default installation |
 
@@ -47,13 +47,38 @@ The repository's `install.sh` also installs the default dependencies. See
 [setup.py](setup.py) for version constraints. Provide potential parameter
 files or neural model weights separately where required.
 
-## What's new in v1.0.1
+The optional DeePMD extra selects the following published wheel combinations.
+
+| Python platform | DeePMD-kit | PyTorch required by that wheel |
+| --- | --- | --- |
+| Intel macOS (`x86_64`) | 3.0.2 | 2.2.2 |
+| Apple Silicon, Linux AArch64, Windows x86-64 | 3.0.1 | 2.5.1 |
+| Linux x86-64 | 3.0.1 | 2.5.0 |
+
+Linux wheels require glibc 2.28 or later. If the package index offers a source
+archive in place of the compatible binary, use
+`python -m pip install --only-binary=deepmd-kit,torch '.[all]'` to require
+the published wheels. For the default backends and validation tools, use
+`python -m pip install '.[validation]'`.
+
+## What's new in v1.1.0
+
+- [HyFF](src/potentials/README.md#hyff) supports local checkpoints for energy,
+  forces and periodic stress through an optional external runtime.
+- [Reaction paths and kinetics](manual/tutorials/reaction_paths.md) cover
+  solid-state NEB, saddle searches, vibrational rates and jump networks.
+- [Ionic transport](manual/tutorials/ionic_transport.md) uses saved MACE
+  trajectories to compare directional diffusion, conductivity and Haven ratios.
+- Extended free-energy sampling, quantum dynamics and grand canonical Monte Carlo.
+  See the [changelog](CHANGELOG.md) for the full list.
+
+## Installation and interfaces introduced in v1.0.1
 
 - One-command installation of the native classical and six machine-learning
   backends, with DeePMD available as an optional dependency.
 - Shared operation discovery, template generation and validation across the
   five invocation routes, including MD trajectory analysis controls.
-- A distributable [CANVAS Skill](skills/canvas/) with one-command installation
+- A distributable [CANVAS Skill](.agents/skills/canvas-for-user/) with one-command installation
   for compatible AI agents.
 
 ## Quick start
@@ -73,8 +98,8 @@ reference and execution details.
 
 ## Supported interatomic potentials
 
-CANVAS supports **five classical potential families** and **seven
-machine-learning backends**. Select a backend with `potential_type` in
+CANVAS supports **five classical potential families** and **eight
+machine-learning inference families, including MACE-Field within MACE**. Select a backend with `potential_type` in
 `[potential]`. For example, the following input runs a silicon single point
 with a local Stillinger–Weber parameter file. Save it as `task.in` alongside
 a periodic Si `POSCAR` and `Si.sw`, then run `canvas --run task.in`.
@@ -128,17 +153,14 @@ weights or substitute another potential when a file is missing.
 | Backend | `potential_type` | Installation | Accepted model or setting | Inference device |
 | --- | --- | --- | --- | --- |
 | MACE | `mace` | Default | Compatible energy checkpoint, e.g. MACE-MH-1. Select the model head with `dataset_type`. | CPU, CUDA, MPS |
+| MACE-Field (MACE variant) | `mace_field` | Default | [Field checkpoint and head](src/potentials/README.md) | CPU |
 | Neuroevolution potential (NEP) | `nep` | Default | Standard NEP4 text energy model or GPUMD format version 1 energy model with zero explicit reference energies. | CPU, CUDA, MPS |
 | CHGNet | `chgnet` | Default | Local CHGNet checkpoint, e.g. pretrained 0.3.0 weights. | CPU |
 | SevenNet | `sevennet` | Default | Local checkpoint. Select a modality with `dataset_type` for multimodal models. | CPU |
 | MatterSim | `mattersim` | Default | Compatible MatterSim checkpoint, e.g. MatterSim-v1.0.0-1M. | CPU |
 | ORB | `orb` | Default | ORB-D3-XS-v2 direct-force weights. | CPU |
 | DeePMD | `deepmd` | `.[deepmd]` (optional) | A model readable by `deepmd.infer.DeepPot`. Use `dataset_type` to select a head if needed. | CPU |
-| HyFF | `hyff` | `hyff` package (optional, external) | Local `.safetensors` checkpoint loaded with `hyff.load`. Supports isolated (all open) or fully periodic cells. | CPU, CUDA |
-
-HyFF is optional and is not installed by the default dependencies. Install the
-`hyff` package in the interpreter that runs CANVAS and pass an explicit local
-checkpoint in `potential_file`; CANVAS does not download weights.
+| [HyFF](src/potentials/README.md#hyff) | `hyff` | External (optional) | Local `.safetensors` weights with the matching `.json` architecture. | CPU, CUDA |
 
 #### Pretrained model downloads
 
@@ -167,7 +189,7 @@ Model availability and CANVAS compatibility are distinct. In particular:
   universal checkpoints has not been established.
 - ORB-D3-XS-v2 predicts forces and stress directly. Check energy–force
   consistency before calculations that require derivatives of an energy.
-- The optional DeePMD installation uses DeePMD-kit 3.0.2 with PyTorch 2.2.2.
+- The optional DeePMD installation uses the platform-specific versions above.
   The DPA-2.4-7M download is a training checkpoint for a different runtime
   version and requires a compatible frozen inference model. Consult its model
   card before attempting to use it in CANVAS.
@@ -205,8 +227,9 @@ tensor_dtype = float64
   at least two atoms of one element in a fully periodic cell. Check model
   capabilities with [`check_potential`](src/potentials/capabilities.py).
 - **Training.** CANVAS supports training [MACE](examples/train_H2/README.md)
-  and [NEP4](examples/train_nep/README.md) from scratch. All seven neural backends
-  support fine-tuning of compatible checkpoints. DeePMD
+  and [NEP4](examples/train_nep/README.md) from scratch. The six default neural
+  backends and DeePMD support fine-tuning of compatible checkpoints.
+  HyFF supports inference only. DeePMD
   fine-tuning requires a single-head TorchScript `.pth` file.
 
 For reproducible comparisons, record the parameter file or checkpoint hash,
@@ -238,7 +261,7 @@ the same calculation.
 
 ## CANVAS Skill for AI agents
 
-The [CANVAS Skill](skills/canvas/) gives skill-compatible AI coding assistants
+The [CANVAS Skill](.agents/skills/canvas-for-user/) gives skill-compatible AI coding assistants
 and research agents access to CANVAS's operation catalog, input preparation,
 validation, calculation workflows and result interpretation. It covers all
 five invocation methods using the installed CANVAS package.
@@ -249,14 +272,14 @@ With Node.js and npm available, install the skill directly from GitHub using
 the [skills CLI](https://github.com/vercel-labs/skills).
 
 ```sh
-npx skills add vaspkit/canvas
+npx skills add vaspkit/canvas --skill canvas-for-user
 ```
 
 To install the CANVAS skill globally for Codex without interactive prompts,
 use:
 
 ```sh
-npx skills add vaspkit/canvas --skill canvas -g -a codex -y
+npx skills add vaspkit/canvas --skill canvas-for-user -g -a codex -y
 ```
 
 The skill requires an installed CANVAS Python environment for calculations.
@@ -267,11 +290,11 @@ repository root into your agent's skill directory. For example, for Codex:
 
 ```sh
 mkdir -p ~/.agents/skills
-cp -R skills/canvas ~/.agents/skills/
+cp -R .agents/skills/canvas-for-user ~/.agents/skills/
 ```
 
 For other skill-compatible clients, use their configured skill directory.
-Keep `SKILL.md`, `references/` and `scripts/` together. Ensure that the agent
+Keep `SKILL.md`, `examples/`, `references/` and `scripts/` together. Ensure that the agent
 can access the Python environment in which CANVAS is installed.
 
 ### Use the skill
@@ -286,18 +309,18 @@ For example:
 The skill guides the agent through operation discovery, input validation,
 authorized execution and interpretation of the saved results. For MCP-based
 execution, configure a compatible stdio client using the
-[MCP setup and execution guide](skills/canvas/references/mcp.md).
+[MCP setup and execution guide](.agents/skills/canvas-for-user/references/mcp.md).
 
 | Interface | Skill reference |
 | --- | --- |
-| INI input files | [INI guide](skills/canvas/references/ini.md) |
-| Command line (CLI) | [CLI guide](skills/canvas/references/cli.md) |
-| JSON requests | [JSON guide](skills/canvas/references/json.md) |
-| Python API | [Python guide](skills/canvas/references/python.md) |
-| Model Context Protocol (MCP) | [MCP guide](skills/canvas/references/mcp.md) |
+| INI input files | [INI guide](.agents/skills/canvas-for-user/references/ini.md) |
+| Command line (CLI) | [CLI guide](.agents/skills/canvas-for-user/references/cli.md) |
+| JSON requests | [JSON guide](.agents/skills/canvas-for-user/references/json.md) |
+| Python API | [Python guide](.agents/skills/canvas-for-user/references/python.md) |
+| Model Context Protocol (MCP) | [MCP guide](.agents/skills/canvas-for-user/references/mcp.md) |
 
-See the [skill directory](skills/), [installation and quick-start guide](skills/canvas/README.md)
-and [SKILL.md](skills/canvas/SKILL.md) for more details and a reproducible
+See the [skill directory](.agents/skills/canvas-for-user/), [installation and quick-start guide](.agents/skills/canvas-for-user/README.md)
+and [SKILL.md](.agents/skills/canvas-for-user/SKILL.md) for more details and a reproducible
 argon example.
 
 ## License
@@ -306,9 +329,9 @@ CANVAS-authored code is licensed under the GNU General Public License,
 version 3 only (`GPL-3.0-only`). See [LICENSE](LICENSE).
 
 Bundled third-party components retain their original license terms and
-notices. See the bundled notices for [MACE](src/potentials/mace_core/LICENSE.md),
-[CHGNet](src/potentials/networks/chgnet/LICENSE.txt),
-[MatterSim](src/potentials/networks/mattersim/LICENSE.txt),
-[ORB](src/potentials/networks/orb_models/LICENSE.txt), and
-[SevenNet](src/potentials/networks/sevenn/LICENSE.txt). Separately obtained
+notices. See the bundled notices for [MACE](src/potentials/mlip/mace_core/LICENSE.md),
+[CHGNet](src/potentials/mlip/networks/chgnet/LICENSE.txt),
+[MatterSim](src/potentials/mlip/networks/mattersim/LICENSE.txt),
+[ORB](src/potentials/mlip/networks/orb_models/LICENSE.txt), and
+[SevenNet](src/potentials/mlip/networks/sevenn/LICENSE.txt). Separately obtained
 model weights and potential parameter files are subject to their own terms.

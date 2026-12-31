@@ -38,7 +38,8 @@ CONVERGENCE_SPECS = [
         ("compare_precision", False, "Compare identical FP32 and FP64 scans."),
         ("scan_task", "soec", "Calculation to repeat."),
         ("scan_parameter", "strain_range", "Canonical task parameter."),
-        ("scan_values", [0.002, 0.001, 0.0005], "Ordered coarse to fine trials."),
+        ("scan_values", [0.002, 0.001, 0.0005],
+         "Ordered trials or one preset name (fast, standard, accurate)."),
         ("scan_axes", {}, "Additional coarse-to-fine arrays for a joint scan."),
         ("refine_steps", 0, "Maximum extra scalar midpoint trials."),
         ("reuse_trials", False, "Resume matching completed native trials."),
@@ -51,6 +52,8 @@ CONVERGENCE_SPECS = [
         ("stable_steps", 2, "Required consecutive stable intervals."),
         ("scan_replicas", 1, "Independent MD seeds per setting."),
         ("scan_budget", 0, "Maximum settings, zero uses the supplied list."),
+        ("max_walltime_s", 0.0, "Stop scheduling settings after this elapsed time."),
+        ("stop_when_stable", False, "Stop at the first stable single-axis window."),
         ("output_prefix", "canvas", "Output path stem."),
     )
 ]
@@ -86,11 +89,37 @@ def resolve_convergence_params(params=None):
             "Precision comparison needs a fixed single-axis scan of "
             "soec, toec, eos, phonon or relax without refinement"
         )
+    deadline = p["max_walltime_s"]
+    if isinstance(deadline, bool) or not math.isfinite(deadline) or deadline < 0:
+        raise ValueError("max_walltime_s must be finite and nonnegative")
+    if type(p["stop_when_stable"]) is not bool:
+        raise ValueError("Expected boolean stop_when_stable")
+    if p["compare_precision"] and (deadline or p["stop_when_stable"]):
+        raise ValueError("Paired precision scans use their existing setting budget.")
+    if p["stop_when_stable"] and (
+        axes or p["refine_steps"] or task == "coexistence"
+        or task == "soec" and (fixed.get("temperature_k") or
+                              fixed.get("thermal_temperatures") or
+                              key in {"temperature_k", "thermal_temperatures"})
+    ):
+        raise ValueError(
+            "Early stopping requires one axis and the standard single-axis stability criterion."
+        )
     for name in ("reuse_trials", "export_settings"):
         if type(p[name]) is not bool:
             raise ValueError(f"Expected boolean {name}")
     if type(p["refine_steps"]) is not int or p["refine_steps"] < 0:
         raise ValueError("Expected nonnegative integer refine_steps")
+    from .presets import expand_trials
+
+    replicas = p["scan_replicas"]
+    if type(replicas) is not int or replicas < 1:
+        raise ValueError("Invalid scan_replicas")
+    p["scan_values"] = expand_trials(task, key, p["scan_values"], replicas)
+    axes = p["scan_axes"] = {
+        name: expand_trials(task, name, values, replicas)
+        for name, values in axes.items()
+    }
     for secondary, values in axes.items():
         resolve_convergence_params(
             dict(
@@ -149,7 +178,7 @@ def resolve_convergence_params(params=None):
         _typed_value(value, specs[key], key)
     if any(value in values[:i] for i, value in enumerate(values)):
         raise ValueError("Duplicate scan setting after numeric conversion.")
-    for k in ("stable_steps", "scan_budget", "scan_replicas"):
+    for k in ("stable_steps", "scan_budget"):
         if type(p[k]) is not int or p[k] < (0 if k == "scan_budget" else 1):
             raise ValueError(f"Invalid {k}")
     if p["reuse_trials"] and (

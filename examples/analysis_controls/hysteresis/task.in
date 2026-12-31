@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "hysteresis"
+payload = {"temperature_k": [100, 200, 300, 200, 100], "order": [1.0, 1.0, 0.0, 0.0, 1.0], "turning_index": 2, "threshold": 0.5}

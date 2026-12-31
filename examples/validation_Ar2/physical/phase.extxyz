@@ -1,0 +1,4 @@
+2
+Lattice="8.00000000 0.00000000 0.00000000 0.00000000 8.00000000 0.00000000 0.00000000 0.00000000 8.00000000" Properties=species:S:1:pos:R:3:selective_mask:L:3 pbc="T T T"
+Ar 0 0 0 T T T
+Ar 1.25 0 0 T T T

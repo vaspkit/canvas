@@ -1,0 +1,19 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "layer_profile",
+  "trajectories": [
+    "agi.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "selection": "all",
+    "axis": "c",
+    "bins": 20,
+    "block_frames": 40
+  },
+  "analysis_output": "layer_profile_result.json",
+  "plot": false,
+  "plot_config_file": "plot.json"
+}

@@ -1,0 +1,35 @@
+[SYSTEM]
+task_type = 'unfolding'
+input_structure = 'initial.POSCAR'
+pbc_dimension = 3
+resume_calc = false
+output_prefix = 'result'
+
+[POTENTIAL]
+potential_type = 'lj'
+lj_epsilon = 0.01032
+lj_sigma = 3.405
+lj_cutoff = 5.5
+
+[UNFOLDING]
+unfold_supercell = [2, 1, 1]
+ifc_supercell = [3, 3, 3]
+auto_relax = false
+finite_disp = 0.004
+calculate_dos = true
+qpath_spacing = 0.08
+omega_points = 80
+smear_width = 0.08
+auto_kpath = false
+qpath_segments = [['GAMMA', [0.0, 0.0, 0.0], 'X', [0.5, 0.0, 0.5], 13], ['X', [0.5, 0.0, 0.5], 'W', [0.5, 0.25, 0.75], 7], ['W', [0.5, 0.25, 0.75], 'K', [0.375, 0.375, 0.75], 5], ['K', [0.375, 0.375, 0.75], 'GAMMA', [0.0, 0.0, 0.0], 13], ['GAMMA', [0.0, 0.0, 0.0], 'L', [0.5, 0.5, 0.5], 11]]
+qpoint_mesh = [4, 4, 4]
+dos_method = 'gaussian'
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'PLOT.json'
+auto_plot = false

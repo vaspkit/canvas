@@ -1,0 +1,28 @@
+2
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=0 Frame=1 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.8 0.0 0.0 10
+H 0.3 0.0 0.0 11
+2
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=2 Frame=2 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.8 0.0 0.0 10
+H 1.5 0.0 0.0 11
+2
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=4 Frame=3 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.8 0.0 0.0 10
+H 0.5 0.0 0.0 11
+2
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=6 Frame=4 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.8 0.0 0.0 10
+H 1.5 0.0 0.0 11
+2
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=8 Frame=5 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.8 0.0 0.0 10
+H 1.5 0.0 0.0 11
+2
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=10 Frame=6 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.8 0.0 0.0 10
+H 0.4 0.0 0.0 11
+2
+Lattice="10.0 0 0 0 10.0 0 0 0 10.0" Properties=species:S:1:pos:R:3:id:I:1 pbc="T T T" Time=12 Frame=7 time_unit=fs length_unit=angstrom velocity_unit=m/s Unwrapped=T
+O 9.8 0.0 0.0 10
+H 0.3 0.0 0.0 11

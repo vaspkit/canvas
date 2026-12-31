@@ -11,8 +11,8 @@ python -m canvas.surface --run task.in
 python -m canvas.surface --run task.json
 ```
 
-Open [the Al example](../../benchmark/surface/Al/in/sample_wulff.pdf) and
-[the numerical output](../../benchmark/surface/Al/in/sample_surface.json).
+Open the Al example (local archive `benchmark/surface/Al/in/sample_wulff.pdf`) and
+the numerical output (local archive `benchmark/surface/Al/in/sample_surface.json`).
 The two requests use separate directories. To calculate a single surface
 instead, select surface_type = energy, miller_index = [1, 1, 1] and a new prefix.
 
@@ -46,4 +46,4 @@ python shape_check.py "$out"
   pymatgen using LAMMPS energies.
 
 See the [module guide](../../src/surface/README.md) and
-[validation record](../../benchmark/surface/README.md).
+validation record (local archive `benchmark/surface/README.md`).

@@ -1,0 +1,57 @@
+{
+  "initial": "initial.extxyz",
+  "pool": "pool.extxyz",
+  "validation": "validation.extxyz",
+  "test": "test.extxyz",
+  "reference_method": {
+    "source": "Local VASP static silicon primitive-cell labels",
+    "code": "VASP 6.5.1",
+    "binary": "vasp_std",
+    "binary_sha256": "38ff55878e4438c46927e1de339e224ac0d11cac65fb32e61f46750a03b34110",
+    "functional": "PBE",
+    "potcar_sha256": "79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb",
+    "encut_ev": 400,
+    "kmesh": [
+      4,
+      4,
+      4
+    ],
+    "ediff_ev": 1e-07,
+    "sigma_ev": 0.05,
+    "energy_field": "e_fr_energy",
+    "receipts": "vasp_labels.json"
+  },
+  "reference_quality_verified": true,
+  "budget": 2,
+  "random_seeds": [
+    42,
+    43
+  ],
+  "upper_threshold": 10.0,
+  "training": {
+    "seeds": [
+      301,
+      302
+    ],
+    "limits": {
+      "energy_rmse": 2.0,
+      "force_rmse": 2.0
+    },
+    "training": {
+      "reference_energies": "average",
+      "compute_device": "cpu",
+      "tensor_dtype": "float64",
+      "total_epochs": 12,
+      "batch_size": 2,
+      "channel_width": 8,
+      "interaction_layers": 2,
+      "max_harmonic_l": 1,
+      "correlation_order": 1,
+      "cutoff_radius": 4.0,
+      "learning_rate": 0.01,
+      "energy_weight": 10.0,
+      "forces_weight": 30.0,
+      "eval_interval": 1
+    }
+  }
+}

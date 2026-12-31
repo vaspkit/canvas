@@ -14,7 +14,7 @@ THEORETICAL FOUNDATIONS & KINEMATIC FORMULATIONS:
      Eliminates cumulative O(N^2) compounding shear distortion across steps.
 
 2. Work-Conjugate Stress & Dimensionality Normalization:
-   - Tensile Mode : sigma_load = (1 / N_active) * sum_{k in active} sigma_{kk}
+   - Tensile Mode : sigma_load = (1 / N_active) * sum_{k in active} (A sigma A^-1)_{kk}
    - Shear Mode   : tau_ij = 0.5 * (sigma_{ij} + sigma_{ji})
    - 3D Continuum : Stress in GPa
    - 2D Sheet     : sigma_2D = sigma_3D * c_vac * 0.1  (in N/m, c_vac in Angstrom)
@@ -55,6 +55,7 @@ from canvas.potentials.capabilities import check_applicability
 from canvas.relax.optimizer import StructureOptimizer
 from canvas.tensile.result import TensileResult
 from canvas.tensile.schema import resolve_tensile_params
+from canvas.tensile.transverse import FreeShear, JointTransverse, length_stress
 
 
 class TensileEngine:
@@ -76,6 +77,9 @@ class TensileEngine:
         merged_params = (params or {}).copy()
         merged_params.update(kwargs)
         self.params: Dict[str, Any] = resolve_tensile_params(merged_params)
+        from canvas.io.plot_runtime import automatic_plot
+
+        self._auto_plot = automatic_plot(merged_params)
 
         self.potential: BasePotential = potential
         check_applicability(potential, "tensile")
@@ -141,6 +145,9 @@ class TensileEngine:
 
         # 3. Dimensionality resolution (safe against 'auto' / None)
         self.dimension, self.vacuum_axes = self._resolve_dimensionality(struct)
+        self.relax_shear = self.params["relax_shear"]
+        if self.relax_shear and (self.dimension != 3 or struct.pbc_dimension != 3):
+            raise ValueError("relax_shear requires a fully periodic 3D cell")
         if struct.pbc_dimension == 1 and not self.is_shear:
             if self.active_axes != list(np.flatnonzero(struct.pbc)):
                 raise ValueError("Wire tension must follow the actual periodic axis")
@@ -181,6 +188,19 @@ class TensileEngine:
 
         self.struct = struct.copy()
         self._apply_selector_constraints(self.struct)
+        self.check_stability = self.params["stability_check"] != "off"
+        self.stability_rows = []
+        self.stability_method = None
+        if self.check_stability:
+            from canvas.potentials.derivatives import select_method
+
+            self.stability_method = select_method(self.potential, self.params)
+            if not np.any(self.struct.selective_mask):
+                raise ValueError("Stability checks require mobile atoms")
+            if self.params["stability_check"] == "phonon":
+                reps = self.params["stability_supercell"]
+                if any(reps[i] != 1 for i in self.vacuum_axes):
+                    raise ValueError("Set stability_supercell to 1 on nonperiodic axes")
         self._run_identity = calculation_identity(
             self.struct, self.potential, self.params, type(self).__name__
         )
@@ -268,17 +288,31 @@ class TensileEngine:
                         ),
                     )
 
+                completed = (
+                    ckpt.get("status") == "completed"
+                    or comp_step >= target_total_steps - 1
+                )
+                if self.check_stability:
+                    self.stability_rows = st_state.get("stability_rows", [])
+                    interval = self.params["stability_interval"]
+                    expected = list(range(0, cached_count, interval))
+                    if completed and comp_step % interval:
+                        expected.append(comp_step)
+                    if len(self.stability_rows) != len(expected) or any(
+                        len(row) != 9 or row[:2] != [i, self.strains_list[i]]
+                        for row, i in zip(self.stability_rows, expected)
+                    ):
+                        raise ValueError("Tensile checkpoint stability history mismatch")
                 rng_state = st_state.get("rng_state")
                 if rng_state is not None:
                     self.rng.bit_generator.state = rng_state
                 elif self.noise_amplitude > 0.0:
                     raise ValueError("Noisy tensile checkpoint lacks RNG state")
 
-                if comp_step >= target_total_steps - 1 and len(self.strains_list) >= target_total_steps:
+                if completed:
                     sys.stdout.write(
-                        f"\n>>> [Deformation Engine] Notice: Checkpoint indicates simulation already reached "
-                        f"step {comp_step} (total {len(self.strains_list)} >= target {target_total_steps}).\n"
-                        f"    To extend the deformation curve, increase 'max_strain' in task.in.\n"
+                        f"\n>>> [Deformation Engine] Restored completed loading "
+                        f"path with {cached_count} samples.\n"
                     )
                     sys.stdout.flush()
                     self.already_completed = True
@@ -439,6 +473,7 @@ class TensileEngine:
                     "nprint": 0,
                     "verbose": False,
                     "traj_interval": 0,
+                    "output_structure": False,
                 },
             )
             opt_struct = step_opt.run()
@@ -447,12 +482,37 @@ class TensileEngine:
             energy, forces, stress = self._eval_potential(opt_struct)
             return opt_struct, float(energy), forces, stress
 
-        current = trial_struct.copy()
-        energy: float = 0.0
-        forces: np.ndarray = np.zeros_like(current.frac_coords)
-        stress: np.ndarray = np.zeros((3, 3), dtype=np.float64)
+        if self.params["transverse_method"] == "joint_lbfgs":
+            solver = JointTransverse(
+                trial_struct, self.potential, trans_axes,
+                self.force_tol, self.trans_stress_tol,
+                relax_shear=self.relax_shear,
+            )
+            budget = self.params["joint_max_iters"] or self.max_iters
+            state, reason = solver.solve(budget)
+            if reason is None:
+                return state
+            print(f"[Tensile] Joint L-BFGS stopped ({reason}). "
+                  "Continuing with nested BFGS.")
+            trial_struct = state[0]
 
-        for _ in range(self.max_trans_cycles):
+        return self._relax_nested(trial_struct, trans_axes)
+
+    def _relax_nested(self, trial_struct, trans_axes):
+        """Alternate ionic relaxation with inverse-BFGS transverse steps."""
+        current = trial_struct.copy()
+        shear = FreeShear(current.lattice, trans_axes) if self.relax_shear else None
+        identity = np.eye(5 if shear else len(trans_axes))
+        if shear:
+            q = np.zeros(5)
+        initial = identity * (self.trans_damping / self.effective_modulus)
+        compliance = initial
+        previous = None
+        step = np.zeros(len(identity))
+        ionic_history = []
+        reference_scale = float(np.cbrt(trial_struct.volume))
+        # The budget counts lattice changes. Relax ions also at the last cell.
+        for cycle in range(self.max_trans_cycles + 1):
             opt = StructureOptimizer(
                 init_struct=current,
                 potential=self.potential,
@@ -464,48 +524,85 @@ class TensileEngine:
                     "nprint": 0,
                     "verbose": False,
                     "traj_interval": 0,
+                    "output_structure": False,
                 },
             )
+            # Keep scaled fractional coordinates identical across ionic solves.
+            opt.lat_scale = reference_scale
+            opt._ionic_history = ionic_history
             current = opt.run()
             if opt.result is None or not opt.result.converged:
                 raise RuntimeError("Tensile ionic relaxation did not converge")
-            energy, forces, stress = self._eval_potential(current)
-
-            trans_stresses = [
-                float(stress[ax, ax]) * EV_PER_ANGSTROM_CUBED_TO_GPA
-                for ax in trans_axes
-            ]
-
-            if max(abs(s) for s in trans_stresses) < self.trans_stress_tol:
+            # Reuse the final exact-geometry evaluation and the optimizer's
+            # projected force check, including partially constrained sites.
+            energy, forces, stress = opt._evaluate_potential(current)
+            if stress is None:
+                raise ValueError("Transverse relaxation requires Cauchy stress")
+            residual = (
+                shear.residual(stress) if shear
+                else length_stress(current.lattice, stress, trans_axes)
+            ) * EV_PER_ANGSTROM_CUBED_TO_GPA
+            error = float(np.max(np.abs(residual)))
+            if error < self.trans_stress_tol:
+                return current, energy, forces, stress
+            if cycle == self.max_trans_cycles:
                 break
 
-            new_lattice = current.lattice.copy()
-            for idx, ax in enumerate(trans_axes):
-                strain_adj = (
-                    -trans_stresses[idx]
-                    / self.effective_modulus
-                    * self.trans_damping
+            if shear:
+                # BFGS needs gradients in a common reference configuration.
+                residual = shear.gradient(q, stress) * (
+                    EV_PER_ANGSTROM_CUBED_TO_GPA * current.volume / trial_struct.volume
                 )
-                strain_adj = float(np.clip(strain_adj, -0.005, 0.005))
-                new_lattice[ax] *= (1.0 + strain_adj)
 
-            next_st = current.copy()
-            next_st.lattice = new_lattice
-            current = next_st
+            # A coupled step may increase one stress while still moving
+            # downhill. Backtrack only on a worsening overshoot.
+            if (
+                previous is not None
+                and step @ residual > 0
+                and np.linalg.norm(residual) > np.linalg.norm(previous)
+            ):
+                # Bisect relative to the last accepted cell, even on retries.
+                ionic_history.clear()
+                step *= 0.5
+            else:
+                # Inverse BFGS on transverse log lengths. For equivalent axes this
+                # gives a scalar secant step. Keep coupling for inequivalent axes.
+                limit = 0.005
+                if previous is not None:
+                    delta = residual - previous
+                    curvature = float(step @ delta)
+                    scale = np.linalg.norm(step) * np.linalg.norm(delta)
+                    if curvature > 1e-8 * scale:
+                        if cycle == 1 and len(delta) > 1:
+                            # Scale unexplored directions by the first secant.
+                            compliance = identity * (curvature / (delta @ delta))
+                        left = identity - np.outer(step, delta) / curvature
+                        compliance = (
+                            left @ compliance @ left.T + np.outer(step, step) / curvature
+                        )
+                        limit = 0.015
+                    else:
+                        compliance = initial
 
-        energy, forces, stress = self._eval_potential(current)
-        residual = max(
-            abs(float(stress[axis, axis])) * EV_PER_ANGSTROM_CUBED_TO_GPA
-            for axis in trans_axes
+                step = -compliance @ residual
+                step *= limit / max(limit, np.max(np.abs(step)))
+                previous = residual
+                accepted = current
+                if shear:
+                    accepted_q = q
+            current = accepted.copy()
+            if shear:
+                q = accepted_q + step
+                current.lattice = shear.lattice(q)
+            else:
+                lattice = current.lattice.copy()
+                lattice[trans_axes] *= np.exp(step)[:, None]
+                current.lattice = lattice
+
+        raise RuntimeError(
+            "Tensile transverse relaxation did not converge: "
+            f"residual={error:.6g} GPa after {self.max_trans_cycles} updates"
         )
-        if residual >= self.trans_stress_tol:
-            raise RuntimeError(
-                f"Tensile transverse relaxation did not converge: residual={residual:.6g} GPa"
-            )
-        free_forces = np.where(current.selective_mask, forces, 0.0)
-        if np.max(np.linalg.norm(free_forces, axis=1)) > self.force_tol:
-            raise RuntimeError("Tensile final ionic forces did not converge")
-        return current, float(energy), forces, stress
 
     def _save_checkpoint(
         self, step: int, status: str, current_struct: Structure
@@ -532,10 +629,55 @@ class TensileEngine:
                 "history_structures": [
                     sanitize_for_json(frame) for frame in self.history_structs
                 ],
+                **({"stability_rows": self.stability_rows} if self.check_stability else {}),
                 "rng_state": sanitize_for_json(self.rng.bit_generator.state),
             },
         }
         atomic_dump_json(payload, self.checkpoint_file)
+
+    def _stability_data(self):
+        """Write the same sampled rows on fresh and resumed runs."""
+        if not self.check_stability:
+            return None
+        data = np.asarray(self.stability_rows, dtype=float)
+        mode = self.params["stability_check"]
+        grid = self.params["stability_supercell"] if mode == "phonon" else [1, 1, 1]
+        np.savetxt(
+            f"{self.prefix}_stability.dat", data, fmt="%.12g",
+            header=(
+                f"mode={mode} supercell={grid} "
+                f"displacement_A={self.params['stability_displacement']} "
+                f"imag_tol_THz={self.params['stability_imag_tol']}\n"
+                "step strain gamma_min_eV_A2 gamma_min_THz finite_min_THz "
+                "q1 q2 q3 unstable"
+            ),
+        )
+        return data
+
+    @classmethod
+    def run_many(cls, struct, potential, directions, directory, params=None):
+        """Run independent loading directions, preserving each strain history.
+
+        One ordered TensileResult is returned per direction. Each numbered
+        case carries its own checkpoint, including the stress-drop decision.
+        """
+        from canvas.relax.sampling import run_independent
+
+        if isinstance(directions, str):
+            directions = [directions]
+        options = dict(params or {})
+
+        def cases():
+            for direction in directions:
+                settings = resolve_tensile_params(
+                    dict(options, deformation_mode=direction)
+                )
+                settings.setdefault("checkpoint_file", "checkpoint.json")
+                settings.pop("output_tensile_file", None)
+                settings.pop("output_tensile_plot", None)
+                yield struct, settings
+
+        return run_independent(cls, cases(), potential, directory, options)
 
     def run(self) -> TensileResult:
         if self.already_completed:
@@ -550,15 +692,22 @@ class TensileEngine:
                 tensile_axis=self.axis_name,
                 tensile_mode=self.tensile_mode,
                 relax_transverse=self.relax_transverse,
+                relax_shear=self.relax_shear,
                 is_2d=(self.dimension == 2),
                 c_length=self.c_vac_length,
                 unwrap_positions=self.unwrap_positions,
                 dimension=self.dimension,
                 cross_section_area=self.cross_section_area,
+                stability=self._stability_data(),
+                stability_imag_tol=(
+                    self.params["stability_imag_tol"] if self.check_stability else None
+                ),
             )
+            result.derivative_method = self.stability_method
             result.save_report(str(self.rep_file))
             result.save_dat(str(self.dat_file))
-            result.plot(str(self.pdf_file))
+            if self._auto_plot:
+                result.plot(str(self.pdf_file))
             return result
 
         dim_names = {1: "1D Wire/Tube", 2: "2D Monolayer/Sheet", 3: "3D Bulk"}
@@ -626,7 +775,8 @@ class TensileEngine:
             with open(self.dat_file, "w", encoding="utf-8") as f_dat:
                 f_dat.write(
                     f"# {'Engineering_Strain':<18} {'True_Strain':<16} {stress_col_hdr:<18} "
-                    f"{'Energy(eV)':<18} {'Volume(A^3)':<16} {'Transverse_Strain':<16}\n"
+                    f"{'Energy(eV)':<18} {'Volume(A^3)':<16} {'Transverse_Strain':<16}"
+                    + (" Transverse_Strain_2" if self.relax_shear else "") + "\n"
                 )
             traj_mode = "w"
         else:
@@ -657,6 +807,10 @@ class TensileEngine:
                     previous = current
                 traj_writer._prev_frac = previous
                 traj_writer._unwrapped_frac = unwrapped
+            min_peak = self.params["stress_drop_min_peak"]
+            if min_peak is None:
+                min_peak = 2.0 if self.dimension == 3 else 1.0
+            drop_ratio = self.params["stress_drop_ratio"]
             for step_i in range(self.start_step, num_steps):
                 strain_val = step_i * self.strain_step
                 if step_i == 0:
@@ -693,23 +847,52 @@ class TensileEngine:
                     actual_true_eps = float(
                         np.log(max(1.0 + actual_eng_eps, 1e-6))
                     )
-                    stress_gpa = float(
-                        np.mean([
-                            float(stress[ax, ax]) * EV_PER_ANGSTROM_CUBED_TO_GPA
-                            for ax in self.active_axes
-                        ])
-                    )
+                    # The imposed strain scales lattice rows, even in skew cells.
+                    if self.relax_shear:
+                        axis = relaxed_struct.lattice[self.active_axes[0]]
+                        unit = axis / np.linalg.norm(axis)
+                        axial = unit @ stress @ unit
+                    else:
+                        axial = length_stress(
+                            relaxed_struct.lattice, stress, self.active_axes
+                        )
+                    stress_gpa = float(np.mean(axial)) * EV_PER_ANGSTROM_CUBED_TO_GPA
 
                 stress_disp = self._to_dimensional_stress(stress_gpa)
 
-                curr_trans = []
-                for ax in trans_axes:
-                    l_curr = float(np.linalg.norm(relaxed_struct.lattice[ax]))
-                    curr_trans.append(
-                        (l_curr - self.l0_trans[ax]) / max(self.l0_trans[ax], 1e-12)
+                if self.relax_shear:
+                    # Measure material line stretches perpendicular to the load.
+                    frame = FreeShear(self.lattice_0, trans_axes).frame
+                    deformation = np.linalg.solve(self.lattice_0, relaxed_struct.lattice)
+                    curr_trans = (np.linalg.norm(frame[1:] @ deformation, axis=1) - 1).tolist()
+                else:
+                    curr_trans = []
+                    for ax in trans_axes:
+                        l_curr = float(np.linalg.norm(relaxed_struct.lattice[ax]))
+                        curr_trans.append(
+                            (l_curr - self.l0_trans[ax]) / max(self.l0_trans[ax], 1e-12)
+                        )
+                    if not curr_trans:
+                        curr_trans = [0.0]
+
+                is_last_step = step_i == num_steps - 1
+                failed = (
+                    self.params["stop_on_stress_drop"]
+                    and self.peak_stress > min_peak
+                    and stress_disp < drop_ratio * self.peak_stress
+                )
+                if self.check_stability and (
+                    step_i % self.params["stability_interval"] == 0
+                    or is_last_step or failed
+                ):
+                    from .stability import sample_stability
+
+                    row = sample_stability(
+                        relaxed_struct, self.potential, self.params,
+                        f"{self.prefix}_stability_{step_i:05d}.json",
+                        step_i, actual_eng_eps,
                     )
-                if not curr_trans:
-                    curr_trans = [0.0]
+                    self.stability_rows.append(row)
 
                 self.strains_list.append(actual_eng_eps)
                 self.true_strains_list.append(actual_true_eps)
@@ -724,7 +907,8 @@ class TensileEngine:
                 with open(self.dat_file, "a", encoding="utf-8") as f_dat:
                     f_dat.write(
                         f"{actual_eng_eps:18.8e} {actual_true_eps:16.8e} {stress_disp:18.8e} "
-                        f"{float(energy):18.8e} {relaxed_struct.volume:16.8e} {curr_trans[0]:16.8e}\n"
+                        f"{float(energy):18.8e} {relaxed_struct.volume:16.8e} {curr_trans[0]:16.8e}"
+                        + (f" {curr_trans[1]:16.8e}" if self.relax_shear else "") + "\n"
                     )
 
                 traj_writer.write_frame(
@@ -742,21 +926,12 @@ class TensileEngine:
                 )
                 sys.stdout.flush()
 
-                is_last_step = step_i == num_steps - 1
-                failed = False
-                if stress_disp > self.peak_stress:
-                    self.peak_stress = stress_disp
-                else:
-                    threshold = 2.0 if self.dimension == 3 else 1.0
-                    if (
-                        self.peak_stress > threshold
-                        and stress_disp < 0.40 * self.peak_stress
-                    ):
-                        sys.stdout.write(
-                            f"\n[!] Mechanical failure detected at strain {actual_eng_eps * 100.0:.2f}%. "
-                            f"Terminating loading path.\n"
-                        )
-                        failed = True
+                self.peak_stress = max(self.peak_stress, stress_disp)
+                if failed:
+                    sys.stdout.write(
+                        f"\n[!] Stress-drop stopping criterion reached at strain {actual_eng_eps * 100.0:.2f}%. "
+                        f"Terminating loading path.\n"
+                    )
                 self._save_checkpoint(
                     step_i,
                     status="completed" if is_last_step or failed else "running",
@@ -782,17 +957,24 @@ class TensileEngine:
             tensile_axis=self.axis_name,
             tensile_mode=self.tensile_mode,
             relax_transverse=self.relax_transverse,
+            relax_shear=self.relax_shear,
             is_2d=(self.dimension == 2),
             c_length=self.c_vac_length,
             unwrap_positions=self.unwrap_positions,
             dimension=self.dimension,
             cross_section_area=self.cross_section_area,
+            stability=self._stability_data(),
+            stability_imag_tol=(
+                self.params["stability_imag_tol"] if self.check_stability else None
+            ),
         )
 
         # Standard automated disk serialization
+        result.derivative_method = self.stability_method
         result.save_report(str(self.rep_file))
         result.save_dat(str(self.dat_file))
-        result.plot(str(self.pdf_file))
+        if self._auto_plot:
+            result.plot(str(self.pdf_file))
 
         sys.stdout.write(
             f"[+] Mechanical sweep completed successfully.\n"

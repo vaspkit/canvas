@@ -4,7 +4,7 @@ This small example checks the full analysis and export path. The supplied
 `trajectory.npz` uses standing waves, small frequency splittings and linear
 forces. The 5 and 10 K labels distinguish two synthetic records with stiffness
 multipliers 1 and 0.97². They carry no thermodynamic interpretation. Use the
-[Si and diamond comparisons](../../benchmark/phase5b_20261213/README.md)
+Si and diamond comparisons (local archive `benchmark/phase5b_20261213/README.md`)
 for real LAMMPS trajectories.
 
 Run inside `examples/md_spectra` with installed CANVAS and NumPy. The supplied
@@ -54,7 +54,7 @@ print(result.spectra["md_thz"])
 
 For MCP, launch `canvas --mcp --root "$PWD" --allow-execute --allow-operation phonon`
 and send the contents of `task.json` as the `request` argument to
-`execute_request`. See the [recorded initialization and request](../../benchmark/phase5b_20261213/routes/mcp/command.json).
+`execute_request`. See the recorded initialization and request (local archive `benchmark/phase5b_20261213/routes/mcp/command.json`).
 
 | Installed route | Result |
 | --- | --- |
@@ -64,9 +64,9 @@ and send the contents of `task.json` as the `request` argument to
 | Direct CLI | Passed |
 | MCP stdio | Passed |
 
-[Route log](../../benchmark/phase5b_20261213/routes.log) ·
-[Table](../../benchmark/phase5b_20261213/routes/python/sample_spectra.dat) ·
-[Dispersion](../../benchmark/phase5b_20261213/routes/python/sample_dispersion.pdf)
+Route log (local archive `benchmark/phase5b_20261213/routes.log`) ·
+Table (local archive `benchmark/phase5b_20261213/routes/python/sample_spectra.dat`) ·
+Dispersion (local archive `benchmark/phase5b_20261213/routes/python/sample_dispersion.pdf`)
 
 At q index 2, mode 3, the second record shifts the 1.652696 THz harmonic
 frequency to 1.603125 THz by TDEP. Its MD peak bin is 1.611328 THz.

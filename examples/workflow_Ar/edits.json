@@ -1,0 +1,67 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "argon_edits",
+  "output_directory": "../../benchmark/workflow_Ar_edits",
+  "max_workers": 1,
+  "cpu_budget": 1,
+  "inputs": {
+    "structure": {
+      "file": "initial.POSCAR",
+      "pbc_dimension": 3
+    }
+  },
+  "nodes": [
+    {
+      "id": "substitute",
+      "node_type": "transform",
+      "operation_type": "replace_species",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "select_atoms": "1",
+        "element": "Ne"
+      }
+    },
+    {
+      "id": "constrain",
+      "node_type": "transform",
+      "operation_type": "set_constraints",
+      "inputs": {
+        "structure": "@inputs.structure"
+      },
+      "parameters": {
+        "select_atoms": "1",
+        "free_axes": "xy"
+      }
+    },
+    {
+      "id": "collect",
+      "node_type": "transform",
+      "operation_type": "collect_structures",
+      "inputs": {
+        "reference": "@inputs.structure",
+        "substituted": "@substitute.structure",
+        "constrained": "@constrain.structure"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "take",
+      "node_type": "transform",
+      "operation_type": "select_candidates",
+      "inputs": {
+        "candidates": "@collect.structures"
+      },
+      "parameters": {
+        "count": 2
+      }
+    }
+  ],
+  "outputs": {
+    "substituted": "@substitute.structure",
+    "constrained": "@constrain.structure",
+    "collected": "@collect.structures",
+    "selected": "@take.structures"
+  }
+}

@@ -1,0 +1,6 @@
+[system]
+task_type = vibronic
+output_prefix = example
+
+[vibronic]
+vibronic_file = data.json

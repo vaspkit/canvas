@@ -12,7 +12,7 @@ from canvas.sscha.correlation import SupercellCorrelationMatrix
 from canvas.sscha.engine import SSCHAEngine
 from canvas.sscha.ensemble import StochasticFCExtractor
 from canvas.sscha.plotter import SSCHAPlotter
-from canvas.sscha.result import SSCHAResult
+from canvas.sscha.result import SSCHAResult, seed_intervals, centroid_curvature
 from canvas.sscha.schema import (
     DEFAULT_SSCHA_PARAMS,
     SSCHA_ALIASES,
@@ -24,6 +24,8 @@ __all__ = [
     "StochasticFCExtractor",
     "SSCHAEngine",
     "SSCHAResult",
+    "centroid_curvature",
+    "seed_intervals",
     "SSCHAPlotter",
     "DEFAULT_SSCHA_PARAMS",
     "SSCHA_ALIASES",

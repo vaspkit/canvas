@@ -19,4 +19,4 @@ The Ar pair in the supplied POSCAR is 3.75 Å apart. Inspect
 Each folder includes matching INI and JSON. Keep runs in separate folders.
 No external reference solver is needed to run CANVAS. The short trajectories
 exercise the estimators only. Check the [method guide](../../src/atomistic/README.md)
-and [cross-checks](../../benchmark/phase4a_20261213/README.md) before extending them.
+and cross-checks (local archive `benchmark/phase4a_20261213/README.md`) before extending them.

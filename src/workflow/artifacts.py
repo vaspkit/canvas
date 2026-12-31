@@ -3,22 +3,12 @@
 from copy import deepcopy
 import hashlib
 import json
-import os
 from pathlib import Path
-import uuid
 
 import numpy as np
 
 from canvas.core.structure import Structure
-
-
-def digest_file(path):
-    """Hash file contents in bounded chunks."""
-    result = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            result.update(block)
-    return result.hexdigest()
+from canvas.io.json_files import atomic_write, digest_file
 
 
 def digest(value):
@@ -38,7 +28,7 @@ def encode(value):
     from canvas.phonon.force_constants import StrictForceConstants
 
     if isinstance(value, StrictForceConstants):
-        return {
+        result = {
             "__canvas_type__": "force_constants",
             "version": "1.0",
             "fields": {
@@ -53,6 +43,16 @@ def encode(value):
                 )
             },
         }
+        # The selected method describes how the raw IFCs were obtained.
+        # Keep provenance outside the constructor fields for v1.0 readers.
+        method = getattr(value, "derivative_method", None)
+        if method is not None:
+            result["derivative_method"] = method
+        # This is provenance only. The solver still measures the translation
+        # residual against its assembly bound at exact Gamma.
+        if getattr(value, "_asr_applied", False):
+            result["asr_applied"] = True
+        return result
     if isinstance(value, Structure):
         value = Structure.coerce(value)
         properties = deepcopy(value.site_properties)
@@ -123,6 +123,15 @@ def decode(value):
             raise ValueError("Unsupported force constants artifact version")
         result = StrictForceConstants(**decode(value["fields"]))
         result._validate_and_opposite_map()
+        if "derivative_method" in value:
+            method = value["derivative_method"]
+            if method not in ("finite_difference", "autodiff"):
+                raise ValueError("Expected a resolved FC2 derivative method")
+            result.derivative_method = method
+        if type(value.get("asr_applied", False)) is not bool:
+            raise ValueError("Expected boolean FC2 asr_applied metadata")
+        if value.get("asr_applied", False):
+            result._asr_applied = True
         return result
     if kind == "structure":
         if value.get("version") != "1.0":
@@ -169,20 +178,6 @@ def clone_structure(structure):
     return decode(encode(structure))
 
 
-def atomic_write(path, value):
-    """Publish complete JSON atomically in the same filesystem directory."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        with temporary.open("w", encoding="utf-8") as stream:
-            json.dump(value, stream, indent=2, allow_nan=False)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def save_artifact(path, outputs):

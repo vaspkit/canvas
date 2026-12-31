@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "md",
+    "input_structure": "POSCAR",
+    "pbc_dimension": 3,
+    "output_prefix": "sample"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 8.5
+  },
+  "md": {
+    "ensemble_type": "nvt_bussi",
+    "temperature_k": 115.0,
+    "random_seed": 902,
+    "total_steps": 12000,
+    "equil_steps": 4000,
+    "timestep_fs": 5.0,
+    "traj_interval": 10,
+    "print_interval": 1000,
+    "checkpoint_interval": 1000,
+    "taut_fs": 200.0,
+    "auto_plot": false
+  },
+  "execution": {
+    "cpu_threads": 2,
+    "num_workers": 1
+  }
+}

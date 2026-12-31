@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "neb",
+    "input_structure": "initial.extxyz",
+    "lattice_dim": "2D"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../models/mace-mh-1.model",
+    "dataset_type": "omat_pbe",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "neb": {
+    "final_structure": "final.extxyz",
+    "image_count": 3,
+    "climb_image": true,
+    "interp_method": "linear",
+    "use_mic": false,
+    "atom_mapping": "input",
+    "force_tol": 0.0001,
+    "max_iters": 350,
+    "run_vibrational": false
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 3
+  }
+}

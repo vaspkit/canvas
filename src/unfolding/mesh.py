@@ -26,8 +26,8 @@ def _sample_mesh(mapper, solver, mesh, shift, fractions, channels, symprec,
     else:
         plan = MeshSymmetry(mapper.supercell, mesh, shift, fractions, symprec)
 
-    def solve(index):
-        values, vectors = solver.solve(cartesian[index])
+    def store(index, result):
+        values, vectors = result
         frequencies[index] = values
         probabilities = np.abs(vectors) ** 2
         for channel, indices in enumerate(channels):
@@ -39,8 +39,8 @@ def _sample_mesh(mapper, solver, mesh, shift, fractions, channels, symprec,
         return gauge[:, None] * solver.build_matrix(q) * gauge.conj()[None, :]
 
     if plan is None:
-        for index in range(count):
-            solve(index)
+        for index, result in enumerate(solver._ordered_solutions(cartesian)):
+            store(index, result)
     else:
         channel_atoms = [np.unique(indices // 3) for indices in channels]
         invariant = [
@@ -48,8 +48,13 @@ def _sample_mesh(mapper, solver, mesh, shift, fractions, channels, symprec,
                 for atoms in channel_atoms)
             for permutation, _, _ in plan.operations
         ]
-        for representative, orbit in plan.orbits.items():
-            solve(representative)
+        solutions = solver._ordered_solutions(
+            cartesian[index] for index in plan.representatives
+        )
+        for sequence, result in enumerate(solutions):
+            representative = int(plan.representatives[sequence])
+            orbit = plan.orbits[representative]
+            store(representative, result)
             values = frequencies[representative]
             # A degenerate eigenbasis is arbitrary for individual species
             # projections. A single all-site channel has no such ambiguity.
@@ -78,7 +83,7 @@ def _sample_mesh(mapper, solver, mesh, shift, fractions, channels, symprec,
                     projections[target] = projections[representative]
             for target in orbit:
                 if target != representative and target not in accepted:
-                    solve(target)
+                    store(target, solver.solve(cartesian[target]))
         if not np.any(operation_indices >= 0):
             reason = "No spatial reuse passed the matrix and projection checks."
 

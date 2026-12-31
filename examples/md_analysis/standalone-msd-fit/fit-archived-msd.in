@@ -1,0 +1,13 @@
+[request]
+name = md.msd_fit
+trajectories = []
+plot = true
+plot_config_file = "plot.json"
+analysis_output = "results/analysis.json"
+
+[analysis_params]
+msd_file = "msd.dat"
+method = "manual"
+last_points = 60
+
+[trajectory_options]

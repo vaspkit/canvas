@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from canvas.eos.result import EOSResult
 
 
-from canvas.io.plot_export import property_axes
+from canvas.io.plot_export import EOS_PROPERTIES, property_axes
 from canvas.io.plot_runtime import (
     configured_plot,
     configured_plotter,
@@ -73,8 +73,8 @@ class EOSPlotter:
             1, 2, figsize=figsize, dpi=self.dpi, layout="constrained"
         )
 
-        property_axes('energy_volume', ax_e)
-        property_axes('pressure_volume', ax_p)
+        property_axes(EOS_PROPERTIES[0], ax_e)
+        property_axes(EOS_PROPERTIES[1], ax_p)
 
         v_min = float(np.min(self.res.raw_volumes))
         v_max = float(np.max(self.res.raw_volumes))

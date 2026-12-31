@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "observed_rate_coverage"
+payload = {"reference_rates": {"a": 1.0, "b": 4.0}, "discoveries": {"seedA": ["b", "b"], "seedB": ["a", "b"]}}

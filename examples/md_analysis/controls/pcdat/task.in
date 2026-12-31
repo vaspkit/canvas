@@ -1,0 +1,6 @@
+[request]
+name = md.pcdat
+analysis_output = "out.json"
+
+[analysis_params]
+filename = "PCDAT"

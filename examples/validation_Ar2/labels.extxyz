@@ -1,0 +1,4 @@
+2
+Lattice="12 0 0 0 12 0 0 0 12" pbc="T T T" config_type=analytic Properties=species:S:1:pos:R:3:forces:R:3 energy=-0.1724721874341806
+Ar 0 0 0 0.4584976729420782 0 0
+Ar 1.21 0 0 -0.4584976729420782 0 0

@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "toec",
+    "input_structure": "initial.POSCAR",
+    "output_prefix": "toec"
+  },
+  "potential": {
+    "potential_type": "vasp",
+    "vasp_binary": "vasp_std",
+    "incar_file": "INCAR",
+    "kpoints_file": "KPOINTS",
+    "potcar_file": "POTCAR"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "toec": {
+    "toec_method": "stress",
+    "strain_range": 0.02,
+    "num_points": 2,
+    "auto_relax": false,
+    "relax_atoms": false
+  }
+}

@@ -82,6 +82,20 @@ class SupercellCorrelationMatrix:
 
         self._solve_supercell_phonons()
 
+    def full_spectrum_thz(self) -> np.ndarray:
+        """Reproduce the signed, unprojected spectrum of older FC2 archives.
+
+        Return all 3*Ns modes in THz, including numerical translation roots.
+        This diagnostic needs the original pre-export Hessian and LAPACK
+        convention for reproducibility near zero. It never enters sampling.
+        """
+        inverse = 1.0 / self._sqrt_mass
+        dynamical = inverse[:, None] * self.fc2_2d * inverse[None, :]
+        # The historical code used the lower triangle and requested vectors.
+        # A values-only driver can change the sqrt(eps) acoustic frequencies.
+        values, _ = np.linalg.eigh(0.5 * (dynamical + dynamical.T))
+        return np.sign(values) * np.sqrt(np.abs(values)) * self.factor_to_thz
+
     def _solve_supercell_phonons(self) -> None:
         """Diagonalize only the internal, mass-weighted subspace."""
         dynmat = self.fc2_2d / np.outer(self._sqrt_mass, self._sqrt_mass)

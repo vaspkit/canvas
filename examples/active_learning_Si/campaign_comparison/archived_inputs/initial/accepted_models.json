@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "identity": "1c3f67faf8605cbc5e07e78747d012a5635508446081df1372c6734f20247c8e",
+  "accepted": true,
+  "models": [
+    {
+      "seed": 301,
+      "model_path": "initial/member_00/attempt_00/energy_calibrated.model",
+      "sha256": "6f8d666b6b356989b69032438d219170c9e32c215d11f7062bbd761a96ede453",
+      "trainable_model_path": "initial/member_00/attempt_00/energy_calibrated_trainable.model",
+      "trainable_sha256": "967a8d54e90f342d377b38c15ca8b4b1f02c567d526e521b239567924e25dd00",
+      "energy_calibration": {
+        "element": "Si",
+        "shift_ev_per_atom": 0.005909662101584612,
+        "source_model_path": "initial/member_00/attempt_00/member_mace_compiled.model",
+        "source_sha256": "88c621a904173f72c84a369ac94ef0837b176f04301134df8fe0640de91f8217",
+        "max_force_delta_ev_per_angstrom": 0.0,
+        "train_sha256": "7e1f2a3b5e38416363410915c65e989621e842c74774531070e86c0c4da82819"
+      }
+    },
+    {
+      "seed": 302,
+      "model_path": "initial/member_01/attempt_00/energy_calibrated.model",
+      "sha256": "f8f30bd2f43936eade83651424e71e674000dd829a3371aa5e658f417c1f0fd9",
+      "trainable_model_path": "initial/member_01/attempt_00/energy_calibrated_trainable.model",
+      "trainable_sha256": "ee7f2bfba26bc856cfacc322c6e7553f52bf7d4be2334647d2f38943932cc232",
+      "energy_calibration": {
+        "element": "Si",
+        "shift_ev_per_atom": 0.05689630925021779,
+        "source_model_path": "initial/member_01/attempt_00/member_mace_compiled.model",
+        "source_sha256": "e5f551b01382297439ac732a5e7f03c12962bdaaa8801938f4acdb284f4e61ef",
+        "max_force_delta_ev_per_angstrom": 0.0,
+        "train_sha256": "7e1f2a3b5e38416363410915c65e989621e842c74774531070e86c0c4da82819"
+      }
+    }
+  ],
+  "dataset_type": "default",
+  "dataset_manifest": "initial_dataset/dataset.json",
+  "dataset_sha256": "8b5c7d7b6aff22bde6e619a0c4dae258740906fb5b5cde8342b3bcc1ed250f9d"
+}

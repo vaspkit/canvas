@@ -1,0 +1,61 @@
+{
+  "analysis_version": 1,
+  "tool": "campaign_report",
+  "payload": {
+    "archive": {
+      "version": 1,
+      "records": {
+        "5565433e8bbba4d2db04a5c36e84f624c67fe26c072ae2b56dffc288452d8e90": {
+          "identity": {
+            "tool": "shear_response",
+            "conditions": {
+              "temperature_k": 300
+            },
+            "structure_id": "synthetic-channel",
+            "parameters": {
+              "depth_a": [
+                -1,
+                0,
+                1
+              ],
+              "flow_m_s": [
+                [
+                  1,
+                  0,
+                  -1
+                ],
+                [
+                  -2,
+                  0,
+                  2
+                ],
+                [
+                  -4,
+                  0,
+                  4
+                ]
+              ],
+              "stress_xy_gpa": [
+                -0.1,
+                0.2,
+                0.4
+              ]
+            }
+          },
+          "result": {
+            "viscosity_pa_s": [
+              0.01,
+              0.01,
+              0.01
+            ]
+          },
+          "result_sha256": "febbdf0771b66571b88b7a216e27416e5c82b98e2b4ed8af330a58fe8fd212c8"
+        }
+      },
+      "sha256": "cb65250994f4184883d57f748e488b9be17200e213d0ab1898a47c12708bf6ea"
+    },
+    "conditions": {
+      "temperature_k": 300
+    }
+  }
+}

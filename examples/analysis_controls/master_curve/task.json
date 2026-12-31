@@ -1,0 +1,45 @@
+{
+  "analysis_version": 1,
+  "tool": "master_curve",
+  "payload": {
+    "spectra": [
+      {
+        "temperature_k": 300,
+        "frequency_hz": [
+          1,
+          2,
+          4
+        ],
+        "storage_gpa": [
+          10,
+          20,
+          30
+        ],
+        "loss_gpa": [
+          1,
+          2,
+          1
+        ]
+      },
+      {
+        "temperature_k": 320,
+        "frequency_hz": [
+          0.5,
+          1,
+          2
+        ],
+        "storage_gpa": [
+          10,
+          20,
+          30
+        ],
+        "loss_gpa": [
+          1,
+          2,
+          1
+        ]
+      }
+    ],
+    "reference_k": 300
+  }
+}

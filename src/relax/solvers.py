@@ -60,8 +60,12 @@ def guarded_lbfgs(fun, x0, args=(), jac=None, callback=None, maxiter=200,
         if not np.isfinite(value) or not np.all(np.isfinite(gradient)):
             raise ValueError("Non-finite optimization objective or gradient")
         return value, gradient
+    stationary_trial = kwargs.get("stationary_trial")
     value, gradient = evaluate(x)
-    history = []
+    # Nested tensile solves share only within-cell secants, never forces.
+    nested = "ionic_history" in kwargs
+    history = kwargs.get("ionic_history", [])
+    inherited = bool(history)
     direction = None
     message = "iteration budget exhausted"
     success = False
@@ -81,6 +85,9 @@ def guarded_lbfgs(fun, x0, args=(), jac=None, callback=None, maxiter=200,
             if history:
                 displacement, delta_gradient, _ = history[-1]
                 q *= np.dot(displacement, delta_gradient) / np.dot(delta_gradient, delta_gradient)
+            elif nested:
+                # Initial ionic stiffness of 10 eV/Angstrom^2, as in the joint solve.
+                q *= 0.1
             for (displacement, delta_gradient, rho), alpha in zip(history, reversed(alphas)):
                 q += displacement * (alpha - rho * np.dot(delta_gradient, q))
             direction = -q
@@ -105,11 +112,24 @@ def guarded_lbfgs(fun, x0, args=(), jac=None, callback=None, maxiter=200,
             except InvalidGeometry:
                 step *= .5
                 continue
-            if trial_value <= value + 1e-4 * step * slope:
+            if trial_value <= value + 1e-4 * step * slope or (
+                stationary_trial is not None
+                and stationary_trial(trial, trial_value - value, -step * slope)
+            ):
                 accepted = True
                 break
-            step *= .5
+            # Bracketed directional slopes give a safeguarded secant trial.
+            # The next evaluation still has to pass the same Armijo test.
+            end_slope = float(trial_gradient @ direction) if nested else 0.0
+            if end_slope > 0 and slope < 0:
+                step *= np.clip(-slope / (end_slope - slope), 0.1, 0.5)
+            else:
+                step *= .5
         if not accepted:
+            if inherited:
+                history.clear()
+                inherited = False
+                continue
             message = "line search failed: no feasible sufficient-decrease step"
             break
         displacement = trial - x
@@ -117,7 +137,9 @@ def guarded_lbfgs(fun, x0, args=(), jac=None, callback=None, maxiter=200,
         curvature = float(np.dot(displacement, delta_gradient))
         if curvature > 1e-10 * np.linalg.norm(displacement) * np.linalg.norm(delta_gradient) and curvature > 0:
             history.append((displacement.copy(), delta_gradient.copy(), 1. / curvature))
-            history = history[-10:]
+            del history[:-10]
+        elif nested:
+            history.clear()
         previous_value, previous_gradient = value, gradient
         x, value, gradient = trial, trial_value, trial_gradient
         nit += 1

@@ -1,0 +1,23 @@
+{
+  "analysis_version": 1,
+  "tool": "surface_spectrum",
+  "payload": {
+    "frequencies_thz": [
+      -1.0,
+      1.0,
+      2.0,
+      3.0
+    ],
+    "layer_thz2": [
+      [
+        4
+      ]
+    ],
+    "coupling_thz2": [
+      [
+        -1
+      ]
+    ],
+    "eta_thz2": 0.2
+  }
+}

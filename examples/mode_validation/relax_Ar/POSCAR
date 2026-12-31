@@ -1,0 +1,11 @@
+Ar dimer, first atom fixed, second atom mobile along the bond
+1.0
+ 20.0  0.0  0.0
+  0.0 20.0  0.0
+  0.0  0.0 20.0
+ Ar
+ 2
+Selective dynamics
+Cartesian
+  7.0 10.0 10.0 F F F
+ 11.1 10.0 10.0 T F F

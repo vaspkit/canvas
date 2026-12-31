@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "fracture",
+    "input_structure": "Sigma5.extxyz",
+    "pbc_dimension": 3
+  },
+  "potential": {
+    "potential_type": "eam",
+    "potential_file": "../mode_validation/fracture_relaxed_Cu/CuNi.eam.alloy"
+  },
+  "fracture": {
+    "fracture_type": "grain_boundary",
+    "separation_range": [
+      -0.4,
+      8.0
+    ],
+    "separation_step": 0.05,
+    "split_after": 8,
+    "dopant": "Ni",
+    "solute_sites": [
+      71
+    ],
+    "output_prefix": "sample"
+  }
+}

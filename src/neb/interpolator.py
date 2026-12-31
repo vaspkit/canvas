@@ -205,7 +205,6 @@ class NEBInterpolator:
         **kwargs : Any
             Additional keyword arguments safely absorbed.
         """
-        num_atoms = initial.num_atoms
         lat = cell_with_pbc(initial.lattice, initial.pbc)
         inv_lat = np.linalg.inv(lat)
         mask = cls._resolve_combined_mask(initial, final)
@@ -235,59 +234,9 @@ class NEBInterpolator:
             if mask is not None:
                 x_init = np.where(mask, x_init, r0_pinned)
 
-            def objective_and_grad(x_flat: np.ndarray) -> Tuple[float, np.ndarray]:
-                pos = x_flat.reshape(num_atoms, 3)
-                if mask is not None:
-                    pos = np.where(mask, pos, r0_pinned)
-
-                r_ij, dist = cls._compute_pairwise_mic_distances(
-                    pos, lat, inv_lat, use_mic=use_mic
-                )
-
-                # Guard against division by zero on diagonal or severe atomic overlap
-                np.fill_diagonal(dist, 1.0)
-                dist_safe = np.maximum(dist, 1e-4)
-
-                diff = dist - d_target
-                np.fill_diagonal(diff, 0.0)
-
-                # Objective: S = 0.5 * sum_{i < j} (diff_ij^2 / dist_ij^4)
-                # Since full matrix sums both (i,j) and (j,i), factor is 0.25
-                d4 = dist_safe ** 4
-                energy = 0.25 * float(np.sum((diff ** 2) / d4))
-
-                # Exact Analytical Gradient with weight chain rule:
-                # grad_i = sum_j [ (diff / dist^5) * (1 - 2 * diff / dist) ] * r_ij
-                bracket = 1.0 - 2.0 * (diff / dist_safe)
-                prefactor = (diff * bracket) / (dist_safe ** 5)
-                # Below the distance guard the weight 1/eps^4 is constant.
-                # Only diff is differentiated: grad_i=diff*r_ij/(eps^4*dist).
-                # At exact overlap retain the symmetric zero-direction choice;
-                # the objective has no unique derivative there or at eps.
-                guarded = dist < 1e-4
-                np.divide(diff, d4 * dist, out=prefactor,
-                          where=guarded & (dist > 0.0))
-                prefactor[guarded & (dist == 0.0)] = 0.0
-                np.fill_diagonal(prefactor, 0.0)
-
-                grad = np.sum(prefactor[:, :, np.newaxis] * r_ij, axis=1)
-                if mask is not None:
-                    grad = np.where(mask, grad, 0.0)
-
-                return energy, grad.reshape(-1)
-
-            res = minimize(
-                fun=objective_and_grad,
-                x0=x_init.reshape(-1),
-                jac=True,
-                method="L-BFGS-B",
-                options={"maxiter": int(max_iters), "gtol": float(tol), "ftol": 0.0},
+            optimized_pos = cls._fit_distances(
+                x_init, d_target, lat, use_mic, mask, max_iters, tol
             )
-
-            optimized_pos = res.x.reshape(num_atoms, 3)
-            if mask is not None:
-                optimized_pos = np.where(mask, optimized_pos, r0_pinned)
-
             struct_k = initial.copy()
             struct_k.cartesian_coords = optimized_pos
             if mask is not None:
@@ -296,6 +245,67 @@ class NEBInterpolator:
             intermediate_structures.append(struct_k)
 
         return intermediate_structures
+
+    @classmethod
+    def _fit_distances(cls, x_init, d_target, lat, use_mic, mask, max_iters, tol):
+        """Fit one IDPP image with its own fixed metric and pinned positions."""
+        inv_lat = np.linalg.inv(lat)
+        num_atoms = len(x_init)
+        r0_pinned = x_init.copy()
+        def objective_and_grad(x_flat: np.ndarray) -> Tuple[float, np.ndarray]:
+            pos = x_flat.reshape(num_atoms, 3)
+            if mask is not None:
+                pos = np.where(mask, pos, r0_pinned)
+
+            r_ij, dist = cls._compute_pairwise_mic_distances(
+                pos, lat, inv_lat, use_mic=use_mic
+            )
+
+            # Guard against division by zero on diagonal or severe atomic overlap
+            np.fill_diagonal(dist, 1.0)
+            dist_safe = np.maximum(dist, 1e-4)
+
+            diff = dist - d_target
+            np.fill_diagonal(diff, 0.0)
+
+            # Objective: S = 0.5 * sum_{i < j} (diff_ij^2 / dist_ij^4)
+            # Since full matrix sums both (i,j) and (j,i), factor is 0.25
+            d4 = dist_safe ** 4
+            energy = 0.25 * float(np.sum((diff ** 2) / d4))
+
+            # Exact Analytical Gradient with weight chain rule:
+            # grad_i = sum_j [ (diff / dist^5) * (1 - 2 * diff / dist) ] * r_ij
+            bracket = 1.0 - 2.0 * (diff / dist_safe)
+            prefactor = (diff * bracket) / (dist_safe ** 5)
+            # Below the distance guard the weight 1/eps^4 is constant.
+            # Only diff is differentiated: grad_i=diff*r_ij/(eps^4*dist).
+            # At exact overlap retain the symmetric zero-direction choice;
+            # the objective has no unique derivative there or at eps.
+            guarded = dist < 1e-4
+            np.divide(diff, d4 * dist, out=prefactor,
+                      where=guarded & (dist > 0.0))
+            prefactor[guarded & (dist == 0.0)] = 0.0
+            np.fill_diagonal(prefactor, 0.0)
+
+            grad = np.sum(prefactor[:, :, np.newaxis] * r_ij, axis=1)
+            if mask is not None:
+                grad = np.where(mask, grad, 0.0)
+
+            return energy, grad.reshape(-1)
+
+        res = minimize(
+            fun=objective_and_grad,
+            x0=x_init.reshape(-1),
+            jac=True,
+            method="L-BFGS-B",
+            options={"maxiter": int(max_iters), "gtol": float(tol), "ftol": 0.0},
+        )
+
+        optimized_pos = res.x.reshape(num_atoms, 3)
+        if mask is not None:
+            optimized_pos = np.where(mask, optimized_pos, r0_pinned)
+
+        return optimized_pos
 
     @classmethod
     def interpolate(

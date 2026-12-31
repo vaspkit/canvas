@@ -18,7 +18,7 @@ consistency. They do not establish thermal equilibrium or research convergence.
 Run from this directory:
 
 ```sh
-python run.py --validate-only
+python run.py --check
 python run.py
 canvas --run workflow.json --validate-only
 canvas --run workflow.json
@@ -32,7 +32,22 @@ benchmark/workflow_examples/workflow_parallel_md_Ar/python;
 JSON outputs use the sibling json
 folder. Explicit --output-dir overrides the Python destination.
 
-Only Python and JSON are supplied: task.in cannot represent this topology.
+## Shared starting state
+
+The additional [controlled JSON](controlled.json) and
+[registered INI](controlled.in) requests use the same
+[input velocities](../md_Ar/common.extxyz) for both nodes. Select
+`workflow_parallel_md_Ar/controlled` in the
+[paired launcher](../entry_points/README.md). The INI uses the registered
+`[request]` representation of the graph.
+
+This control bypasses the initial relaxation and preserves velocities.
+The cold branch takes eight NVE steps. The hot branch takes eight
+Nosé–Hoover chain steps at 15 K. Both use 0.25 fs steps. Check that the
+initial velocities, trajectory histories and typed final structures agree.
+The two slots exercise concurrent workers. The
+comparison (external reference `../canvas++/runs/global-parity/r6/checks/flow04.json`)
+includes API, INI, JSON, direct flags and MCP for both implementations.
 
 To verify parameters or execute invocation comparisons from examples/:
 

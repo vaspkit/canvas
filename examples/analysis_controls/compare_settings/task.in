@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "compare_settings"
+payload = {"first": {"code": "VASP", "energy_reference": "e_fr_energy (cell, eV)", "functional": {"GGA": "PE"}, "pseudopotentials": ["PAW_PBE Si"]}, "second": {"code": "GPW", "energy_reference": "total energy (GPW cell, eV)", "functional": "PBE", "pseudopotentials": ["GTH-PBE"]}}

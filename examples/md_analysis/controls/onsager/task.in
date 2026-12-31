@@ -1,0 +1,10 @@
+[request]
+name = md.onsager
+analysis_output = "out.json"
+trajectories = ["data.extxyz"]
+
+[analysis_params]
+charges_e = {"Li": 1, "F": -1}
+temperature_k = 400.0
+fit_lags = [1, 2, 3]
+reference = "laboratory"

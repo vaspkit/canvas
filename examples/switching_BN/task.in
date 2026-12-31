@@ -1,0 +1,20 @@
+[system]
+task_type = ferroelectricity
+lattice_dim = 2D
+input_structure = initial.POSCAR
+output_prefix = bn
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+
+[ferroelectricity]
+fe_mode = sliding
+field_direction = [0,0,1]
+field_values = [0,0.0001]
+slide_surface = surface.json
+switch_images = 3
+switch_force_tol = 0.000001
+switch_steps = 250

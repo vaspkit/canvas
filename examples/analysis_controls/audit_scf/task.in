@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "audit_scf"
+payload = {"text": "Program PWSCF v.6.7MaX\nnumber of atoms/cell = 1\nExchange-correlation= PBE\nPseudoPot. # 1 for Si read from file: Si.UPF\nnumber of k points= 8 Gaussian smearing, width (Ry)= 0.01\n!    total energy  = -1.25 Ry\nconvergence has been achieved in 8 iterations\natom 1 type 1 force = 0.0 0.1 -0.1\nJOB DONE.\n"}

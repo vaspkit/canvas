@@ -62,6 +62,7 @@ class GSFEResult:
     ground_state_shift: Optional[np.ndarray] = None
     ground_state_energy: Optional[float] = None
     min_stacking_label: Optional[str] = None
+    polarization_pc_m: Optional[np.ndarray] = None
 
     def __post_init__(self):
         """Validate the energy/geometry contract without changing public fields."""
@@ -87,6 +88,44 @@ class GSFEResult:
                 raise ValueError('grid_shape must match a grid of at least 3 x 3')
         if self.structures and len(self.structures) != count:
             raise ValueError('Structure snapshots must match sampled energies')
+
+    def sample_polarization(self, potential, path):
+        """Sample the same final snapshots as GSFE, including resumed states."""
+        from canvas.io.json_files import atomic_write
+        from canvas.polarization import normalize_dipole
+
+        if self.grid_shape is None or not self.structures:
+            raise ValueError("Sheet polarization needs the complete GSFE grid")
+        vectors = []
+        for i, struct in enumerate(self.structures):
+            if struct.pbc[self.normal_axis] or not all(
+                struct.pbc[j] for j in self.slip_axes
+            ):
+                raise ValueError("Expected two periodic slip axes and an open normal")
+            response = potential.electric_response(struct, tensors=False)
+            if not np.isclose(
+                response["energy_ev"], self.energies[i], rtol=0, atol=1e-9
+            ):
+                raise ValueError(f"GSFE and field energy differ at grid index {i}")
+            vectors.append(normalize_dipole(struct, response["dipole_e_a"]) * 1e12)
+        values = np.asarray(vectors)
+        if values.shape != (len(self.energies), 3):
+            raise ValueError("Expected one Cartesian polarization vector per shift")
+        atomic_write(path, {
+            "grid_shape": list(self.grid_shape),
+            "normal_axis": "xyz"[self.normal_axis],
+            "slip_axes": ["xyz"[i] for i in self.slip_axes],
+            "area_a2": self.slip_area,
+            "field_v_a": list(potential.electric_field),
+            "relax_mode": self.relax_mode,
+            "shift_fractional": self.disp_fractional.tolist(),
+            "shift_cartesian_a": self.disp_cartesian.tolist(),
+            "energy_ev": self.energies.tolist(),
+            "gamma_mj_m2": self.gamma_mj_per_m2.tolist(),
+            "polarization_pc_m": values.tolist(),
+            "delta_p_pc_m": (values - values[0]).tolist(),
+        })
+        self.polarization_pc_m = values
 
     @property
     def gamma_ev_per_ang2(self) -> np.ndarray:

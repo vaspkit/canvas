@@ -30,4 +30,4 @@ state overlap before drawing physical conclusions.
 
 [Atomistic guide](../../src/atomistic/README.md) ·
 [Estimators](../../src/free_energy/README.md) ·
-[Independent comparisons](../../benchmark/phase4b_20261213/README.md)
+Independent comparisons (local archive `benchmark/phase4b_20261213/README.md`)

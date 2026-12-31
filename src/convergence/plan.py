@@ -99,7 +99,7 @@ def observe(folder, task, structure, potential, options, field, digest, run):
     if type(potential) not in (
         EAMPotential, LennardJonesPotential, SWPotential, TersoffPotential
     ):
-        from canvas.potentials.mace import MACEPotential
+        from canvas.potentials.mlip.mace import MACEPotential
 
         if type(potential) is not MACEPotential:
             raise ValueError(
@@ -123,23 +123,27 @@ def observe(folder, task, structure, potential, options, field, digest, run):
     )
     path = folder / "observation.json"
 
-    def checksum(value):
-        return hashlib.sha256(f"{signature}:{value.hex()}".encode()).hexdigest()
+    def checksum(value, profile):
+        payload = json.dumps([signature, value.hex(), profile], sort_keys=True)
+        return hashlib.sha256(payload.encode()).hexdigest()
 
     if path.is_file():
         record = json.loads(path.read_text())
         value = record.get("value")
+        profile = record.get("profile")
         if (
             record.get("identity") == signature
             and type(value) is float
             and np.isfinite(value)
-            and record.get("digest") == checksum(value)
+            and record.get("digest") == checksum(value, profile)
         ):
             print(f"Reused {path}")
-            return value
-    value = run()
+            return value if profile is None else (value, profile)
+    observation = run()
+    value, profile = observation if isinstance(observation, tuple) else (observation, None)
     if np.isfinite(value):
         atomic_dump_json(
-            dict(identity=signature, value=value, digest=checksum(value)), path
+            dict(identity=signature, value=value, profile=profile,
+                 digest=checksum(value, profile)), path
         )
-    return value
+    return observation

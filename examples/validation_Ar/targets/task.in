@@ -1,0 +1,12 @@
+[system]
+task_type = "validation"
+input_structure = "host.extxyz"
+lattice_dim = "3D"
+[potential]
+potential_type = "lj"
+lj_epsilon = 0.1
+lj_sigma = 1.0
+lj_cutoff = 1.38
+[validation]
+output_dir = "out"
+automation = {"action": "targets", "properties": {"eos": {"volume_ratios": [0.97, 1.0, 1.03]}, "elastic": {"step": 0.002}}}

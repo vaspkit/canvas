@@ -1,0 +1,22 @@
+[system]
+task_type = defect
+input_structure = POSCAR
+
+[potential]
+potential_type = eam
+potential_file = Al_zhou.eam.alloy
+
+[plot]
+auto_plot = false
+
+[defect]
+defect_type = migration
+supercell = [2, 2, 2]
+force_tol = 0.0001
+image_count = 3
+neb_force_tol = 0.03
+temperature_k = 600
+attempt_frequency_thz = 10
+kmc_steps = 1000
+kmc_seed = 73
+output_prefix = sample

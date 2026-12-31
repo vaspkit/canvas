@@ -1,0 +1,9 @@
+[system]
+task_type = single_point
+input_structure = POSCAR.meam
+
+[potential]
+potential_type = meam
+potential_file = MoCoNiVFeAlCr_2nn.meam
+library_file = library_2nn.meam
+meam_elements = Mo Co Ni V Fe Al Cr

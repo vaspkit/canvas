@@ -27,5 +27,5 @@ python compare.py /path/to/CuNi.eam.alloy /path/to/new-paired-results
 
 The comparison requires the LAMMPS Python library with MANYBODY.
 Use fresh output directories. See [equations and limitations](../../src/md/README.md#green-kubo-heat-transport)
-and the [reference comparison](../../benchmark/md_thermal_20261212/README.md).
+and the reference comparison (local archive `benchmark/md_thermal_20261212/README.md`).
 

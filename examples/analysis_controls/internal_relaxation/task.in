@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "internal_relaxation"
+payload = {"clamped": [[100, 0, 0, 0, 0, 0], [0, 100, 0, 0, 0, 0], [0, 0, 100, 0, 0, 0], [0, 0, 0, 100, 0, 0], [0, 0, 0, 0, 100, 0], [0, 0, 0, 0, 0, 100]], "relaxed": [[98, 0, 0, 0, 0, 0], [0, 98, 0, 0, 0, 0], [0, 0, 98, 0, 0, 0], [0, 0, 0, 98, 0, 0], [0, 0, 0, 0, 98, 0], [0, 0, 0, 0, 0, 98]], "clamped_path": {"reference": "r", "strain_measure": "engineering", "strains": [-0.01, 0.01], "residual_stress": [0, 0, 0, 0, 0, 0], "constraints": "fixed", "unit": "GPa"}, "relaxed_path": {"reference": "r", "strain_measure": "engineering", "strains": [-0.01, 0.01], "residual_stress": [0, 0, 0, 0, 0, 0], "constraints": "fixed", "unit": "GPa"}, "force_constants": [[2, 0, 0, 0, 0, 0], [0, 2, 0, 0, 0, 0], [0, 0, 2, 0, 0, 0], [0, 0, 0, 2, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 2]], "coupling": [[2, 0, 0, 0, 0, 0], [0, 2, 0, 0, 0, 0], [0, 0, 2, 0, 0, 0], [0, 0, 0, 2, 0, 0], [0, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 2]]}

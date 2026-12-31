@@ -10,7 +10,7 @@ Use nine volumetric samples over ±4.5% and a third-order Birch–Murnaghan fit.
 
 ## Reproduce
 
-The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
+The deck uses MACE-MH-1 in float64 on CPU with `omat_pbe`. It reads the archived checkpoint from `models/mace-mh-1.model`. Use `--model /path/to/checkpoint --head NAME` for an explicit alternative and record the changed model in a new run.
 
 Use this directory as the working directory for the three companion decks.
 Outputs go to separate benchmark directories.
@@ -47,9 +47,9 @@ the quantities and tolerance windows listed below.
 - Equilibrium volume measured 16.426891 Å³. The maximum difference was 6.86168e-10 Å³ against a 0.015 Å³ tolerance.
 - Bulk modulus measured 95.290046 GPa. The maximum difference was 3.6294e-07 GPa against a 0.5 GPa tolerance.
 
-- [Execution receipt](../../benchmark/example_outputs/eos_Al/small_mace_20261124/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/eos_Al/small_mace_20261124/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/eos_Al/small_mace_20261124/publication/volume_energy.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/eos_Al/small_mace_20261124/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/eos_Al/small_mace_20261124/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/eos_Al/small_mace_20261124/publication/volume_energy.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

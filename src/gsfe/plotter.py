@@ -315,6 +315,9 @@ class GSFEPlotter:
             color_map=effective_cmap,
         )
 
+        if self.res.polarization_pc_m is not None:
+            self._plot_polarization(Path(out_file), effective_tile, effective_cmap)
+
         # Automatically export shear stress quiver plot if stress tensors are populated
         if self.res.shear_stress_x is not None and self.res.shear_stress_y is not None:
             stress_file = str(Path(out_file).with_name((
@@ -334,6 +337,69 @@ class GSFEPlotter:
     # =========================================================================
     # 4. Mode 1: 1D Linear Slip Path Profile
     # =========================================================================
+    def _plot_polarization(self, filename, tile, color_map):
+        """Plot signed Cartesian components on the periodic slip lattice."""
+        from canvas.gsfe.stress import fft_interpolate_2d
+
+        basis = self.res._slip_lattice_2d()
+        shape = self.res.interp_grid_shape or self.res.grid_shape
+        coords = [np.arange(n * size + 1) / n for n, size in zip(shape, tile)]
+        uv = np.stack(np.meshgrid(*coords, indexing="ij"), axis=-1)
+        x, y = np.moveaxis(uv @ basis, -1, 0)
+        labels = ["xyz"[i] for i in self.res.slip_axes]
+        normal = self.res.normal_axis
+        for component in ("x", "y", "z", "_vector"):
+            index = normal if component == "_vector" else "xyz".index(component)
+            values = self.res.polarization_pc_m[:, index].reshape(self.res.grid_shape)
+            if shape != self.res.grid_shape:
+                values = fft_interpolate_2d(values, *shape)
+            # Close the right and top edges without counting periodic images.
+            grid = np.pad(np.tile(values, tile), ((0, 1), (0, 1)), mode="wrap")
+            scale = max(float(np.max(np.abs(grid))), 1e-12)
+            fig, ax = plt.subplots(figsize=LAYOUT_CONFIG["fig_size_surface"])
+            try:
+                ps = ax.pcolormesh(
+                    x, y, grid, shading="gouraud", rasterized=True,
+                    cmap=color_map, vmin=-scale, vmax=scale,
+                )
+                if component == "_vector":
+                    self._draw_sheet_vectors(ax, tile, basis)
+                add_colorbar(
+                    fig, ps, ax=ax, label=f"$P_{'xyz'[index]}$ (pC/m)", shrink=0.55
+                )
+                ax.set(
+                    xlabel=f"Shift along {labels[0]} (Å)",
+                    ylabel=f"Shift along {labels[1]} (Å)",
+                    aspect="equal",
+                )
+                name = filename.with_name(f"{filename.stem}_p{component}.pdf")
+                save_plot(fig, name, dpi=self.dpi, bbox_inches="tight")
+            finally:
+                plt.close(fig)
+
+    def _draw_sheet_vectors(self, ax, tile, basis):
+        """Draw measured in-plane components with one common length scale."""
+        shape = self.res.grid_shape
+        vectors = self.res.polarization_pc_m[:, list(self.res.slip_axes)]
+        length = np.linalg.norm(vectors, axis=1).max()
+        if length == 0:
+            return
+        spacing = min(np.linalg.norm(basis, axis=1) / shape)
+        offsets = np.array(list(np.ndindex(*tile))) @ basis
+        xy = (self.res.disp_cartesian[None, :, :] + offsets[:, None, :]).reshape(-1, 2)
+        arrows = ax.quiver(
+            *xy.T, *np.tile(vectors, (len(offsets), 1)).T,
+            angles="xy", scale_units="xy", scale=length / (0.65 * spacing),
+            color="black", pivot="mid", width=0.005, minlength=0,
+        )
+        limits_xy = ((ax.get_xlim(), ax.set_xlim), (ax.get_ylim(), ax.set_ylim))
+        for limits, setter in limits_xy:
+            setter(limits[0] - spacing * 0.4, limits[1] + spacing * 0.4)
+        key = ax.quiverkey(
+            arrows, 0.84, 0.95, length, f"{length:.3g} pC/m", labelpos="S"
+        )
+        key.text.set_bbox(dict(facecolor="white", alpha=0.85, edgecolor="none"))
+
     def _plot_1d_path(self, filename: str) -> None:
         """Renders 1D linear slip curve with clean sans-serif typography."""
         mpl.rcParams["font.family"] = LAYOUT_CONFIG["font_family"]
@@ -454,10 +520,11 @@ class GSFEPlotter:
 
         # 3. Supercell Domain Tiling
         m_sc, n_sc = tile
-        gamma_tiled = np.tile(gamma_2d, (m_sc, n_sc))
-
-        u1_vals = np.linspace(0.0, float(m_sc), n1 * m_sc, endpoint=False)
-        u2_vals = np.linspace(0.0, float(n_sc), n2 * n_sc, endpoint=False)
+        gamma_tiled = np.pad(
+            np.tile(gamma_2d, (m_sc, n_sc)), ((0, 1), (0, 1)), mode="wrap"
+        )
+        u1_vals = np.arange(n1 * m_sc + 1) / n1
+        u2_vals = np.arange(n2 * n_sc + 1) / n2
         u1_mesh, u2_mesh = np.meshgrid(u1_vals, u2_vals, indexing="ij")
 
         x_mesh = u1_mesh * lat2d[0, 0] + u2_mesh * lat2d[1, 0]

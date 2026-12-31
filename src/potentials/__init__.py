@@ -13,7 +13,8 @@ Features:
    Heavy machine-learning backends (PyTorch, MACE, CUDA runtimes) are not imported
    at package import time. They are deferred until explicit class instantiation.
 2. Backwards-Compatible API:
-   Supports both traditional direct imports:
+   Supports family, legacy and package-level imports:
+       `from canvas.potentials.mlip import MACEPotential`
        `from canvas.potentials.mace import MACEPotential`
        `from canvas.potentials import MACEPotential`
    and factory instantiation:
@@ -25,10 +26,12 @@ Features:
 
 from __future__ import annotations
 
+import warnings
 from typing import Any, Callable, Dict, List, Optional, Type, Union
 
+from canvas.potentials import _compat  # Register legacy import paths.
 from canvas.potentials.base import BasePotential
-from canvas.potentials.ml import ML_TYPES, MLCalculatorPotential
+from canvas.potentials.mlip.ml import ML_TYPES, MLCalculatorPotential
 from canvas.potentials.capabilities import check_potential
 
 
@@ -38,34 +41,49 @@ from canvas.potentials.capabilities import check_potential
 
 def _load_lennard_jones() -> Type[BasePotential]:
     """Dynamically loads and returns the LennardJonesPotential class."""
-    from canvas.potentials.lennard_jones import LennardJonesPotential
+    from canvas.potentials.empirical.lennard_jones import LennardJonesPotential
     return LennardJonesPotential
 
 
 def _load_sw() -> Type[BasePotential]:
-    from canvas.potentials.sw import SWPotential
+    from canvas.potentials.empirical.sw import SWPotential
     return SWPotential
 
 
 def _load_tersoff() -> Type[BasePotential]:
-    from canvas.potentials.tersoff import TersoffPotential
+    from canvas.potentials.empirical.tersoff import TersoffPotential
     return TersoffPotential
 
 
 def _load_meam() -> Type[BasePotential]:
-    from canvas.potentials.meam import MEAMPotential
+    from canvas.potentials.empirical.meam import MEAMPotential
     return MEAMPotential
 
 
+def _load_gpw() -> Type[BasePotential]:
+    from canvas.potentials.dft.gpw import GPWPotential
+    return GPWPotential
+
+
+def _load_vasp() -> Type[BasePotential]:
+    from canvas.potentials.dft.vasp import VASPPotential
+    return VASPPotential
+
+
 def _load_eam() -> Type[BasePotential]:
-    from canvas.potentials.eam import EAMPotential
+    from canvas.potentials.empirical.eam import EAMPotential
     return EAMPotential
+
+
+def _load_mace_field() -> Type[BasePotential]:
+    from canvas.potentials.mlip.mace_field import MACEFieldPotential
+    return MACEFieldPotential
 
 
 def _load_mace() -> Type[BasePotential]:
     """Dynamically imports and returns the MACEPotential class."""
     try:
-        from canvas.potentials.mace import MACEPotential
+        from canvas.potentials.mlip.mace import MACEPotential
         return MACEPotential
     except ImportError as exc:
         raise ImportError(
@@ -76,8 +94,9 @@ def _load_mace() -> Type[BasePotential]:
 
 
 def _load_hyff() -> Type[BasePotential]:
-    """Dynamically imports and returns the HyFFPotential class."""
-    from canvas.potentials.hyff import HyFFPotential
+    """Import the adapter without importing the optional HyFF runtime."""
+    from .mlip.hyff import HyFFPotential
+
     return HyFFPotential
 
 
@@ -88,12 +107,15 @@ _POTENTIAL_REGISTRY: Dict[str, Callable[[], Type[BasePotential]]] = {
     "sw": _load_sw,
     "tersoff": _load_tersoff,
     "eam": _load_eam,
+    "gpw": _load_gpw,
+    "vasp": _load_vasp,
     "lj": _load_lennard_jones,
     "lennard_jones": _load_lennard_jones,
     "lennardjones": _load_lennard_jones,
+    "hyff": _load_hyff,
+    "mace_field": _load_mace_field,
     "mace": _load_mace,
     "mace_mp": _load_mace,
-    "hyff": _load_hyff,
 }
 _BUILTIN_LOADERS = _POTENTIAL_REGISTRY.copy()
 
@@ -118,15 +140,23 @@ def register_potential(
         TypeError: If the loader does not conform to the `BasePotential` interface.
     """
     key = str(name).strip().lower()
-    if isinstance(loader, type) and issubclass(loader, BasePotential):
-        _POTENTIAL_REGISTRY[key] = lambda: loader
-    elif callable(loader):
-        _POTENTIAL_REGISTRY[key] = loader
-    else:
+    if not key or key in {"none", "null", "false"}:
+        raise ValueError("A potential must have a non-reserved name")
+    if not callable(loader) or (
+        isinstance(loader, type) and not issubclass(loader, BasePotential)
+    ):
         raise TypeError(
             f"[register_potential] Expected BasePotential subclass or factory callable, "
             f"received '{type(loader).__name__}'."
         )
+
+    if key in _POTENTIAL_REGISTRY:
+        warnings.warn(
+            f"Replacing registered potential {key!r} in this process",
+            UserWarning,
+            stacklevel=2,
+        )
+    _POTENTIAL_REGISTRY[key] = (lambda: loader) if isinstance(loader, type) else loader
 
 
 def list_available_potentials() -> List[str]:
@@ -176,8 +206,9 @@ def get_potential(
             f"Available options are: [{supported}]."
         )
 
-    target_cls = _POTENTIAL_REGISTRY[key]()
-    if _POTENTIAL_REGISTRY[key] is _BUILTIN_LOADERS.get(key):
+    loader = _POTENTIAL_REGISTRY[key]
+    target_cls = loader()
+    if loader is _BUILTIN_LOADERS.get(key):
         from .precision import configure_precision, resolve_dtype
 
         dtype = resolve_dtype(kwargs.pop("tensor_dtype", "auto"))
@@ -186,17 +217,15 @@ def get_potential(
             raise ValueError("Conflicting tensor_dtype and dtype")
         if dtype == "auto":
             dtype = alias
-        if key in ("mace", "mace_mp"):
+        if key in ("gpw", "vasp", "hyff"):
+            return target_cls(tensor_dtype=dtype, **kwargs)
+        if key in ("mace", "mace_mp", "mace_field"):
             return target_cls(dtype=resolve_dtype(dtype, "float64"), **kwargs)
-        if key == "hyff":
-            if dtype != "auto" or alias != "auto":
-                raise ValueError(
-                    "HyFF fixes its own inference precision; tensor_dtype must be auto"
-                )
-            return target_cls(**kwargs)
         if target_cls is MLCalculatorPotential:
             return configure_precision(target_cls(key, **kwargs), dtype)
     else:
+        if not isinstance(target_cls, type) or not issubclass(target_cls, BasePotential):
+            raise TypeError(f"Loader for {key!r} must return a BasePotential subclass")
         return target_cls(**kwargs)
     if key == "meam" and target_cls is _load_meam():
         kwargs.setdefault("meam_elements", None)
@@ -214,6 +243,10 @@ def __getattr__(name: str) -> Any:
         `from canvas.potentials import MACEPotential`
     without incurring top-level dependency import penalties.
     """
+    if name == "GPWPotential":
+        return _load_gpw()
+    if name == "VASPPotential":
+        return _load_vasp()
     if name == "SWPotential":
         return _load_sw()
     if name == "MEAMPotential":
@@ -224,10 +257,12 @@ def __getattr__(name: str) -> Any:
         return _load_eam()
     if name == "LennardJonesPotential":
         return _load_lennard_jones()
-    if name == "MACEPotential":
-        return _load_mace()
     if name == "HyFFPotential":
         return _load_hyff()
+    if name == "MACEFieldPotential":
+        return _load_mace_field()
+    if name == "MACEPotential":
+        return _load_mace()
 
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
@@ -235,6 +270,8 @@ def __getattr__(name: str) -> Any:
 __all__ = [
     "BasePotential",
     "check_potential",
+    "GPWPotential",
+    "VASPPotential",
     "EAMPotential",
     "SWPotential",
     "MEAMPotential",
@@ -244,5 +281,6 @@ __all__ = [
     "list_available_potentials",
     "LennardJonesPotential",
     "MACEPotential",
+    "MACEFieldPotential",
     "HyFFPotential",
 ]

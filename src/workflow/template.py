@@ -22,7 +22,7 @@ def template():
                 "lj_cutoff": 5.5,
             }
         },
-        "inputs": {"structure": {"file": "./POSCAR", "pbc_dimension": 3}},
+        "inputs": {"structure": {"file": "./POSCAR", "lattice_dim": "3D"}},
         "nodes": [
             {
                 "id": "relax",
@@ -84,3 +84,31 @@ def generate_template(filename="workflow.json"):
     atomic_write(path, template())
     print(f">>> [Workflow] Template saved: {path}")
     return path
+
+
+def profile_template(*, potential=None, tasks=None, budget=0):
+    """Plan at most budget explicit jobs. Default is a zero-force overview."""
+    from canvas.workflow.properties import PORTS
+
+    tasks = tasks or {}
+    if not isinstance(tasks, dict) or type(budget) is not int or budget < 0:
+        raise ValueError("Supply task options and a nonnegative job budget")
+    if set(tasks) - PORTS.keys():
+        raise ValueError("Unsupported property task")
+    selected = list(tasks.items())[:budget]
+    if any(task != "diffraction" for task, _ in selected) and not potential:
+        raise ValueError("Choose a potential explicitly for calculated properties")
+    nodes = []
+    inputs = {"structure": "@inputs.structure"}
+    for task, options in selected:
+        port = PORTS[task][0]
+        nodes.append(dict(id=task, task_type=task, parameters=options,
+                          inputs={"structure": "@inputs.structure"}))
+        inputs[port] = f"@{task}.{port}"
+    nodes.append(dict(id="report", node_type="transform",
+                      operation_type="materials_profile", inputs=inputs))
+    return dict(workflow_version="1.0", workflow_name="materials_profile",
+                output_directory="./profile_output",
+                defaults={"potential": potential or {}},
+                inputs={"structure": {"file": "./POSCAR"}}, nodes=nodes,
+                outputs={"profile": "@report.profile"})

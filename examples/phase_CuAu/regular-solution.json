@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "phase"
+  },
+  "phase": {
+    "solution_ev_atom": [
+      -0.2282293150000001
+    ],
+    "solute_fractions": [
+      0.25,
+      0.5,
+      0.75
+    ],
+    "temperatures_k": [
+      400.0,
+      800.0
+    ],
+    "output_prefix": "regular"
+  }
+}

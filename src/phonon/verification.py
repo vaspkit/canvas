@@ -21,6 +21,7 @@ from typing import Tuple
 
 import numpy as np
 
+from canvas.phonon.nac import SheetNAC
 from canvas.phonon.solver import StrictPhononSolver
 
 
@@ -169,6 +170,11 @@ class PhononVerificationSuite:
         reciprocal = np.asarray(fc.primitive.reciprocal_lattice, dtype=float)
         if reciprocal.shape != (3, 3) or not np.all(np.isfinite(reciprocal)):
             raise AssertionError("Invalid reciprocal lattice")
+        if isinstance(getattr(solver, "nac", None), SheetNAC):
+            # Both the generic probe and its reciprocal translation must
+            # lie in the physical plane, regardless of which axis is open.
+            reciprocal = SheetNAC.reciprocal(fc.primitive)
+            reciprocal[~np.asarray(fc.primitive.pbc, dtype=bool)] = 0.0
         q = np.array([0.173, 0.281, 0.419]) @ reciprocal
         raw = PhononVerificationSuite._raw_matrix(solver, q)
         PhononVerificationSuite._assert_finite("Raw dynamical matrix", raw)

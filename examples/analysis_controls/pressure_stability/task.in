@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "pressure_stability"
+payload = {"stiffness_gpa": [[100, 0, 0, 0, 0, 0], [0, 100, 0, 0, 0, 0], [0, 0, 100, 0, 0, 0], [0, 0, 0, 100, 0, 0], [0, 0, 0, 0, 100, 0], [0, 0, 0, 0, 0, 100]], "pressure_gpa": 8}

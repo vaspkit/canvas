@@ -1,7 +1,7 @@
 """Crystor potential adapter for periodic and partially periodic LJ evaluation."""
 from __future__ import annotations
 import numpy as np
-from canvas.potentials.lennard_jones import LennardJonesPotential
+from canvas.potentials.empirical.lennard_jones import LennardJonesPotential
 
 
 class _CrystorLennardJones(LennardJonesPotential):

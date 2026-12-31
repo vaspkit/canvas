@@ -1,0 +1,8 @@
+{
+  "md_concat_version": 1,
+  "trajectories": [
+    "segment_a_identified.extxyz",
+    "segment_b_identified.extxyz"
+  ],
+  "output": "joined.extxyz"
+}

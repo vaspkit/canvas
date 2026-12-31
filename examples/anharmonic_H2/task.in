@@ -4,12 +4,12 @@
 [system]
 task_type = 'anharmonic'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 0
+lattice_dim = '0D'
 resume_calc = false
 
 [potential]
 potential_type = 'mace'
-potential_file = '../../benchmark/tutorial_runs/environment_snapshot/mace-mh-1.model'
+potential_file = '../../models/mace-mh-1.model'
 dataset_type = 'omol'
 compute_device = 'cpu'
 tensor_dtype = 'float64'

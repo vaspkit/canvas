@@ -1,0 +1,20 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "whole_molecules",
+  "analysis_output": "out.json",
+  "trajectories": [
+    "data.extxyz"
+  ],
+  "analysis_params": {
+    "bonds": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ]
+    ]
+  }
+}

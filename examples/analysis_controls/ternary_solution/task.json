@@ -1,0 +1,17 @@
+{
+  "analysis_version": 1,
+  "tool": "ternary_solution",
+  "payload": {
+    "target": [
+      0.289,
+      0.254,
+      0.457
+    ],
+    "temperature_k": 400.0,
+    "interaction_ev_atom": [
+      0.10239566150572689,
+      0.10239566150572689,
+      0.10239566150572689
+    ]
+  }
+}

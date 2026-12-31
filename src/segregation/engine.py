@@ -11,7 +11,7 @@ from canvas.defect.engine import _fixed_cell_optimizer, evaluate_fixed_cell
 from canvas.defect.generator import edit
 from canvas.interface.cutoff import _minimize_cartesian, refine_cutoff
 from canvas.io.plot_config import load_plot_config
-from canvas.potentials.eam import EAMPotential
+from canvas.potentials.empirical.eam import EAMPotential
 from canvas.segregation.result import SegregationResult
 from canvas.segregation.schema import resolve_segregation_params
 from canvas.surface.energy import evaluate

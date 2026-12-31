@@ -4,6 +4,7 @@ from hashlib import blake2b
 
 import numpy as np
 
+from canvas.core.execution import ordered_map
 from canvas.md.analysis import TrajectoryAnalyzer
 from canvas.md.green_kubo import (
     _conductivity_prefactor,
@@ -104,39 +105,21 @@ def scan_transport(
         raise ValueError("frame_counts must increase and support both fixed windows.")
 
     temperatures = _sampled_temperature(result)
-    rows = []
-    for count in frame_counts:
-        frames_slice = slice(start, start + count)
-        segment = TrajectoryAnalyzer(
-            analyzer.coords[frames_slice], analyzer.elements, analyzer.cells[start],
-            timestep_fs=analyzer.dt_fs, velocities=analyzer.velocities[frames_slice],
-            trajectory_cells=analyzer.cells[frames_slice], pbc=analyzer.pbc,
-            coordinates_unwrapped=analyzer.coordinates_unwrapped,
-        )
-        einstein = segment.calculate_ionic_conductivity(
-            charges_e, temperature_k, max_lag=max_lag, fit_lags=fit, dim=dim, axes=axes,
-        )
-        gk_result = segment.calculate_green_kubo_conductivity(
-            charges_e, temperature_k, max_lag=max_lag, dim=dim, axes=axes,
-            integration_window_ps=tuple(lag * dt_ps for lag in gk),
-        )
-        diagnostics = einstein["diagnostics"]
-        rows.append({
-            "frames": int(count), "last_frame": int(start + count),
-            "duration_ps": (int(count) - 1) * dt_ps,
-            "mean_sampled_temperature_k": _mean_temperature(
-                None if temperatures is None else temperatures[frames_slice]
-            ),
-            "estimates": {
-                _NE: einstein[_NE], _EINSTEIN: einstein["sigma_charge_s_m"],
-                _HAVEN: einstein[_HAVEN] if np.isfinite(einstein[_HAVEN]) else None,
-                _GK: gk_result["apparent_sigma_charge_s_m"],
-            },
-            "einstein_diagnostics": diagnostics,
-            "green_kubo_status": gk_result["status"],
-            "green_kubo_reasons": gk_result["reasons"],
-            "green_kubo_block_uncertainty": gk_result["block_uncertainty"],
-        })
+
+    def jobs():
+        for count in frame_counts:
+            frames_slice = slice(start, start + count)
+            segment = TrajectoryAnalyzer(
+                analyzer.coords[frames_slice], analyzer.elements, analyzer.cells[start],
+                timestep_fs=analyzer.dt_fs, velocities=analyzer.velocities[frames_slice],
+                trajectory_cells=analyzer.cells[frames_slice], pbc=analyzer.pbc,
+                coordinates_unwrapped=analyzer.coordinates_unwrapped,
+            )
+            sampled = None if temperatures is None else temperatures[frames_slice]
+            yield (segment, start, charges_e, temperature_k, dim, axes, fit, gk,
+                   _mean_temperature(sampled))
+
+    rows = list(ordered_map(_prefix_estimates, jobs()))
     return {
         "mode": "nested_prefixes", "start_frame": int(start_frame),
         "temperature_k": float(temperature_k), **_window_report(dt_ps, fit, gk),
@@ -145,7 +128,38 @@ def scan_transport(
     }
 
 
-def _replica_curves(analyzer, charges, axes, lag, factor):
+def _prefix_estimates(item):
+    """Keep fixed lag windows and complete time origins within each prefix."""
+    segment, start, charges_e, temperature_k, dim, axes, fit, gk, mean_temperature = item
+    count, dt_ps = segment.n_frames, segment.dt_ps
+    max_lag = max(fit[1], gk[1])
+    einstein = segment.calculate_ionic_conductivity(
+        charges_e, temperature_k, max_lag=max_lag, fit_lags=fit, dim=dim, axes=axes,
+    )
+    gk_result = segment.calculate_green_kubo_conductivity(
+        charges_e, temperature_k, max_lag=max_lag, dim=dim, axes=axes,
+        integration_window_ps=tuple(lag * dt_ps for lag in gk),
+    )
+    diagnostics = einstein["diagnostics"]
+    return {
+        "frames": int(count), "last_frame": int(start + count),
+        "duration_ps": (int(count) - 1) * dt_ps,
+        "mean_sampled_temperature_k": mean_temperature,
+        "estimates": {
+            _NE: einstein[_NE], _EINSTEIN: einstein["sigma_charge_s_m"],
+            _HAVEN: einstein[_HAVEN] if np.isfinite(einstein[_HAVEN]) else None,
+            _GK: gk_result["apparent_sigma_charge_s_m"],
+        },
+        "einstein_diagnostics": diagnostics,
+        "green_kubo_status": gk_result["status"],
+        "green_kubo_reasons": gk_result["reasons"],
+        "green_kubo_block_uncertainty": gk_result["block_uncertainty"],
+    }
+
+
+def _replica_curves(item):
+    """Compute one full replica before lag-by-lag origin weighting."""
+    analyzer, charges, axes, lag, factor = item
     coords = analyzer.coords[:, :, axes]
     self_msd, charge_msd = _displacement_statistics(coords, charges, lag)
     velocities = np.asarray(analyzer.velocities)[:, :, axes]
@@ -268,8 +282,8 @@ def pool_transport(
     weights = frame_counts[:, None] - lags
     volume = float(abs(np.linalg.det(base.cells[0])))
     factor = _conductivity_prefactor(volume, temperature_k, dim)
-    values = np.stack([_replica_curves(replica, charges, projection, lag, factor)
-                       for replica in replicas])
+    jobs = ((replica, charges, projection, lag, factor) for replica in replicas)
+    values = np.stack(list(ordered_map(_replica_curves, jobs)))
     weighted = values * weights[:, :, None]
     origin_counts = weights.sum(axis=0)
     numerator = weighted.sum(axis=0)

@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "phonon",
+    "input_structure": "reference.POSCAR",
+    "pbc_dimension": 3,
+    "output_prefix": "fd"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../models/mace-mh-1.model",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64",
+    "dataset_type": "omat_pbe"
+  },
+  "execution": {
+    "cpu_threads": 2
+  },
+  "phonon": {
+    "auto_relax": false,
+    "supercell_matrix": [
+      2,
+      2,
+      2
+    ],
+    "qpoint_mesh": [
+      12,
+      12,
+      12
+    ],
+    "smearing_method": "tetrahedron",
+    "finite_disp": 0.01,
+    "phonon_method": "fd"
+  }
+}

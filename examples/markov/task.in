@@ -1,0 +1,9 @@
+[system]
+task_type = markov
+
+[markov]
+msm_paths = [[0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0], [1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1]]
+msm_holdout = [[0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0]]
+msm_lags = [1, 2]
+msm_dt_ps = 0.5
+msm_min_origins = 2

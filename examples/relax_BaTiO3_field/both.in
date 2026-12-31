@@ -1,0 +1,20 @@
+[system]
+task_type = relax
+input_structure = polar.vasp
+
+[potential]
+potential_type = mace_field
+potential_file = ../../models/MACEField-MH-1.model
+dataset_type = pt_head
+tensor_dtype = float64
+electric_field = [0, 0, 0.001]
+
+[relax]
+relax_mode = both
+optimizer_type = lbfgs
+force_tol = 0.001
+stress_tol = 0.01
+relax_steps = 250
+output_prefix = both
+output_trajectory = both.extxyz
+output_structure = both.vasp

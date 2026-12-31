@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "relax",
+    "input_structure": "POSCAR",
+    "pbc_dimension": 0,
+    "output_prefix": "fire"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "plot": {
+    "auto_plot": false
+  },
+  "relax": {
+    "relax_mode": "positions",
+    "optimizer_type": "fire",
+    "relax_method": "single",
+    "relax_steps": 1500,
+    "force_tol": 1e-06,
+    "print_interval": 1000,
+    "fire_fmax": 0.001
+  }
+}

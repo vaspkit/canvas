@@ -1,0 +1,136 @@
+{
+  "analysis_version": 1,
+  "tool": "compare_design",
+  "payload": {
+    "candidates": [
+      {
+        "id": "s0",
+        "features": [
+          0.0
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s1",
+        "features": [
+          0.125
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s2",
+        "features": [
+          0.25
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s3",
+        "features": [
+          0.375
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s4",
+        "features": [
+          0.5
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s5",
+        "features": [
+          0.625
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s6",
+        "features": [
+          0.75
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s7",
+        "features": [
+          0.875
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": true,
+        "energy_ok": true
+      },
+      {
+        "id": "s8",
+        "features": [
+          1.0
+        ],
+        "stable": true,
+        "phonon_ok": true,
+        "target_supported": false,
+        "energy_ok": true
+      }
+    ],
+    "initial": {
+      "s0": -12,
+      "s7": -5
+    },
+    "measurements": {
+      "s1": {
+        "value": -5,
+        "repeat": -5,
+        "unit": "GPa"
+      },
+      "s2": {
+        "value": 0,
+        "repeat": 0,
+        "unit": "GPa"
+      },
+      "s3": {
+        "value": 3,
+        "repeat": 3,
+        "unit": "GPa"
+      },
+      "s4": {
+        "value": 4,
+        "repeat": 4,
+        "unit": "GPa"
+      },
+      "s5": {
+        "value": 3,
+        "repeat": 3,
+        "unit": "GPa"
+      },
+      "s6": {
+        "value": 0,
+        "repeat": 0,
+        "unit": "GPa"
+      }
+    },
+    "seed": 93,
+    "budget": 3
+  }
+}

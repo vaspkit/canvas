@@ -20,7 +20,7 @@ import sys
 from canvas.cli.module import add_json_cli_options, handle_module_cli
 from canvas.anharmonic.engine import AnharmonicEngine
 from canvas.core.structure import Structure
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 
 
 def main() -> None:

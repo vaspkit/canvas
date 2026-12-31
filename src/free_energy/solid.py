@@ -56,3 +56,40 @@ def release_anchor(params, data, kt):
             size_slope_ev=fit[0],
             size_residuals_ev_atom=(energies - np.polyval(fit, 1 / sizes)).tolist(),
         )
+
+
+def ordered_crystal(elements, sublattices, masses_amu, anchor, volume_a3, spring_ev_a2,
+                    kt_ev, pinned_delta_ev, site_history):
+    """Release an anchor in a fully ordered crystal with labelled sites.
+
+    Sublattices must index distinct translational orbits with equal populations.
+    Pinned delta is the integrated target minus Einstein-reference free energy.
+    Each history row gives the current site index for each atom.
+    """
+    from canvas.constants import AMU_TO_EV_FS2_PER_ANG2
+
+    masses = np.asarray(masses_amu,float)
+    sites = np.asarray(site_history)
+    labels, counts = np.unique(sublattices,return_counts=True)
+    n = len(elements)
+    if (n < 2 or len(sublattices) != n or len(set(counts)) != 1 or masses.shape != (n,)
+            or not np.isfinite(masses).all() or min(masses) <= 0 or not 0 <= anchor < n
+            or not np.isfinite([volume_a3,spring_ev_a2,kt_ev,pinned_delta_ev]).all()
+            or min(volume_a3,spring_ev_a2,kt_ev) <= 0):
+        raise ValueError("Require equivalent translational copies, masses and physical reference inputs.")
+    for label in labels:
+        group = np.flatnonzero(np.asarray(sublattices) == label)
+        if len({(elements[i], masses[i]) for i in group}) != 1:
+            raise ValueError("Translation-equivalent sites must have matching identities.")
+    if (sites.ndim != 2 or sites.shape[1] != n or not len(sites)
+            or not np.all(sites == np.arange(n))):
+        raise ValueError("Cross-site exchange or absent identity ends this pinned integration segment.")
+    freq = np.sqrt(spring_ev_a2/(masses*AMU_TO_EV_FS2_PER_ANG2))*1e3/(2*np.pi)
+    pinned = np.repeat(np.delete(freq,anchor),3)
+    ref = kt_ev*np.log(PLANCK_CONSTANT_SI/EV_TO_JOULE*1e12*pinned/kt_ev).sum()
+    wavelength = 1e10*PLANCK_CONSTANT_SI/np.sqrt(2*np.pi*masses[anchor]*AMU_TO_KG*kt_ev*EV_TO_JOULE)
+    correction = -kt_ev*np.log(volume_a3/(counts[0]*wavelength**3))
+    total = ref+pinned_delta_ev+correction
+    return dict(reference_thz=pinned.tolist(), pinned_reference_ev=ref,
+                anchor_correction_ev=correction, absolute_free_energy_ev=total,
+                free_energy_ev_atom=total/n, translation_count=int(counts[0]))

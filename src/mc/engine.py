@@ -57,13 +57,19 @@ from typing import Any, Dict, List, Optional, Set, Tuple, Union
 import numpy as np
 
 from canvas.constants import KB_EV_PER_KELVIN as BOLTZMANN_EV_PER_K
-from canvas.core.geometry import minimum_image
+from canvas.mc.neighbors import site_edges
 from canvas.mc.occupancy import physical_atoms
 from canvas.core.structure import Structure
 from canvas.mc.result import MCResult
 from canvas.mc.schema import MCParams, resolve_mc_params
 from canvas.potentials.base import BasePotential
 from canvas.relax.optimizer import StructureOptimizer
+
+
+def _site_pairs(structure, pbc, cutoff):
+    """Return unique MC edges in proposal order, including the cutoff shell."""
+    pairs, _, distance = site_edges(structure, pbc, cutoff)
+    return pairs[(distance > 1e-4) & (distance <= cutoff)]
 
 
 class MCEngine:
@@ -92,6 +98,11 @@ class MCEngine:
         self.lowest_structure: Structure = struct.copy()
         self.potential: BasePotential = potential
         self.params: MCParams = resolve_mc_params(params)
+        from canvas.io.plot_runtime import automatic_plot
+
+        self._auto_plot = automatic_plot(
+            {"auto_plot": params.auto_plot} if isinstance(params, MCParams) else params
+        )
 
         # Unique chemical species and nominal bulk concentrations
         all_elements = self.initial_structure.elements
@@ -124,24 +135,8 @@ class MCEngine:
             List[Tuple[int, int]]: All distinct undirected edge index pairs (i, j) with i < j.
         """
         r_cut = float(cutoff) if cutoff is not None else float(self.params.neighbor_cutoff)
-        frac = self.initial_structure.frac_coords
-        lattice = self.initial_structure.lattice
-
-        # Vectorized pair displacements under PBC
-        d_frac = frac[:, np.newaxis, :] - frac[np.newaxis, :, :]
-        d_frac = minimum_image(
-            d_frac @ lattice, lattice, self.current_structure.pbc
-        ) @ np.linalg.inv(lattice)
-        d_cart = np.einsum("ijk,kl->ijl", d_frac, lattice)
-        dist_mat = np.linalg.norm(d_cart, axis=-1)
-
-        pairs: List[Tuple[int, int]] = []
-        for i in range(self.num_atoms):
-            for j in range(i + 1, self.num_atoms):
-                if 1e-4 < dist_mat[i, j] <= r_cut:
-                    pairs.append((i, j))
-
-        return pairs 
+        pairs = _site_pairs(self.initial_structure, self.current_structure.pbc, r_cut)
+        return [tuple(pair) for pair in pairs.tolist()]
 
     def _select_swap_pair(self) -> Tuple[int, int]:
         """
@@ -285,44 +280,24 @@ class MCEngine:
 
         #  Shell 1 
         cutoff = self.params.shell_cutoff or self.params.neighbor_cutoff
-        frac = target_struct.frac_coords
-        lattice = target_struct.lattice
-        elements = target_struct.elements
+        pairs = _site_pairs(target_struct, self.current_structure.pbc, cutoff)
         n_species = len(self.species)
-
-        d_frac = frac[:, np.newaxis, :] - frac[np.newaxis, :, :]
-        d_frac = minimum_image(
-            d_frac @ lattice, lattice, self.current_structure.pbc
-        ) @ np.linalg.inv(lattice)
-        d_cart = np.einsum("ijk,kl->ijl", d_frac, lattice)
-        dist_mat = np.linalg.norm(d_cart, axis=-1)
-
-        mask = (dist_mat > 1e-4) & (dist_mat <= cutoff)
-        sro = np.zeros((n_species, n_species), dtype=np.float64)
-
-        for m_idx, elem_m in enumerate(self.species):
-            atoms_m = [i for i, el in enumerate(elements) if el == elem_m]
-            if not atoms_m:
-                continue
-
-            for n_idx, elem_n in enumerate(self.species):
-                c_n = self.concentrations[elem_n]
-                if c_n <= 1e-9:
-                    continue
-
-                total_neighbors_of_m = 0
-                count_n_neighbors_of_m = 0
-
-                for i in atoms_m:
-                    neighbors = np.where(mask[i])[0]
-                    total_neighbors_of_m += len(neighbors)
-                    count_n_neighbors_of_m += sum(1 for nb in neighbors if elements[nb] == elem_n)
-
-                if total_neighbors_of_m > 0:
-                    p_mn = count_n_neighbors_of_m / total_neighbors_of_m
-                    sro[m_idx, n_idx] = 1.0 - (p_mn / c_n)
-                else:
-                    sro[m_idx, n_idx] = 0.0
+        indices = {element: index for index, element in enumerate(self.species)}
+        labels = np.array([indices[e] for e in target_struct.elements], dtype=int)
+        counts = np.zeros((n_species, n_species), dtype=np.int64)
+        left, right = labels[pairs.T]
+        # Each undirected edge contributes once from each endpoint.
+        np.add.at(counts, (left, right), 1)
+        np.add.at(counts, (right, left), 1)
+        sro = np.zeros_like(counts, dtype=np.float64)
+        for m_idx, total in enumerate(counts.sum(axis=1)):
+            if total:
+                for n_idx, element in enumerate(self.species):
+                    concentration = self.concentrations[element]
+                    if concentration > 1e-9:
+                        sro[m_idx, n_idx] = 1.0 - (
+                            counts[m_idx, n_idx] / total / concentration
+                        )
 
         return 0.5 * (sro + sro.T)
 
@@ -435,17 +410,6 @@ class MCEngine:
         traj_dat_path = Path(f"{prefix}_trajectory.dat")
         movie_xyz_path = Path(f"{prefix}_movie.extxyz")
 
-        # Open real-time streaming file buffers
-        f_traj = open(traj_dat_path, "w", encoding="utf-8")
-        f_movie = open(movie_xyz_path, "w", encoding="utf-8")
-
-        # Write trajectory table header
-        f_traj.write(
-            f"# {'Step':>8} {'Temp_K':>12} {'Energy_eV':>18} {'Lowest_E_eV':>18} "
-            f"{'Delta_E_eV':>16} {'Accept_Pct':>14} {'Status':>12}\n"
-        )
-        f_traj.flush()
-
         # Step 0: Reference ground-truth microstate evaluation
         sys.stdout.write(">>> [MCEngine] Evaluating initial unperturbed microstate...\n")
         sys.stdout.flush()
@@ -457,6 +421,22 @@ class MCEngine:
         lowest_energy = current_energy
         initial_energy = current_energy
         initial_temperature = self._get_scheduled_temperature(0)
+
+        # Open real-time streaming file buffers
+        from .checkpoint import RunState
+
+        state = RunState(
+            self,
+            "rng current_structure lowest_structure ",
+            traj_dat_path, movie_xyz_path,
+        )
+        f_traj, f_movie = state.streams()
+        if not state.old:
+            f_traj.write(
+                f"# {'Step':>8} {'Temp_K':>12} {'Energy_eV':>18} {'Lowest_E_eV':>18} "
+                f"{'Delta_E_eV':>16} {'Accept_Pct':>14} {'Status':>12}\n"
+            )
+            f_traj.flush()
 
         self._print_header(
             schedule_name=self.params.schedule,
@@ -476,15 +456,16 @@ class MCEngine:
             status="INITIAL",
         )
 
-        f_traj.write(
-            f"{0:10d} {initial_temperature:12.3f} {current_energy:18.8f} "
-            f"{lowest_energy:18.8f} {0.0:16.8f} {100.0:14.2f} {'INITIAL':>12}\n"
-        )
-        f_traj.flush()
+        if not state.old:
+            f_traj.write(
+                f"{0:10d} {initial_temperature:12.3f} {current_energy:18.8f} "
+                f"{lowest_energy:18.8f} {0.0:16.8f} {100.0:14.2f} {'INITIAL':>12}\n"
+            )
+            f_traj.flush()
 
-        self._append_movie_frame(
-            f_movie, self.current_structure, 0, initial_temperature, current_energy, "INITIAL"
-        )
+            self._append_movie_frame(
+                f_movie, self.current_structure, 0, initial_temperature, current_energy, "INITIAL"
+            )
 
         # In-situ tracking records
         steps_rec: List[int] = [0]
@@ -496,10 +477,15 @@ class MCEngine:
 
         n_accepted = 0
         t0_wall = time.perf_counter()
+        (current_energy, lowest_energy, n_accepted, steps_rec, temp_rec, energy_rec, acc_rate_rec, sro_steps, sro_matrices) = state.recover(
+            current_energy, lowest_energy, n_accepted, steps_rec, temp_rec, energy_rec, acc_rate_rec, sro_steps, sro_matrices,
+        )
+        if state.journal:
+            total_steps = state.journal.target
         interrupted = False
 
         try:
-            for step in range(1, total_steps + 1):
+            for step in range(state.step+1, total_steps + 1):
                 temp_k = self._get_scheduled_temperature(step)
 
                 # 1. Symmetric proposal selection (Scheme A: q(A -> B) == q(B -> A))
@@ -583,6 +569,9 @@ class MCEngine:
                         status=status,
                     )
 
+                state.save(step, current_energy, lowest_energy, n_accepted, steps_rec, temp_rec, energy_rec, acc_rate_rec, sro_steps, sro_matrices,
+                           streams=(f_traj, f_movie), final=step == total_steps)
+
         except KeyboardInterrupt:
             interrupted = True
             sys.stdout.write("\n\n>>> [MCEngine] Simulation interrupted by user (Ctrl+C)!\n")
@@ -636,7 +625,8 @@ class MCEngine:
 
         result.save_report_txt(out_txt)
         result.save_lowest_structure(out_pos)
-        result.plot(out_plot)
+        if self._auto_plot:
+            result.plot(out_plot)
 
         sys.stdout.write(
             f">>> [MCEngine] Annealing finished ({'Interrupted' if interrupted else 'Complete'}):\n"
@@ -662,14 +652,56 @@ def run_mc_workflow(struct, potential, params):
     struct = Structure.coerce(struct)
     config = resolve_mc_params(params)
     mode = config.mc_mode
+    if config.auto_convergence:
+        from .statistics import run_monitored
+
+        raw = params if isinstance(params, dict) else {}
+        keys = ("cpu_threads", "num_workers", "inference_batch")
+        return run_monitored(struct, potential, config, raw.get("resume_calc", False),
+                             {k: raw[k] for k in keys if k in raw})
+    if mode in ('vcsgc', 'gibbs', 'npt'):
+        from .sampling import run_ensemble
+
+        resume = isinstance(params, dict) and params.get('resume_calc', False)
+        return run_ensemble(struct, potential, config, resume)
+    if mode == 'gcmc':
+        from canvas.mc.gcmc import GCMCEngine
+        resume = isinstance(params, dict) and params.get('resume_calc', False)
+        engine = GCMCEngine(struct, potential, config)
+        if isinstance(params, dict):
+            engine.resources = params
+        return engine.run(resume=resume)
+    from .checkpoint import Journal
+
+    resume = isinstance(params, dict) and params.get('resume_calc', False)
     if mode == 'canonical':
         config.cooling_schedule = 'isothermal'
+    if mode in ('sa', 'ga', 'wang_landau') and config.extend_steps:
+        raise ValueError("Cannot extend adaptive or scheduled runs as fixed chains")
+    journal = Journal([struct], potential, config, resume, "lattice-v1")
+
+    def execute(engine, **kwargs):
+        engine._journal = journal
+        if mode in ("kmc", "pt"):
+            from canvas.core.execution import energy_evaluator, resolve_execution_params
+
+            resources = resolve_execution_params(params if isinstance(params, dict) else {})
+            if max(resources["num_workers"], resources["inference_batch"]) > 1:
+                if mode == "pt" and config.relax_substeps:
+                    raise ValueError("PT relaxation requires serial evaluation")
+                with energy_evaluator(potential, resources) as evaluate:
+                    engine._energy_map = evaluate
+                    try:
+                        return engine.run(**kwargs)
+                    finally:
+                        del engine._energy_map
+        return engine.run(**kwargs)
+
     if mode in ('sa', 'canonical'):
-        return MCEngine(struct=struct, potential=potential, params=config).run()
+        return execute(MCEngine(struct=struct, potential=potential, params=config))
     if mode == 'kmc':
-        return KMCEngine(struct=struct, potential=potential, params=config).run(
-            total_steps=config.total_steps, max_time_s=config.max_time_s,
-        )
+        return execute(KMCEngine(struct=struct, potential=potential, params=config),
+                       total_steps=journal.target, max_time_s=config.max_time_s)
     if mode == 'sgcmc':
         engine = SGCMCEngine(
             struct=struct, potential=potential,
@@ -679,26 +711,26 @@ def run_mc_workflow(struct, potential, params):
             neighbor_cutoff=config.neighbor_cutoff,
             output_prefix=config.output_prefix, seed=config.random_seed,
         )
-        return engine.run(steps=config.total_steps,
+        return execute(engine, steps=journal.target,
                           log_interval=config.print_interval)
     if mode == 'pt':
-        return ParallelTempering(
+        return execute(ParallelTempering(
             struct=struct, potential=potential, params=config,
-        ).run()
+        ))
     if mode == 'ga':
-        return GeneticAlgorithm(
+        return execute(GeneticAlgorithm(
             struct=struct, potential=potential, params=config,
-        ).run()
+        ))
     if mode == 'wang_landau':
         if config.wl_energy_bounds is None:
             raise ValueError('wl_energy_bounds is required for Wang-Landau MC')
         lower, upper = config.wl_energy_bounds
-        return WangLandauMC(struct=struct, potential=potential, params={
+        return execute(WangLandauMC(struct=struct, potential=potential, params={
             'energy_min': lower, 'energy_max': upper,
             'bin_width': (upper - lower) / config.wl_bins,
             'flatness_criterion': config.wl_flatness,
             'f_final': config.wl_f_final, 'max_steps': config.total_steps,
             'log_interval': config.print_interval,
             'output_prefix': config.output_prefix, 'seed': config.random_seed,
-        }).run()
+        }))
     raise ValueError(f'Unsupported mc_mode: {mode!r}')

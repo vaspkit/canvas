@@ -53,6 +53,20 @@ class AnalyticalMockAlloyPotential(BasePotential):
             ("Ni", "Cr"): 0.50,
         }
 
+    def compute(
+        self,
+        struct: Structure,
+        compute_forces: bool = True,
+        compute_stress: bool = True,
+    ) -> tuple[float, Optional[np.ndarray], None]:
+        """Return exchange energies for this fixed-lattice demonstration.
+
+        The legacy zero forces are placeholders, unsuitable for dynamics or
+        geometry optimization. No stress tensor is available for this demo.
+        """
+        result = self.calculate(struct)
+        return result["energy"], result["forces"] if compute_forces else None, None
+
     def calculate(self, struct: Structure) -> dict[str, Any]:
         frac = struct.frac_coords
         lattice = struct.lattice
@@ -73,7 +87,11 @@ class AnalyticalMockAlloyPotential(BasePotential):
                 r = dist_mat[i, j]
                 if 1e-3 < r < rcut:
                     pair = tuple(sorted([elements[i], elements[j]]))
-                    eps = self.epsilon_matrix.get(pair, 0.35)
+                    # The table retains its published key order. Cr sorts
+                    # before Fe and Ni, so check the reverse key as well.
+                    eps = self.epsilon_matrix.get(pair)
+                    if eps is None:
+                        eps = self.epsilon_matrix.get(pair[::-1], 0.35)
                     sr6 = (self.sigma / r) ** 6
                     total_energy += 4.0 * eps * (sr6**2 - sr6)
 
@@ -109,6 +127,18 @@ def build_synthetic_fcc_hea(size: tuple[int, int, int] = (3, 3, 3)) -> Structure
 
 
 def main() -> None:
+    tokens = sys.argv[1:]
+    modes = {"gcmc", "vcsgc", "npt", "gibbs"}
+    flags = {"--mode="+mode for mode in modes}
+    if flags.intersection(tokens) or any(
+        key == "--mode" and val in modes for key, val in zip(tokens, tokens[1:])
+    ):
+        from canvas.cli import main as dispatch
+
+        # The new mode uses canonical flags and native registry defaults.
+        tokens = [t.replace("--mode", "--mc-mode", 1)
+                  if t in flags or t == "--mode" else t for t in tokens]
+        raise SystemExit(dispatch(["--task", "mc", *tokens]))
     handled = handle_module_cli('mc', None)
     if handled is not None:
         raise SystemExit(handled)
@@ -124,7 +154,7 @@ def main() -> None:
         "--mode",
         type=str,
         default="sa",
-        choices=["sa", "canonical", "sgcmc", "wang_landau", "wl", "pt", "ga", "kmc"],
+        choices=["sa", "canonical", "sgcmc", "gcmc", "wang_landau", "wl", "pt", "ga", "kmc"],
         help="Simulation paradigm: 'sa', 'kmc', 'sgcmc', 'wang_landau', 'pt', or 'ga'.",
     )
 
@@ -177,7 +207,7 @@ def main() -> None:
 
     # 2. Potential Instantiation
     if args.model and Path(args.model).is_file():
-        from canvas.potentials.mace import MACEPotential
+        from canvas.potentials.mlip.mace import MACEPotential
         potential = MACEPotential(model_path=args.model, device=args.device, dtype="float64")
     else:
         potential = AnalyticalMockAlloyPotential()

@@ -1,0 +1,18 @@
+{
+  "analysis_version": 1,
+  "tool": "diagnose_run",
+  "payload": {
+    "frequencies_thz": [
+      [
+        -1.0,
+        -0.02
+      ],
+      [
+        -1.1,
+        0.01
+      ]
+    ],
+    "effective_samples": 2,
+    "minimum_samples": 8
+  }
+}

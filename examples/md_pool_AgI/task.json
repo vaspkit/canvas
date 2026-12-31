@@ -1,0 +1,28 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "transport_pool",
+  "trajectories": [
+    "agi-29541/sample_trajectory.extxyz",
+    "agi-29542/sample_trajectory.extxyz"
+  ],
+  "trajectory_options": {
+    "frame_spacing": 10.0
+  },
+  "analysis_params": {
+    "charges_e": {
+      "Ag": 1,
+      "I": -1
+    },
+    "temperature_k": 650.0,
+    "fit_window_ps": [
+      0.25,
+      0.9
+    ],
+    "integration_window_ps": [
+      0.3,
+      0.9
+    ]
+  },
+  "analysis_output": "result.json",
+  "plot": true
+}

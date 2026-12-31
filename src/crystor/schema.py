@@ -710,14 +710,13 @@ def resolve_crystor_params(user_params: Optional[Dict[str, Any]] = None) -> Dict
     resolved["group_sampling"] = group_sampling
     if resolved["quench_workers"] < 1:
         raise ValueError("quench_workers must be positive.")
-    if resolved["quench_workers"] > 1 and (
-        strategy != "airss" or resolved["stop_on_target_phases"]
-        or not resolved["relax_atoms"]
-    ):
-        raise ValueError(
-            "Parallel quenching requires AIRSS, relax_atoms=true, and "
-            "stop_on_target_phases=false."
-        )
+    from canvas.core.execution import current_execution, validate_execution_support
+
+    resources = current_execution(resolved)
+    if resources["num_workers"] == 1:
+        resources["num_workers"] = resolved["quench_workers"]
+    validate_execution_support({**resolved, **resources}, "crystor")
+    resolved["quench_workers"] = resources["num_workers"]
     if (
         resolved["mapping_retry_budget"] != 0
         and resolved["mapping_retry_budget"] <= 2_000_000

@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "grain_motion"
+payload = {"lengths_a": [10, 10, 20], "boundary_z": [[0.95, 0.4], [0.1, 0.55]], "frames": [[{"atom_ids": [1, 2], "center_a": [8, 5, 4]}, {"atom_ids": [3, 4], "center_a": [9, 5, 12]}], [{"atom_ids": [3, 4], "center_a": [1.5, 5, 14]}, {"atom_ids": [1, 2], "center_a": [9.5, 5, 6]}]]}

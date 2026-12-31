@@ -170,6 +170,14 @@ class NEBEndpointLoader:
                 f"vs FS={final_struct.num_atoms}."
             )
 
+        if params and "auto" in (params.get("atom_mapping"), params.get("cell_mapping")):
+            from canvas.neb.mapping import map_endpoint
+
+            final_struct, mapping = map_endpoint(
+                init_struct, final_struct, params, lattice_tol
+            )
+            final_struct.info["neb_mapping"] = mapping
+
         # 2. Verify identical elemental species identity and sequence ordering
         if list(init_struct.elements) != list(final_struct.elements):
             raise ValueError(
@@ -180,7 +188,8 @@ class NEBEndpointLoader:
 
         # 3. Assert invariant supercell dimensions across stationary endpoints
         lat_diff = float(np.max(np.abs(init_struct.lattice - final_struct.lattice)))
-        if lat_diff > lattice_tol:
+        variable = (params or {}).get("variable_cell", False)
+        if not variable and lat_diff > lattice_tol:
             raise ValueError(
                 f"[NEB Loader] Supercell mismatch (||L_IS - L_FS||_inf = {lat_diff:.3e} Å > {lattice_tol:.1e} Å). "
                 f"Fixed-cell atomic NEB requires identical cell dimensions."
@@ -189,7 +198,8 @@ class NEBEndpointLoader:
         if tuple(init_struct.pbc) != tuple(final_struct.pbc):
             raise ValueError("NEB endpoints require identical periodic boundaries")
         # Synchronize FS lattice exactly to IS lattice to avoid floating-point drift
-        final_struct.lattice = init_struct.lattice.copy()
+        if not variable:
+            final_struct.lattice = init_struct.lattice.copy()
 
         # 4. Resolve and harmonize selective_mask (POSCAR T/F flags + AtomSelector criteria)
         mask: Optional[np.ndarray] = None
@@ -210,12 +220,16 @@ class NEBEndpointLoader:
             mask = selector_mask if mask is None else np.logical_and(mask, selector_mask)
 
         if mask is not None:
-            if not np.any(mask):
+            if not variable and not np.any(mask):
                 raise ValueError(
                     "[NEB Loader] Selective dynamics mask froze all atoms (0 mobile degrees of freedom)."
                 )
             init_struct.selective_mask = mask.copy()
             final_struct.selective_mask = mask.copy()
+
+        if variable:
+            # BandCell handles unwrapping after removing rigid rotation.
+            return init_struct, final_struct
 
         # 5. Execute Minimum Image Convention (MIC) unwrapping in direct fractional space
         lat = init_struct.lattice
@@ -285,6 +299,9 @@ class NEBForceEngine:
         self.adaptive_springs = bool(adaptive_springs)
         self.k_min = float(k_min)
         self.k_max = float(k_max)
+        self.segment_weights = None
+        self.climbers = ()
+        self.basins = ()
 
     @staticmethod
     def _mic_displacement(
@@ -429,13 +446,22 @@ class NEBForceEngine:
 
         # Identify intermediate image possessing maximum potential energy
         intermediate_energies = energies[1:-1]
-        climb_idx = int(np.argmax(intermediate_energies)) + 1
+        top = np.max(intermediate_energies)
+        # Resolve roundoff ties before assigning the climbing force.
+        tol = 16 * np.finfo(float).eps * max(1., abs(top))
+        climb_idx = int(np.flatnonzero(top - intermediate_energies <= tol)[0]) + 1
 
         # Guard against climbing into a higher-energy stationary endpoint (monotonic slope)
         is_valid_interior_peak = bool(
             energies[climb_idx] >= energies[climb_idx - 1] - 1e-6
             and energies[climb_idx] >= energies[climb_idx + 1] - 1e-6
         )
+        if self.climbers and climbing_active:
+            # All these images climb. Report the first among numerically
+            # equal maxima without changing the energy or any climbing force.
+            top = max(energies[k] for k in self.climbers)
+            tol = 16 * np.finfo(float).eps * max(1., abs(top))
+            climb_idx = min(k for k in self.climbers if top - energies[k] <= tol)
         effective_climbing = bool(
             self.climbing_image and climbing_active and is_valid_interior_peak
         )
@@ -463,7 +489,14 @@ class NEBForceEngine:
                 f_perp = np.where(selective_mask, f_perp, 0.0)
             perp_forces.append(f_perp)
 
-            if effective_climbing and (k == climb_idx):
+            if climbing_active and k in self.basins:
+                # Shared segment endpoints descend the true energy (or enthalpy).
+                f_neb = f_true.copy()
+            elif (climbing_active and k in self.climbers) or (
+                effective_climbing and k == climb_idx
+            ):
+                if self.climbers and np.linalg.norm(tau_hat) < 0.5:
+                    raise ValueError("Degenerate multi-CI tangent")
                 # Climbing Image: F_CI = F_true - 2 * (F_true . tau) * tau
                 f_neb = f_true - 2.0 * f_parallel_mag * tau_hat
             else:
@@ -488,6 +521,9 @@ class NEBForceEngine:
                 dist_minus = float(np.linalg.norm(d_minus_vec))
 
                 # Spring force: F_spring = k * (||tau^+|| - ||tau^-||) * tau
+                if self.segment_weights is not None:
+                    dist_plus *= self.segment_weights[k]
+                    dist_minus *= self.segment_weights[k - 1]
                 f_spring = k_eff * (dist_plus - dist_minus) * tau_hat
                 f_neb = f_perp + f_spring
 

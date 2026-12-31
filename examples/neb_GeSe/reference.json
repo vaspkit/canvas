@@ -1,0 +1,12 @@
+{
+  "material": "monolayer GeSe",
+  "process": "stress-free coherent 90-degree ferroelastic switch",
+  "atoms_per_cell": 4,
+  "reference_kind": "DFT",
+  "authors": "Wu and Qian",
+  "source": "https://arxiv.org/pdf/1606.04522",
+  "tables": ["S1", "S4"],
+  "a_angstrom": 4.26,
+  "b_angstrom": 3.98,
+  "barrier_meV_per_cell": 19.23
+}

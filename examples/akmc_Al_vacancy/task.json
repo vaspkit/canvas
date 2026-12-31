@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "akmc",
+    "input_structure": "initial.extxyz",
+    "lattice_dim": "3D",
+    "output_prefix": "akmc"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../models/mace-mh-1.model",
+    "dataset_type": "omat_pbe",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1
+  },
+  "akmc": {
+    "output_dir": "results",
+    "temperature_k": 600.0,
+    "kmc_steps": 1,
+    "random_seed": 11416,
+    "select_atoms": "all",
+    "initial_displacement": 0.6,
+    "force_tol": 0.0001,
+    "max_iters": 500,
+    "min_searches": 1,
+    "repeat_window": 1,
+    "max_searches": 8,
+    "prefactor_mode": "constant",
+    "attempt_frequency": 10000000000000.0,
+    "single_vacancy": true,
+    "auto_plot": false,
+    "max_step": 0.12
+  }
+}

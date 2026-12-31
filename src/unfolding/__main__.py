@@ -12,7 +12,7 @@ import sys
 from canvas.cli.module import add_json_cli_options, handle_module_cli
 from canvas.io.config import read_input
 from canvas.core.structure import read_poscar
-from canvas.potentials.mace import MACEPotential
+from canvas.potentials.mlip.mace import MACEPotential
 from canvas.unfolding.workflow import run_unfolding, unfolding_disabled
 
 

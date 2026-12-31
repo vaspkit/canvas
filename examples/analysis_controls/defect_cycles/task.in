@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "defect_cycles"
+payload = {"cycles": [0, 1, 2], "defect_ids": [[1], [1, 2], [2, 3, 4]], "sample": "sample", "size": 64}

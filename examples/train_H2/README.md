@@ -46,9 +46,9 @@ the quantities and tolerance windows listed below.
 - Energy rmse per atom measured 0.0006622837 eV/atom. The maximum difference was 0.000662284 eV/atom against a 0.035 eV/atom tolerance.
 - Axial force rmse measured 0.0076856584 eV/Å. The maximum difference was 0.00768566 eV/Å against a 0.25 eV/Å tolerance.
 
-- [Execution receipt](../../benchmark/example_outputs/train_H2/small_mace_20261124_r2/execution.json)
-- [Independent numerical comparison](../../benchmark/example_outputs/train_H2/small_mace_20261124_r2/publication/cross_validation.json)
-- [Vector figure](../../benchmark/example_outputs/train_H2/small_mace_20261124_r2/publication/held_out_energy.pdf)
+- Execution receipt (local archive `benchmark/example_outputs/train_H2/small_mace_20261124_r2/execution.json`)
+- Independent numerical comparison (local archive `benchmark/example_outputs/train_H2/small_mace_20261124_r2/publication/cross_validation.json`)
+- Vector figure (local archive `benchmark/example_outputs/train_H2/small_mace_20261124_r2/publication/held_out_energy.pdf`)
 
 The `python/`, `input/` and `json/` folders in this run retain
 the calculation logs, result arrays and native output files.

@@ -1,0 +1,104 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "walls",
+  "output_directory": "joint",
+  "inputs": {
+    "primitive": {
+      "file": "POSCAR",
+      "lattice_dim": "3D"
+    }
+  },
+  "defaults": {
+    "potential": {
+      "potential_type": "mace_field",
+      "potential_file": "../../models/MACEField-MH-1.model",
+      "dataset_type": "pt_head",
+      "tensor_dtype": "float64",
+      "compute_device": "cpu"
+    }
+  },
+  "nodes": [
+    {
+      "id": "build",
+      "task_type": "ferroelectricity",
+      "inputs": {
+        "structure": "@inputs.primitive"
+      },
+      "parameters": {
+        "fe_mode": "domain_wall",
+        "polar_reference": "reference.vasp",
+        "wall_angle": 180,
+        "wall_periods": [
+          3
+        ],
+        "wall_axis": 0,
+        "switch_force_tol": 0.003,
+        "switch_steps": 180,
+        "wall_relax": false
+      }
+    },
+    {
+      "id": "wall",
+      "task_type": "ferroelectricity",
+      "inputs": {
+        "structure": "@inputs.primitive"
+      },
+      "parameters": {
+        "fe_mode": "domain_wall",
+        "polar_reference": "reference.vasp",
+        "wall_angle": 180,
+        "wall_periods": [
+          3
+        ],
+        "wall_axis": 0,
+        "switch_force_tol": 0.003,
+        "switch_steps": 180
+      }
+    },
+    {
+      "id": "twin",
+      "task_type": "ferroelectricity",
+      "inputs": {
+        "structure": "@inputs.primitive"
+      },
+      "parameters": {
+        "fe_mode": "domain_wall",
+        "polar_reference": "reference.vasp",
+        "wall_angle": 90,
+        "wall_periods": [
+          3
+        ],
+        "wall_axis": 0,
+        "switch_force_tol": 0.003,
+        "switch_steps": 180,
+        "wall_pin": true
+      }
+    },
+    {
+      "id": "migration",
+      "task_type": "ferroelectricity",
+      "inputs": {
+        "structure": "@inputs.primitive"
+      },
+      "parameters": {
+        "fe_mode": "wall_migration",
+        "polar_reference": "reference.vasp",
+        "wall_angle": 180,
+        "wall_periods": [
+          3
+        ],
+        "wall_axis": 0,
+        "switch_force_tol": 0.003,
+        "switch_steps": 180,
+        "wall_pin": true,
+        "switch_images": 1
+      }
+    }
+  ],
+  "outputs": {
+    "build": "@build.ferroelectricity_result",
+    "wall": "@wall.ferroelectricity_result",
+    "twin": "@twin.ferroelectricity_result",
+    "migration": "@migration.ferroelectricity_result"
+  }
+}

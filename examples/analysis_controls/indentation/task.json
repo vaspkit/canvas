@@ -1,0 +1,18 @@
+{
+  "analysis_version": 1,
+  "tool": "indentation",
+  "payload": {
+    "depth_a": [
+      1
+    ],
+    "load_ev_a": [
+      2
+    ],
+    "radius_a": 5,
+    "specimen_a": [
+      20,
+      20,
+      15
+    ]
+  }
+}

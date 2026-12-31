@@ -56,4 +56,4 @@ A wide interval containing zero cannot establish velocity equivalence.
 Retain all branches, including inconclusive or failed fits. Compare the
 thermal histories without pooling them into a melting-point estimate.
 
-[Archived results](../../../../../benchmark/coexistence/eam-al-wide-100ps-20261212/report.md)
+Archived results (local archive `benchmark/coexistence/eam-al-wide-100ps-20261212/report.md`)

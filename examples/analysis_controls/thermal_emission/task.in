@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "thermal_emission"
+payload = {"data": {"ground": {"elements": ["H", "H"], "source": "Analytic lower well", "charge": 0, "spin": 0, "energy_reference": "Ground minimum", "minimum_ev": 0.0, "positions_a": [[-0.5, 0, 0], [0.5, 0, 0]]}, "excited": {"elements": ["H", "H"], "source": "Analytic upper well", "charge": 0, "spin": 0, "energy_reference": "Ground minimum", "minimum_ev": 2.0, "positions_a": [[-0.6, 0, 0], [0.6, 0, 0]]}, "include_zpe": false, "masses_amu": [1.0, 1.0], "common_harmonic_source": "Equal analytic curvatures", "frequencies_thz": [20.0], "mass_weighted_modes": [[[-0.7071067811865476, 0, 0], [0.7071067811865476, 0, 0]]], "excited_harmonic": {"frequencies_thz": [20.0], "mass_weighted_modes": [[[-0.7071067811865476, 0, 0], [0.7071067811865476, 0, 0]]], "max_total_quanta": 9, "source": "Analytic upper harmonic"}}, "temperature_k": 300}

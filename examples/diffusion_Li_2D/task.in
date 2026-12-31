@@ -1,0 +1,11 @@
+[system]
+task_type = "diffusion"
+input_structure = "POSCAR"
+lattice_dim = "2D"
+
+[diffusion]
+kmc_steps = 500
+random_seed = 42
+hops = [[1, 1, 1, 0, 0, 0.0, 0.0, 1000000000000.0], [1, 1, 0, 1, 0, 0.0, 0.0, 1000000000000.0]]
+charge_e = 1.0
+lags_s = [3e-14, 6e-14, 9e-14]

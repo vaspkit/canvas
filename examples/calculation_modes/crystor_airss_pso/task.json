@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "crystor",
+    "input_structure": "initial.POSCAR",
+    "pbc_dimension": 0,
+    "resume_calc": false,
+    "output_prefix": "result"
+  },
+  "potential": {
+    "potential_type": "lj",
+    "lj_epsilon": 0.01032,
+    "lj_sigma": 3.405,
+    "lj_cutoff": 5.5
+  },
+  "crystor": {
+    "target_formula": "Ar",
+    "lattice_dim": "0D",
+    "formula_units": "2",
+    "symmetry_groups": "1",
+    "target_phases": 4,
+    "max_trials": 6,
+    "random_seed": 42,
+    "relax_atoms": true,
+    "relax_cell": false,
+    "relax_method": "single",
+    "relax_steps": 40,
+    "output_directory": "artifacts",
+    "force_tol": 0.02,
+    "stop_on_target_phases": false,
+    "export_format": "extxyz",
+    "search_strategy": "airss_pso"
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

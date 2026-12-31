@@ -1,0 +1,34 @@
+[SYSTEM]
+task_type = 'gsfe'
+input_structure = 'initial.POSCAR'
+pbc_dimension = 3
+resume_calc = false
+output_prefix = 'result'
+
+[POTENTIAL]
+potential_type = 'mace'
+potential_file = '../../../models/mace-mh-1.model'
+compute_device = 'cpu'
+tensor_dtype = 'float64'
+dataset_type = 'omat_pbe'
+
+[GSFE]
+grid_mesh = [3, 3]
+normal_axis = 'z'
+relax_mode = 'clamped'
+force_tol = 0.02
+max_iters = 35
+layer_mode = 'manual'
+slide_atoms = '2,3'
+fixed_atoms = '1,4'
+calc_shear_stress = true
+stress_method = 'finite_diff'
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[PLOT]
+plot_config_file = 'PLOT.json'
+auto_plot = false

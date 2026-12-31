@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "crack_front"
+payload = {"times_ps": [0, 1, 3], "sites_a": [[0, 0.0, 0.0], [1, 0.0, 0.0], [2, 0.0, 0.0], [3, 0.0, 0.0]], "bonds": [[0, 1], [1, 2], [2, 3]], "seeds": [0], "threshold_a": 0.5, "direction": [1.0, 0, 0], "openings_a": [[1, 0, 0, 1], [1, 1, 0, 1], [1, 1, 1, 1]]}

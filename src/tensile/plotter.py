@@ -24,7 +24,7 @@ ARCHITECTURAL SPECIFICATIONS & VISUAL STYLING ENGINE:
      into a unified, non-overlapping legend box in Panel (b).
 
 4. Extended Diagnostic Entrypoints:
-   - plot_deformation()      : Standard 2-panel publication overview figure.
+   - plot_deformation()      : Mechanical response and optional stability plots.
    - plot_stress_strain_only(): Standalone high-resolution constitutive curve.
    - plot_true_stress_strain(): True stress vs. logarithmic true strain plot.
 """
@@ -145,9 +145,12 @@ class TensilePlotter:
                 mod_sym = r"K_{\mathrm{1D}}"
             else:
                 stress_sym = r"\sigma"
-                mod_sym = r"E"
+                mod_sym = r"E" if self.res._uniaxial_relaxed else r"M"
             peak_name = "UTS"
             peak_title = "UTS"
+
+        if self.res.dimension == 3 or self.res._endpoint_maximum:
+            peak_title = "Sampled maximum"
 
         return {
             "strain_sym": strain_sym,
@@ -159,8 +162,79 @@ class TensilePlotter:
             "peak_title": peak_title,
         }
 
+    def _draw_stability(self, axes, xlabel):
+        """Draw only measured modes at the sampled engineering or shear strains."""
+        data = self.res.stability
+        strain = 100.0 * data[:, 1]
+        blue = LAYOUT_CONFIG["color_stress"]
+        red = LAYOUT_CONFIG["color_uts_point"]
+        tolerance = self.res.stability_imag_tol
+        if "min_hessian" in axes:
+            ax = axes["min_hessian"]
+            ax.plot(
+                strain, data[:, 2], color=blue, lw=2.2, marker="o", ms=4,
+                label=r"$\Gamma$ (internal modes)", zorder=3,
+            )
+            negative = np.flatnonzero(data[:, 2] < 0)
+            if negative.size:
+                i = negative[0]
+                ax.scatter(
+                    strain[i], data[i, 2], s=44, facecolors="none",
+                    edgecolors=red, linewidths=1.4, zorder=4,
+                    label=f"First negative ({strain[i]:.2f}%)",
+                )
+            ax.set_title("Minimum Hessian Eigenvalue")
+            ax.set_ylabel(r"$\lambda_{\min}$ (eV/$\mathrm{\AA}^2$)")
+
+        if "min_frequency" in axes:
+            ax = axes["min_frequency"]
+            for col, label, color, marker in (
+                (3, r"$\Gamma$ (internal modes)", blue, "o"),
+                (4, r"Finite $q$ minimum", red, "s"),
+            ):
+                if np.isfinite(data[:, col]).any():
+                    ax.plot(
+                        strain, data[:, col], color=color, lw=2.0,
+                        marker=marker, ms=3.8, label=label, zorder=3,
+                    )
+            if tolerance is not None and tolerance > 0:
+                ax.axhline(
+                    -tolerance, ls="--", color=LAYOUT_CONFIG["color_trans_1"],
+                    lw=1.2, label=f"Threshold ({-tolerance:g} THz)",
+                )
+            first = self.res._first_unstable_sample
+            if first is not None:
+                ax.scatter(
+                    first[1] * 100, np.nanmin(first[3:5]), s=48, facecolors="none",
+                    edgecolors=LAYOUT_CONFIG["color_trans_1"], linewidths=1.5,
+                    label=f"First instability ({first[1] * 100:.2f}%)", zorder=4,
+                )
+            ax.set_title("Minimum Phonon Frequency")
+            ax.set_ylabel(r"Signed frequency $\nu_{\min}$ (THz)")
+
+        for name in ("min_hessian", "min_frequency"):
+            if name not in axes:
+                continue
+            ax = axes[name]
+            ax.axhline(0, color="#475569", ls=":", lw=1.0, zorder=1)
+            bottom, top = ax.get_ylim()
+            if bottom < 0:
+                ax.axhspan(bottom, 0, color=red, alpha=0.05, zorder=0)
+                ax.set_ylim(bottom, top)
+            ax.set_xlabel(xlabel, fontsize=LAYOUT_CONFIG["axis_label_fontsize"])
+            ax.set_xlim(-0.025 * strain.max(), 1.04 * strain.max())
+            ax.tick_params(labelsize=LAYOUT_CONFIG["tick_fontsize"])
+            ax.grid(
+                True, ls="--", lw=LAYOUT_CONFIG["grid_linewidth"],
+                alpha=LAYOUT_CONFIG["grid_alpha"],
+            )
+            ax.legend(
+                frameon=True, facecolor="#F8FAFC", edgecolor="#CBD5E1",
+                fontsize=LAYOUT_CONFIG["legend_fontsize"], loc="best",
+            )
+
     # =========================================================================
-    # 1. Primary Dual-Panel Publication Figure
+    # 1. Primary deformation and stability figures
     # =========================================================================
     def plot_deformation(
         self,
@@ -171,11 +245,12 @@ class TensilePlotter:
         **kwargs: Any,
     ) -> None:
         """
-        Generates a publication-quality 2-panel figure:
+        Generate the mechanical response and any sampled stability curves:
           - (a) Stress-strain constitutive curve with peak strength (UTS / tau_max)
                 annotation, optional toughness area shading, and linear elastic fit.
           - (b) Potential strain energy evolution per atom and multi-axis transverse
                 Poisson contraction with unified dual-axis legend.
+          - Optional minimum Gamma curvature and signed phonon frequencies.
 
         Parameters
         ----------
@@ -202,17 +277,29 @@ class TensilePlotter:
         mod_sym = nom["mod_sym"]
 
         uts_val, uts_strain = self.res.ultimate_dimensional_strength
-        e_mod = self.res.dimensional_modulus
+        e_mod, sigma_0 = self.res._elastic_fit(stresses)
 
-        fig, (ax1, ax2) = plt.subplots(
-            1, 2, figsize=figsize, dpi=self.dpi, layout="constrained"
+        layout = [["stress_strain", "strain_energy"]]
+        data = self.res.stability
+        if data is not None:
+            panels = []
+            if np.isfinite(data[:, 2]).any():
+                panels.append("min_hessian")
+            if np.isfinite(data[:, 3:5]).any():
+                panels.append("min_frequency")
+            if panels:
+                layout.append(panels if len(panels) == 2 else panels * 2)
+                figsize = (figsize[0], 2 * figsize[1])
+        fig, axes = plt.subplot_mosaic(
+            layout, figsize=figsize, dpi=self.dpi, layout="constrained"
         )
+        for name, axis in axes.items():
+            property_axes(name, axis)
+        ax1, ax2 = axes["stress_strain"], axes["strain_energy"]
 
         # ----------------------------------------------------------------------
         # Panel (a): Stress-Strain Constitutive Relation
         # ----------------------------------------------------------------------
-        property_axes('stress_strain', ax1)
-        property_axes('strain_energy', ax2)
         ax1.plot(
             strains_pct,
             stresses,
@@ -231,19 +318,18 @@ class TensilePlotter:
             ax1.fill_between(
                 strains_pct,
                 0.0,
-                np.maximum(stresses, 0.0),
+                stresses,
                 color=LAYOUT_CONFIG["color_stress_marker"],
                 alpha=0.08,
                 zorder=1,
             )
 
         # Linear elastic regime regression line
-        if e_mod > 1e-3:
+        if e_mod > 1e-3 and self.res._has_initial_slope:
             fit_max_eps = min(
                 0.035, float(np.max(self.res.engineering_strains) * 0.45)
             )
             eps_fit = np.linspace(0.0, fit_max_eps, 50)
-            sigma_0 = float(stresses[0])
             ax1.plot(
                 eps_fit * 100.0,
                 sigma_0 + e_mod * eps_fit,
@@ -267,7 +353,7 @@ class TensilePlotter:
                 linewidths=0.8,
             )
 
-            if show_failure_line:
+            if show_failure_line and not self.res._endpoint_maximum:
                 ax1.axvline(
                     x=uts_x,
                     color=LAYOUT_CONFIG["color_uts_point"],
@@ -279,14 +365,16 @@ class TensilePlotter:
 
             # Adaptive text offset to prevent clipping near right border
             x_max_plot = float(np.max(strains_pct)) * 1.04
-            text_dx = -3.5 if uts_x > 0.72 * x_max_plot else 1.2
+            text_dx = x_max_plot * (-0.28 if uts_x > 0.72 * x_max_plot else 0.05)
             ha_align = "right" if uts_x > 0.72 * x_max_plot else "left"
 
+            text_y = uts_val * (0.86 if self.res._endpoint_maximum else 1.10)
+            suffix = "max" if nom["peak_title"] == "Sampled maximum" else "c"
             ax1.annotate(
                 f"{nom['peak_title']}: {uts_val:.2f} {stress_unit}\n"
-                f"(${strain_sym}_c$ = {uts_x:.1f}%)",
+                f"(${strain_sym}_{{{suffix}}}$ = {uts_x:.1f}%)",
                 xy=(uts_x, uts_val),
-                xytext=(uts_x + text_dx, uts_val * 0.86),
+                xytext=(uts_x + text_dx, text_y),
                 ha=ha_align,
                 arrowprops=dict(
                     arrowstyle="->",
@@ -305,6 +393,20 @@ class TensilePlotter:
                 zorder=5,
             )
 
+        # The first flagged sample need not coincide with the peak stress.
+        first = self.res._first_unstable_sample
+        if first is not None:
+            x = 100.0 * first[1]
+            color = LAYOUT_CONFIG["color_trans_1"]
+            ax1.axvline(
+                x, color=color, ls="--", lw=1.4, zorder=2,
+                label=f"First sampled instability ({x:.2f}%)",
+            )
+            ax1.scatter(
+                x, stresses[int(first[0])], s=54, facecolors="none",
+                edgecolors=color, linewidths=1.5, zorder=5,
+            )
+
         ax1.set_xlabel(
             f"{nom['strain_title']} ${strain_sym}$ (%)",
             fontsize=LAYOUT_CONFIG["axis_label_fontsize"],
@@ -319,10 +421,11 @@ class TensilePlotter:
             pad=10,
         )
         ax1.tick_params(labelsize=LAYOUT_CONFIG["tick_fontsize"])
-        ax1.set_xlim(left=0.0, right=float(np.max(strains_pct)) * 1.04)
+        end = float(np.max(strains_pct))
+        ax1.set_xlim(-0.025 * end if first is not None else 0.0, 1.04 * end)
         ax1.set_ylim(
             bottom=min(0.0, float(np.min(stresses)) * 1.05),
-            top=max(uts_val * 1.16, 1.0),
+            top=max(uts_val * (1.16 if self.res._endpoint_maximum else 1.30), 1.0),
         )
         ax1.grid(
             True,
@@ -474,6 +577,9 @@ class TensilePlotter:
             fontsize=LAYOUT_CONFIG["legend_fontsize"],
             loc="upper left",
         )
+
+        if len(layout) > 1:
+            self._draw_stability(axes, ax1.get_xlabel())
 
         out_path = Path(filename).expanduser().resolve()
         if self.plot_config['separate_figures']:

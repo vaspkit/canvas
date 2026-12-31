@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "toec",
+    "input_structure": "initial.POSCAR",
+    "pbc_dimension": 2,
+    "resume_calc": false,
+    "output_prefix": "result"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../../models/mace-mh-1.model",
+    "dataset_type": "omat_pbe",
+    "compute_device": "cpu",
+    "tensor_dtype": "float64"
+  },
+  "toec": {
+    "lattice_dim": "2d",
+    "periodic_axis": "x",
+    "toec_method": "stress",
+    "strain_range": 0.008,
+    "num_points": 5,
+    "relax_atoms": false,
+    "auto_relax": false
+  },
+  "execution": {
+    "cpu_threads": 1,
+    "num_workers": 1,
+    "inference_batch": 1
+  },
+  "plot": {
+    "plot_config_file": "PLOT.json",
+    "auto_plot": false
+  }
+}

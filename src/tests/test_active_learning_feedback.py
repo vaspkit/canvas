@@ -278,6 +278,29 @@ class FeedbackTests(unittest.TestCase):
             calibrate_disagreement(committee, self.dataset / "test.extxyz",
                                    self.root / "bad.json", **settings)
 
+    def test_property_calibration_preserves_missing_and_out_of_domain(self):
+        from canvas.active_learning.calibration import property_calibration
+        from canvas.active_learning.labeling import ReferenceFrame
+
+        class Response:
+            def compute(self, structure, **kwargs):
+                return 0., None, np.zeros((3, 3))
+
+        models = [Response(), Response()]
+        refs = [ReferenceFrame(self.structure(4.1), 0., np.zeros((2, 3)), np.eye(3)),
+                ReferenceFrame(self.structure(4.2), 2., np.zeros((2, 3)))]
+        tags = [dict(domain="out_of_domain", energy_pair="one")] * 2
+        scores = [dict(disagreement_ev_per_angstrom=.01, force_rmse_ev_per_angstrom=1.)] * 2
+        limits = dict.fromkeys(["forces", "stress", "energy_difference"], [.1, .2])
+        report = property_calibration(models, refs, tags, limits, 2, scores)
+        for key, count in zip(limits, [2, 1, 1]):
+            row = report[key]["domains"]["out_of_domain"]
+            self.assertEqual(row["count"], count)
+            self.assertEqual(row["miss_fraction_of_high_errors"]["rate"], 1.)
+            self.assertIsNone(report[key]["domains"]["unknown"]["risk_among_low_spread"]["rate"])
+        with self.assertRaisesRegex(ValueError, "two frames"):
+            property_calibration(models, refs[:1], tags[:1], limits, 2, scores[:1])
+
     def test_threshold_suggestion_controls_cumulative_low_disagreement_risk(self):
         from canvas.active_learning.calibration import _recommend_lower_threshold
 

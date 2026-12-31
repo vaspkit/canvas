@@ -1,0 +1,277 @@
+{
+  "analysis_version": 1,
+  "tool": "switching_work",
+  "payload": {
+    "forward": [
+      {
+        "seed": 43,
+        "direction": "forward",
+        "protocol": "reference",
+        "temperature_k": 300.0,
+        "equilibrated": true,
+        "dt_fs": 1.0,
+        "stiffness": 1.0,
+        "cv": "x",
+        "pbc": [
+          true,
+          true,
+          true
+        ],
+        "lattice_a": [
+          [
+            10.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            10.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            10.0
+          ]
+        ],
+        "elements": [
+          "Li"
+        ],
+        "friction_per_fs": 0.1,
+        "centers": [
+          0,
+          1
+        ],
+        "cumulative_work_ev": [
+          0.0,
+          0.2
+        ]
+      },
+      {
+        "seed": 46,
+        "direction": "forward",
+        "protocol": "reference",
+        "temperature_k": 300.0,
+        "equilibrated": true,
+        "dt_fs": 1.0,
+        "stiffness": 1.0,
+        "cv": "x",
+        "pbc": [
+          true,
+          true,
+          true
+        ],
+        "lattice_a": [
+          [
+            10.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            10.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            10.0
+          ]
+        ],
+        "elements": [
+          "Li"
+        ],
+        "friction_per_fs": 0.1,
+        "centers": [
+          0,
+          1
+        ],
+        "cumulative_work_ev": [
+          0.0,
+          0.2
+        ]
+      },
+      {
+        "seed": 49,
+        "direction": "forward",
+        "protocol": "reference",
+        "temperature_k": 300.0,
+        "equilibrated": true,
+        "dt_fs": 1.0,
+        "stiffness": 1.0,
+        "cv": "x",
+        "pbc": [
+          true,
+          true,
+          true
+        ],
+        "lattice_a": [
+          [
+            10.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            10.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            10.0
+          ]
+        ],
+        "elements": [
+          "Li"
+        ],
+        "friction_per_fs": 0.1,
+        "centers": [
+          0,
+          1
+        ],
+        "cumulative_work_ev": [
+          0.0,
+          0.2
+        ]
+      }
+    ],
+    "reverse": [
+      {
+        "seed": 41,
+        "direction": "reverse",
+        "protocol": "reference",
+        "temperature_k": 300.0,
+        "equilibrated": true,
+        "dt_fs": 1.0,
+        "stiffness": 1.0,
+        "cv": "x",
+        "pbc": [
+          true,
+          true,
+          true
+        ],
+        "lattice_a": [
+          [
+            10.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            10.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            10.0
+          ]
+        ],
+        "elements": [
+          "Li"
+        ],
+        "friction_per_fs": 0.1,
+        "centers": [
+          1,
+          0
+        ],
+        "cumulative_work_ev": [
+          0.0,
+          -0.2
+        ]
+      },
+      {
+        "seed": 44,
+        "direction": "reverse",
+        "protocol": "reference",
+        "temperature_k": 300.0,
+        "equilibrated": true,
+        "dt_fs": 1.0,
+        "stiffness": 1.0,
+        "cv": "x",
+        "pbc": [
+          true,
+          true,
+          true
+        ],
+        "lattice_a": [
+          [
+            10.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            10.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            10.0
+          ]
+        ],
+        "elements": [
+          "Li"
+        ],
+        "friction_per_fs": 0.1,
+        "centers": [
+          1,
+          0
+        ],
+        "cumulative_work_ev": [
+          0.0,
+          -0.2
+        ]
+      },
+      {
+        "seed": 47,
+        "direction": "reverse",
+        "protocol": "reference",
+        "temperature_k": 300.0,
+        "equilibrated": true,
+        "dt_fs": 1.0,
+        "stiffness": 1.0,
+        "cv": "x",
+        "pbc": [
+          true,
+          true,
+          true
+        ],
+        "lattice_a": [
+          [
+            10.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            10.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            10.0
+          ]
+        ],
+        "elements": [
+          "Li"
+        ],
+        "friction_per_fs": 0.1,
+        "centers": [
+          1,
+          0
+        ],
+        "cumulative_work_ev": [
+          0.0,
+          -0.2
+        ]
+      }
+    ],
+    "minimum_effective": 2,
+    "bootstrap": 5,
+    "seed": 11
+  }
+}

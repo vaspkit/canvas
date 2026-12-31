@@ -34,10 +34,24 @@ def _samples(p):
 def _predictions(model, p):
     """Batch only consecutive frames requesting the same derivatives."""
     size = p.get("inference_batch", 1)
+    index = 0
     for flags, group in groupby(_samples(p), key=lambda item: item[0]):
         options = dict(compute_forces=flags[0], compute_stress=flags[1])
         while samples := [sample for _, sample in islice(group, size)]:
             cells = [sample[0] for sample in samples]
+            if "_committee_checks" in p:
+                from .disagreement import frame_checks
+
+                # Ensembles evaluate ordered members. Keep their spread from
+                # the same forward passes used for the ordinary label errors.
+                for sample in samples:
+                    result, spread = model.predict(sample[0], **options)
+                    p["_committee_checks"].extend(
+                        frame_checks(sample, flags, result, spread, p, index)
+                    )
+                    yield sample, flags, result
+                    index += 1
+                continue
             if size == 1:
                 values = [model.compute(cells[0], **options)]
             else:

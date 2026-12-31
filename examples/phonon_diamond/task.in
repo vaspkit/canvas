@@ -9,7 +9,7 @@ example_version = '1.0'
 [job.fd.system]
 task_type = 'phonon'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.fd.potential]
@@ -39,7 +39,7 @@ inference_batch = 1
 [job.tdep_stochastic.system]
 task_type = 'phonon'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.tdep_stochastic.potential]
@@ -78,7 +78,7 @@ inference_batch = 1
 [job.tdep_md.system]
 task_type = 'phonon'
 input_structure = 'initial.POSCAR'
-pbc_dimension = 3
+lattice_dim = '3D'
 resume_calc = false
 
 [job.tdep_md.potential]

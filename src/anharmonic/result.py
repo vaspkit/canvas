@@ -410,6 +410,8 @@ class AnharmonicResult:
             q_frac=self.q_frac,
             frequencies_thz=self.frequencies_thz,
             mode_kappa_tensors=self.mode_kappa_tensors,
+            kappa_tensors=self.kappa_tensors,
+            linewidths_thz=self.linewidths_thz,
             mean_free_paths_nm=self.mean_free_paths_nm,
             normal_linewidths_thz=self.normal_linewidths_thz,
             umklapp_linewidths_thz=self.umklapp_linewidths_thz,
@@ -530,6 +532,8 @@ class AnharmonicResult:
             f"  {'Quantity':<33} {'Full':>12} {'Planned':>12} {'Saved':>12}",
         ]
 
+        if stats.get("derivative_method") == "autodiff":
+            rows.insert(2, "  IFC3 derivatives: autodiff (counts exclude graph passes)")
         if "space_group" in stats:
             rows.insert(
                 2,
@@ -618,6 +622,10 @@ class AnharmonicResult:
                 f"{self.s3_symmetrize}\n"
             )
             f.write(self._symmetry_summary())
+            f.write("  IFC3 range unverified. Scan pair_cutoff and any triplet_cutoff "
+                    "separately.\n")
+            if self.has_scattering:
+                f.write("  Mesh unverified. Scan qpoint_mesh at fixed IFCs and width.\n")
 
             if self.has_scattering:
                 it_ref = self.get_reference_temp_index()

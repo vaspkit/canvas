@@ -7,7 +7,7 @@ Author: CANVAS Core Development Team
 MODULE FUNCTIONALITY & ARCHITECTURAL SPECIFICATIONS:
 ================================================================================
 1. Foundational Single Source of Truth (SSOT):
-   - Defines the authoritative ParamSpec dataclass holding parameter specifications,
+   - Re-exports the shared ParamSpec dataclass holding parameter specifications,
      type conversions, choice restrictions, category tags, and backward-compatible aliases.
    - Enforces the universal naming design rule across the CANVAS ecosystem:
      canonical parameter names MUST follow a clean 'word1_word2' snake_case structure
@@ -23,75 +23,12 @@ MODULE FUNCTIONALITY & ARCHITECTURAL SPECIFICATIONS:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
-from canvas.potentials.ml import ML_TYPES
+from canvas.core.parameters import EXECUTION_SPECS, ParamSpec
+from canvas.potentials.mlip.ml import INFERENCE_TYPES
 from canvas.settings import DEFAULT_OUTPUT_LOG
-
-
-@dataclass
-class ParamSpec:
-    """
-    Authoritative declaration of a single configuration parameter specification.
-    """
-
-    name: str
-    default: Any
-    type: type = str
-    choices: Optional[List[Any]] = None
-    aliases: Tuple[str, ...] = field(default_factory=tuple)
-    section: str = "SYSTEM"
-    category: str = ""
-    description: str = ""
-    is_path: bool = False
-
-    def cast(self, raw_val: Any) -> Any:
-        """
-        Safely converts raw input objects/strings to target typed representations.
-        """
-        if raw_val is None:
-            return None
-
-        # Return directly if value already matches target type
-        if isinstance(raw_val, self.type) and not (
-            self.type is int and isinstance(raw_val, bool)
-        ):
-            return raw_val
-
-        # Handle boolean conversion
-        if self.type is bool:
-            if isinstance(raw_val, str):
-                value = raw_val.strip().lower()
-                if value in (".true.", ".false."):
-                    value = value[1:-1]
-                return value in ("true", "1", "yes", "on", "t")
-            return bool(raw_val)
-
-        # Handle filesystem Path conversion
-        if self.type is Path:
-            return Path(str(raw_val).strip())
-
-        # Handle list/tuple sequence parsing
-        if self.type is list:
-            if isinstance(raw_val, (list, tuple)):
-                return list(raw_val)
-            if isinstance(raw_val, str):
-                cleaned = raw_val.strip("[](), ")
-                tokens = cleaned.replace(",", " ").split()
-                return tokens
-            return [raw_val]
-
-        # Handle numerical scalar conversions
-        if self.type in (int, float):
-            try:
-                return self.type(raw_val)
-            except (ValueError, TypeError):
-                return self.default
-
-        # Fallback to stripped string representation
-        return str(raw_val).strip()
 
 
 def specs_to_defaults(specs: Sequence[ParamSpec]) -> Dict[str, Any]:
@@ -112,6 +49,17 @@ def specs_to_aliases(specs: Sequence[ParamSpec]) -> Dict[str, str]:
 # ==============================================================================
 # Universal Infrastructure System Specifications [SYSTEM]
 # ==============================================================================
+
+def periodic_dimension(value):
+    """Convert a public lattice label or legacy count to the internal PBC count."""
+    if type(value) is int and value in range(4):
+        return value
+    if isinstance(value, str):
+        token = value.strip().upper()
+        if token in ("0", "1", "2", "3", "0D", "1D", "2D", "3D"):
+            return int(token[0])
+    raise ValueError("lattice_dim must be 0D, 1D, 2D or 3D")
+
 
 SYSTEM_SPECS: List[ParamSpec] = [
     ParamSpec(
@@ -156,6 +104,11 @@ SYSTEM_SPECS: List[ParamSpec] = [
         is_path=True,
     ),
     ParamSpec(
+        name="overwrite_results", default=True, type=bool, aliases=("overwrite",),
+        section="SYSTEM",
+        description="Replace previous results while preserving restart state.",
+    ),
+    ParamSpec(
         name="result_json_file", default=None, type=str, section="SYSTEM",
         description="Optional JSON calculation receipt and plot-data export.",
         is_path=True,
@@ -185,10 +138,60 @@ POTENTIAL_SPECS: List[ParamSpec] = [
         name="potential_type",
         default="mace",
         type=str,
-        choices=["mace", "hyff", "lj", "eam", "sw", "tersoff", "meam", *ML_TYPES],
+        choices=[
+            "mace", "mace_field", "vasp", "gpw", "lj", "eam", "sw", "tersoff",
+            "meam", *INFERENCE_TYPES,
+        ],
         aliases=("potential", "model_type"),
         section="POTENTIAL",
-        description="Machine-learning or empirical potential architecture.",
+        description="Energy provider including VASP static electronic calculations.",
+    ),
+    *[
+        ParamSpec(name=key, default=None, type=str, section="POTENTIAL",
+                  description=description, is_path=True)
+        for key, description in (
+            ("gpw_basis_file", "CP2K Gaussian basis data file for GPW."),
+            ("gpw_potential_file", "CP2K GTH pseudopotential data file for GPW."),
+            ("vasp_binary", "Local VASP executable for static calculations."),
+            ("incar_file", "Static INCAR with NSW=0, IBRION=-1, ISIF=2."),
+            ("kpoints_file", "VASP Gamma or Monkhorst-Pack integration mesh."),
+            ("potcar_file", "POTCAR in POSCAR species order, supplied locally."),
+            ("vasp_mpi_launcher", "Path to mpirun, required for multiple ranks."),
+        )
+    ],
+    ParamSpec(name="gpw_element", default="Si", type=str, choices=["Si", "C"],
+              section="POTENTIAL", description="Single element in both GPW data files."),
+    ParamSpec(name="gpw_basis", default="DZVP-MOLOPT-SR-GTH-q4", type=str,
+              section="POTENTIAL", description="Basis entry in gpw_basis_file."),
+    ParamSpec(name="gpw_potential", default="GTH-PBE-q4", type=str,
+              section="POTENTIAL", description="GTH entry in gpw_potential_file."),
+    ParamSpec(name="gpw_kmesh", default=None, type=str,
+              section="POTENTIAL", description="Monkhorst-Pack mesh, e.g. 2 2 2. Default is Gamma."),
+    ParamSpec(name="gpw_temperature", default=0., type=float, section="POTENTIAL",
+              description="Fermi-Dirac electronic temperature in kelvin."),
+    ParamSpec(name="gpw_warm_start", default=None, type=str, choices=["previous", "extrapolate"],
+              section="POTENTIAL", description="Reuse only accepted GPW electronic states in relax."),
+    *[
+        ParamSpec(name=key, default=None, type=str, section="POTENTIAL", description=description)
+        for key, description in (
+            ("gpw_kpoints", "Explicit fractional [kx,ky,kz,weight] rows as JSON."),
+            ("gpw_kinds", "JSON map from KIND labels to element, basis and potential."),
+            ("gpw_site_kinds", "Space-separated KIND labels in input atom order."),
+            ("gpw_magnetization", "Fixed moment in Bohr magnetons or free at positive temperature."),
+            ("gpw_moments", "Initial moments in atom order, separated by spaces."),
+            ("gpw_local", "Local integral settings as JSON for cold single-element Si or C."),
+        )
+    ],
+    ParamSpec(name="gpw_cutoff", default=None, type=float,
+              section="POTENTIAL", description="Positive GPW density grid cutoff in Ry."),
+    ParamSpec(name="vasp_timeout_seconds", default=1800, type=int,
+              section="POTENTIAL", description="Positive timeout per VASP job in s."),
+    ParamSpec(name="vasp_mpi_ranks", default=1, type=int, section="POTENTIAL",
+              description="Positive MPI ranks per job, one CPU thread per rank."),
+    ParamSpec(
+        name="electric_field", default=[0.0, 0.0, 0.0], type=list,
+        section="POTENTIAL",
+        description="Uniform Cartesian [Ex, Ey, Ez] in V/Angstrom for mace_field.",
     ),
     ParamSpec(
         name="potential_file",
@@ -290,13 +293,13 @@ SYSTEM_SPECS.extend(
             description="Number of parallel workers.",
         ),
         ParamSpec(
-            "pbc_dimension",
-            3,
-            int,
-            aliases=("dimension",),
+            "lattice_dim",
+            "3D",
+            str,
+            aliases=("pbc_dimension", "dimension"),
             section="SYSTEM",
-            choices=[0, 1, 2, 3],
-            description="Number of periodic dimensions.",
+            choices=["0D", "1D", "2D", "3D"],
+            description="Periodic dimensions: 0D cluster, 1D wire, 2D layer, 3D bulk.",
         ),
     ]
 )
@@ -342,32 +345,4 @@ __all__ = [
     "SYSTEM_SPECS",
     "POTENTIAL_SPECS",
     "EXECUTION_SPECS",
-]
-
-
-EXECUTION_SPECS: List[ParamSpec] = [
-    ParamSpec(
-        name="cpu_threads",
-        default=None,
-        type=int,
-        section="EXECUTION",
-        description="CPU threads per process. None preserves environment settings; "
-        "parallel force workers default to one thread each.",
-    ),
-    ParamSpec(
-        name="num_workers",
-        default=1,
-        type=int,
-        section="EXECUTION",
-        description="CPU force-evaluation processes for finite-displacement "
-        "phonon, QHA and unfolding. GPU execution requires one worker.",
-    ),
-    ParamSpec(
-        name="inference_batch",
-        default=1,
-        type=int,
-        section="EXECUTION",
-        description="Independent frames per batch for validation, NEB or finite-displacement "
-        "phonon, QHA and unfolding. One preserves serial evaluation.",
-    ),
 ]

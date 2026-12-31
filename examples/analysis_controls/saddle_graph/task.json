@@ -1,0 +1,41 @@
+{
+  "analysis_version": 1,
+  "tool": "saddle_graph",
+  "payload": {
+    "paths": [
+      {
+        "start": "A",
+        "end": "B",
+        "interpolated_mj_m2": [
+          -1,
+          3,
+          0,
+          2,
+          -2
+        ],
+        "direct_mj_m2": [
+          -1,
+          3,
+          0,
+          2,
+          -2
+        ]
+      },
+      {
+        "start": "A",
+        "end": "C",
+        "interpolated_mj_m2": [
+          0,
+          3,
+          1
+        ],
+        "direct_mj_m2": [
+          0,
+          0.5,
+          1
+        ]
+      }
+    ],
+    "tolerance_mj_m2": 1e-10
+  }
+}

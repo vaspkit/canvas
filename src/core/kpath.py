@@ -4,6 +4,8 @@
 # the primitive cell from the conventional cell using transformation matrices.
 
 from __future__ import annotations
+from bisect import bisect_left
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Optional, Dict, Any, List, Tuple
 import numpy as np
 import warnings
@@ -314,7 +316,7 @@ class KPath:
                 target_struct = self.conventional_structure
             else:
                 try:
-                    conv_cell = self._conventional_geometry()
+                    conv_cell, _, _ = self._conventional_geometry()
                     if conv_cell is not None:
                         target_struct = self._structure_class(
                             lattice=conv_cell.lattice_vectors,
@@ -580,64 +582,8 @@ class KPath:
         lines.append("=" * 80)
         return "\n".join(lines)
 
-    def print_kpath(self):
-        """Prints analysis summary directly to stdout."""
-        print("\n" + self.get_summary_text() + "\n")
 
 
-    def print_kpath(self):
-        """
-        Prints the identified Bravais lattice type, reciprocal basis,
-        and high-symmetry K-point fractional/Cartesian coordinates to stdout.
-        """
-        import numpy as np
-        print("\n" + "=" * 80)
-        print("                 K-PATH ANALYSIS SUMMARY")
-        print("=" * 80)
-
-        bravais = getattr(self, 'extended_bravais_type', 'N/A')
-        print(f"  Identified Bravais Type : {bravais}")
-        print("-" * 80)
-
-        target_struct = self.primitive_structure or self._initial_structure
-        if target_struct and hasattr(target_struct, 'lattice_vectors'):
-            real_lattice = np.array(target_struct.lattice_vectors, dtype=np.float64)
-            reciprocal_matrix = 2.0 * np.pi * np.linalg.inv(real_lattice).T
-
-            print("  Reciprocal Lattice Basis (b1, b2, b3) [unit: 1/Angstrom]:")
-            for i, b in enumerate(reciprocal_matrix):
-                print(f"    b{i+1} : [ {b[0]:12.8f}, {b[1]:12.8f}, {b[2]:12.8f} ]")
-        else:
-            print("  [ERROR] Target structure missing. Reciprocal basis unknown.")
-            return
-
-        print("-" * 80)
-        print(f"  {'Label':>10} | {'Fractional Coordinates':^30} | {'Cartesian Coordinates':^30}")
-        print("-" * 80)
-
-        if hasattr(self, 'points') and self.points:
-            for raw_label in sorted(self.points.keys()):
-                label_display = self._format_klabel(raw_label)
-                frac = np.array(self.points[raw_label], dtype=np.float64)
-                cart = np.dot(frac, reciprocal_matrix)
-
-                frac_str = f"{frac[0]:8.5f}, {frac[1]:8.5f}, {frac[2]:8.5f}"
-                cart_str = f"{cart[0]:8.5f}, {cart[1]:8.5f}, {cart[2]:8.5f}"
-                print(f"  {label_display:>10} ({raw_label:<6}) | [ {frac_str} ] | [ {cart_str} ]")
-        else:
-            print("    No points defined.")
-
-        print("-" * 80)
-        print("  Suggested K-Path Segments:")
-        if hasattr(self, 'path') and self.path:
-            formatted_segments = [
-                f"{self._format_klabel(p[0])}-{self._format_klabel(p[1])}" 
-                for p in self.path if len(p) == 2
-            ]
-            path_str = " | ".join(formatted_segments)
-            print(f"    {path_str}")
-
-        print("=" * 80 + "\n")
 
 
     def __call__(self, **kwargs) -> Dict[str, Any]:
@@ -790,7 +736,7 @@ class KPath:
         self.path.extend(mirrored_path)
 
     def _conventional_geometry(self):
-        """Standardize geometry for reciprocal construction, retaining input state.
+        """Return the conventional geometry, Bravais symbol and space group.
 
         Atomic constraints and velocities do not enter the k-point geometry;
         this temporary representation is never substituted for the input.
@@ -798,12 +744,31 @@ class KPath:
         original = self._initial_structure
         if not all(original.pbc):
             raise ValueError("3D conventional geometry requires three periodic axes")
-        geometry = self._structure_class(
-            lattice=original.lattice,
-            species=original.elements,
-            coords=original.frac_coords,
+        # Standardization idealizes the metric. Redetecting symmetry afterwards
+        # can change the centering and hence the primitive volume and mode count.
+        # Use the same input dataset at symprec (angstrom) for both decisions.
+        species = list(dict.fromkeys(original.elements))
+        labels = {s: i + 1 for i, s in enumerate(species)}
+        cell = (
+            original.lattice,
+            original.frac_coords,
+            [labels[s] for s in original.elements],
         )
-        return geometry.conventional_cell(symprec=self.symprec)
+        dataset = spglib.get_symmetry_dataset(cell, symprec=self.symprec)
+        if dataset is None:
+            raise ValueError("[FATAL] spglib failed to evaluate the conventional cell.")
+        if isinstance(dataset, dict):  # spglib < 2.5
+            dataset = SimpleNamespace(**dataset)
+        conventional = self._structure_class(
+            lattice=dataset.std_lattice,
+            species=[species[i - 1] for i in dataset.std_types],
+            coords=dataset.std_positions,
+            coords_are_cartesian=False,
+        )
+        # International group ranges. Trigonal and hexagonal share family h.
+        number = int(dataset.number)
+        family = "amothc"[bisect_left((2, 15, 74, 142, 194), number)]
+        return conventional, family + dataset.international[0], number
 
     def _find_kpath(self) -> None:
         """
@@ -818,24 +783,11 @@ class KPath:
             return
 
 
-        print(getattr(self, 'dimension', 3))
-        initial_conventional = self._conventional_geometry()
-        if initial_conventional is None:
-            raise ValueError("[FATAL] spglib failed to evaluate the conventional cell.")
-
-        self.conventional_structure = self._structure_class(
-            lattice=initial_conventional.lattice_vectors,
-            species=initial_conventional.atomic_species,
-            coords=initial_conventional.frac_coords, 
-            coords_are_cartesian=False
-        )
-
-        conv_symmetry = self.conventional_structure.symmetry
-        bravais_symbol = conv_symmetry.bravais_symbol
-        spacegroup_number = conv_symmetry.spacegroup_number
-
-        if bravais_symbol is None:
-            raise ValueError("[FATAL] Unable to resolve Bravais symbol from conventional cell.")
+        (
+            self.conventional_structure,
+            bravais_symbol,
+            spacegroup_number,
+        ) = self._conventional_geometry()
 
         self._get_primitive_from_conventional(bravais_symbol)
 
@@ -1063,70 +1015,6 @@ class KPath:
             return f"{first_char}_{sub_str}" if '_' not in first_char else f"{first_char}{sub_str}"
         return first_char
 
-    def export_bundle(
-        self,
-        format: str = "vasp",
-        kspacing: float = 0.03,
-        segments: Optional[Union[List[Tuple[str, str]], List[List[str]]]] = None
-    ) -> Tuple[str, bytes]:
-        """
-        Generates both formatted K-Path text and the standardized Primitive Structure,
-        packaging both files into an in-memory ZIP archive byte stream.
-
-        Args:
-            format (str): Target software format (e.g., 'vasp', 'qe', 'abacus', 'phonopy').
-            kspacing (float): Reciprocal sampling grid resolution in 2*pi Angstrom^-1.
-            segments (Optional[Union[List[Tuple[str, str]], List[List[str]]]]): 
-                Custom K-point node pairs passed from UI state.
-
-        Returns:
-            Tuple[str, bytes]: Filename string and binary ZIP stream buffer bytes.
-        """
-        import io
-        import zipfile
-        from structure_writer import StructureWriter
-
-        # 1. Serialize K-Path text file content using specified format and sampling spacing
-        kpath_text = self.export_kpath(format=format, kspacing=kspacing, segments=segments)
-
-        # 2. Serialize standardized primitive crystal structure via StructureWriter
-        target_primitive = self.primitive_structure or self._initial_structure
-        try:
-            writer = StructureWriter(target_primitive)
-            struct_filename = StructureWriter.get_default_filename(format)
-            struct_stream = io.StringIO()
-            writer.write(struct_stream, format=format)
-            struct_text = struct_stream.getvalue()
-        except Exception as e:
-            struct_filename = f"PRIMITIVE_STRUCTURE.{format.lower()}"
-            struct_text = f"# Failed to serialize primitive structure: {str(e)}"
-
-        # 3. Resolve standardized K-Path filename conventions for target software
-        default_kpath_filenames = {
-            "vasp": "KPOINTS",
-            "vasp_explicit": "KPOINTS_EXPLICIT",
-            "abacus": "KPT",
-            "qe": "kpath.in",
-            "quantum_espresso": "kpath.in",
-            "cp2k": "kpath.band",
-            "castep": "kpath.cell",
-            "siesta": "kpath.fdf",
-            "phonopy": "band.conf",
-            "wannier90": "kpath.win",
-            "pyscf": "kpath_pyscf.py",
-            "gpaw": "kpath_gpaw.py",
-        }
-        fmt_key = format.lower().strip()
-        kpath_filename = default_kpath_filenames.get(fmt_key, f"kpath.{fmt_key}")
-
-        # 4. Package both files into an in-memory ZIP archive buffer
-        zip_buffer = io.BytesIO()
-        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr(kpath_filename, kpath_text)
-            zf.writestr(f"PRIMITIVE_{struct_filename}", struct_text)
-
-        zip_archive_name = f"kpath_{fmt_key}_bundle.zip"
-        return zip_archive_name, zip_buffer.getvalue()
 
 
     def get_segment_data(
@@ -1799,18 +1687,33 @@ class KPath:
         """
         kpath_text = self.export_kpath(format=format, kspacing=kspacing, segments=segments)
 
-        # Interop with StructureWriter to export primitive cell
-        try:
-            import io, zipfile
-            from structure_writer import StructureWriter
-            writer = StructureWriter(self.primitive_structure or self._initial_structure)
-            struct_filename = StructureWriter.get_default_filename(format)
-            struct_stream = io.StringIO()
-            writer.write(struct_stream, format=format)
-            struct_text = struct_stream.getvalue()
-        except Exception as e:
-            struct_filename = f"structure.{format}"
-            struct_text = f"# Structure export error: {e}"
+        import io
+        import zipfile
+
+        from canvas.geometry.io.structure_writer import StructureWriter
+
+        # A path-only dialect still needs a readable primitive structure.
+        # Let serialization failures propagate before creating the archive.
+        aliases = {
+            "vasp_explicit": "vasp",
+            "quantum_espresso": "qe",
+            "fhi_aims": "fhi-aims",
+            "aims": "fhi-aims",
+            "dftb_plus": "dftbplus",
+            "phonopy": "vasp",
+            "phono3py": "vasp",
+            "tdep": "vasp",
+            "shengbte": "vasp",
+        }
+        fmt = format.lower().strip()
+        structure_format = aliases.get(fmt, fmt)
+        if structure_format not in StructureWriter.get_supported_formats():
+            structure_format = "json"
+        writer = StructureWriter(self.primitive_structure or self._initial_structure)
+        struct_filename = StructureWriter.get_default_filename(structure_format)
+        struct_stream = io.StringIO()
+        writer.write(struct_stream, format=structure_format)
+        struct_text = struct_stream.getvalue()
 
         default_kpath_names = {
             "vasp": "KPOINTS",
@@ -2454,98 +2357,6 @@ class KPath:
         self.primitive_structure.wrap_positions()
 
 
-    def _get_triclinic_primitive_cell(self) -> Tuple[Structure, str]:
-        """
-        Implements the special standardization procedure for triclinic (aP) cells.
-        This follows the SeeK-path methodology of standardizing the reciprocal lattice
-        to find the correct real-space primitive cell for band path generation.
-        This is a translation of the `get_primitive_cell_triclinic` Fortran subroutine.
-        """
-        # ----------------------------------------------------------------------
-        # ARCHITECTURE FIX 1: Prevent Memory Mutation Side-Effects
-        # ----------------------------------------------------------------------
-        # spglib.niggli_reduce performs an IN-PLACE modification. We MUST .copy() 
-        # the vectors to prevent irreversibly corrupting the user's initial structure.
-        reciprocal_cell = self._initial_structure.reciprocal_vectors.copy()
-        spglib.niggli_reduce(reciprocal_cell, eps=self.symprec)
-
-        # The inverse transpose of the real lattice is the reciprocal lattice.
-        real_cell_2 = np.linalg.inv(reciprocal_cell).T
-
-        # 2. Find the transformation matrix M2
-        b1, b2, b3 = reciprocal_cell
-        cos_alpha_star = np.dot(b2, b3) / (np.linalg.norm(b2) * np.linalg.norm(b3))
-        cos_beta_star  = np.dot(b1, b3) / (np.linalg.norm(b1) * np.linalg.norm(b3))
-        cos_gamma_star = np.dot(b1, b2) / (np.linalg.norm(b1) * np.linalg.norm(b2))
-
-        conditions = [
-            abs(cos_alpha_star), abs(cos_beta_star), abs(cos_gamma_star)
-        ]
-
-        M2_matrices = [
-            np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]]), # Smallest |cos_alpha*|
-            np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]]), # Smallest |cos_beta*|
-            np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]])  # Smallest |cos_gamma*|
-        ]
-
-        # Sort matrices by condition value
-        sorted_matrices = [m for _, m in sorted(zip(conditions, M2_matrices), key=lambda pair: pair[0])]
-        M2 = sorted_matrices[0]
-
-        # Apply M2 to the real-space cell (Left-multiplication for row-major vectors)
-        real_cell_3 = M2 @ real_cell_2
-
-        # 3. Determine the transformation M3
-        reciprocal_cell_3 = np.linalg.inv(real_cell_3).T
-        b1, b2, b3 = reciprocal_cell_3
-        cos_alpha3_star = np.dot(b2, b3) / (np.linalg.norm(b2) * np.linalg.norm(b3))
-        cos_beta3_star  = np.dot(b1, b3) / (np.linalg.norm(b1) * np.linalg.norm(b3))
-        cos_gamma3_star = np.dot(b1, b2) / (np.linalg.norm(b1) * np.linalg.norm(b2))
-
-        signs = [s > 0 for s in [cos_alpha3_star, cos_beta3_star, cos_gamma3_star]]
-        num_positive = sum(signs)
-
-        M3 = np.eye(3)
-        if num_positive == 1:
-            if signs[0]: M3 = np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1]])
-            if signs[1]: M3 = np.array([[-1, 0, 0], [0, 1, 0], [0, 0, -1]])
-            if signs[2]: M3 = np.array([[-1, 0, 0], [0, -1, 0], [0, 0, 1]])
-        elif num_positive == 2:
-            if not signs[0]: M3 = np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1]])
-            if not signs[1]: M3 = np.array([[-1, 0, 0], [0, 1, 0], [0, 0, -1]])
-            if not signs[2]: M3 = np.array([[-1, 0, 0], [0, -1, 0], [0, 0, 1]])
-
-        # Apply M3 to the real-space cell
-        final_real_cell = M3 @ real_cell_3
-
-        # 4. Determine final extended Bravais type (aP2 or aP3)
-        final_reciprocal_cell = np.linalg.inv(final_real_cell).T
-        b1, b2, b3 = final_reciprocal_cell
-        cos_alpha_final = np.dot(b2, b3) / (np.linalg.norm(b2) * np.linalg.norm(b3))
-        cos_beta_final  = np.dot(b1, b3) / (np.linalg.norm(b1) * np.linalg.norm(b3))
-        cos_gamma_final = np.dot(b1, b2) / (np.linalg.norm(b1) * np.linalg.norm(b2))
-
-        if cos_alpha_final <= 0 and cos_beta_final <= 0 and cos_gamma_final <= 0:
-            extended_type = "aP2"
-        else:
-            extended_type = "aP3"
-
-        # ----------------------------------------------------------------------
-        # ARCHITECTURE FIX 2: Clean OOP Instantiation (No hardcoded imports)
-        # ----------------------------------------------------------------------
-        final_primitive_structure = self._structure_class(
-            lattice=final_real_cell,
-            species=self._initial_structure.atomic_species,
-            coords=self._initial_structure.cart_coords,
-            coords_are_cartesian=True
-        )
-
-        # Convert to fractional and wrap into the cell
-        if hasattr(final_primitive_structure, 'to_direct'):
-            final_primitive_structure.to_direct()
-        final_primitive_structure.wrap_positions()
-
-        return final_primitive_structure, extended_type
 
 
     def _determine_extended_bravais_type(self, symbol: str, spg_num: int, a: float, b: float, c: float, alpha: float, beta: float, gamma: float) -> str:
@@ -3004,6 +2815,7 @@ class KPath:
             return None
 
         import numpy as np
+        import plotly.graph_objects as go
 
         # Step 2: Build coordinate lookup table for segment mapping
         kpath_data = self.find_kpath()
@@ -3185,7 +2997,7 @@ def _get_demo_structure():
     try:
         from .structure import Structure
     except ImportError:
-        import sys, os
+        import sys
         core_dir = os.path.dirname(os.path.abspath(__file__))
         if core_dir not in sys.path:
             sys.path.insert(0, core_dir)

@@ -85,4 +85,4 @@ files and logs. Do not use a second velocity rescaling when extending NPH.
   extended energy drift together. A small inter-branch range in summary.json
   cannot establish convergence with one parent and a short observation.
   These branches cannot supply an independent-replica confidence interval.
-  See the [archived report](../../../../benchmark/coexistence/eam-al-wide-20261212/report.md).
+  See the archived report (local archive `benchmark/coexistence/eam-al-wide-20261212/report.md`).

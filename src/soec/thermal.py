@@ -211,7 +211,8 @@ class ThermalSOECEngine:
             save_sampling(
                 result, prefix, [stresses], blocks, self._volume_equilibrium
             )
-            result._export(thermal_struct, dict(self.params, auto_plot=False),
+            analysis = result._prepare_directional(thermal_struct, self.params)
+            result._export(analysis, dict(self.params, auto_plot=False),
                            prefix, f"{prefix}_soec_report.txt",
                            f"{prefix}_soec_tensors.dat", None)
             return result
@@ -313,7 +314,8 @@ class ThermalSOECEngine:
             save_sampling(result, p, self._stress_records,
                           stress_blocks(self._stress_records, self.strains),
                           self._volume_equilibrium)
-        result._export(thermal_struct, self.params, p, txt_out, dat_out, plot_out)
+        analysis = result._prepare_directional(thermal_struct, self.params)
+        result._export(analysis, self.params, p, txt_out, dat_out, plot_out)
 
         elapsed = time.time() - t0
         sys.stdout.write(

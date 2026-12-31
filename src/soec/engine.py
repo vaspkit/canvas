@@ -58,6 +58,7 @@ from canvas.io.checkpoint import (
 from canvas.potentials.base import BasePotential
 from canvas.potentials.capabilities import check_applicability
 from canvas.relax.optimizer import StructureOptimizer
+from canvas.relax.sampling import fixed_cell_samples, sample_resources, strain_grid
 
 
 class SOECEngine:
@@ -76,6 +77,7 @@ class SOECEngine:
         self.potential: BasePotential = potential
         check_applicability(potential, "soec")
         self.params: Dict[str, Any] = resolve_soec_params(params)
+        self._resources = sample_resources(self.params, potential, "soec")
 
         self.method: Literal["stress", "energy"] = str(self.params["soec_method"]).lower()
         self.relax_atoms: bool = bool(self.params["relax_atoms"])
@@ -210,33 +212,13 @@ class SOECEngine:
         e0, _, _ = self.potential.compute(eq_struct)
         return eq_struct, float(e0)
 
-    def _evaluate_state(
-        self, strained_struct: Structure
-    ) -> Tuple[float, np.ndarray, Structure]:
-        """Relaxes internal coordinates under clamped cell vectors and extracts stress."""
-        if self.relax_atoms and strained_struct.num_atoms > 1:
-            target = strained_struct.copy()
-            target.selective_mask = strained_struct.selective_mask.copy()
-
-            opt_params = {
-                "relax_mode": "positions",
-                "force_tol": self.fmax,
-                "grad_tol": 1e-6,
-                "max_iters": int(self.params["max_iters"]),
-                "print_interval": 0,
-                "nprint": 0,
-                "verbose": False,
-                "traj_interval": 0,
-            }
-            optimizer = StructureOptimizer(target, self.potential, opt_params)
-            relaxed = optimizer.run()
-            if optimizer.result is None or not optimizer.result.converged:
-                raise RuntimeError("Elastic sample ionic relaxation did not converge")
-            energy, _, stress = self.potential.compute(relaxed)
-            return float(energy), stress_tensor_to_voigt(stress), relaxed
-
-        energy, _, stress = self.potential.compute(strained_struct)
-        return float(energy), stress_tensor_to_voigt(stress), strained_struct
+    def _strain_samples(self, reference, patterns, cached, prefix="mode"):
+        """Apply infinitesimal strain, preserving sample order and masks."""
+        points = strain_grid(
+            self, reference, patterns, cached, apply_affine_strain, prefix=prefix
+        )
+        for energy, stress, cell, _ in fixed_cell_samples(self, points, elastic=True):
+            yield energy, stress_tensor_to_voigt(stress), cell
 
     @staticmethod
     def _compute_metrics(
@@ -336,6 +318,24 @@ class SOECEngine:
         sys.stdout.write(f"{sep}\n")
         sys.stdout.flush()
 
+    def _axial_response(self, structure, response):
+        """Return axial rigidity in eV/Å and minus d ln(mean radius)/d eta."""
+        axis = int(self.dim_meta["p_axis"])
+        stiffness = response["stiffness"][axis, axis] / self.dim_meta["l_0"]
+        transverse = [i for i in range(3) if i != axis]
+        r = structure.cartesian_coords[:, transverse]
+        r = r - r.mean(axis=0)
+        radii = np.linalg.norm(r, axis=1)
+        if radii.mean() <= 1e-4:
+            return stiffness, 0.0
+        dr = response["du"][:, axis].reshape(-1, 3)[:, transverse]
+        dr = dr - dr.mean(axis=0)
+        if np.any((radii == 0) & (np.linalg.norm(dr, axis=1) > 1e-12)):
+            raise ValueError("Mean radius is not differentiable at an axial site")
+        active = radii > 0
+        slopes = np.sum(r[active] * dr[active], axis=1) / radii[active]
+        return stiffness, -slopes.sum() / radii.sum()
+
     def _solve_1d_axial(
         self, eq_struct: Structure, e0: float
     ) -> Tuple[float, float, float, Dict[str, Dict[str, float]], Dict[str, Dict[str, Any]]]:
@@ -375,10 +375,9 @@ class SOECEngine:
         delta_energies: List[float] = []
         radial_strains: List[float] = []
 
+        samples = self._strain_samples(eq_struct, [(col, unit_pattern)], {})
         for eval_idx, delta in enumerate(self.strains):
-            eta = delta * unit_pattern
-            strained = apply_affine_strain(eq_struct, eta)
-            energy, s_voigt, relaxed_struct = self._evaluate_state(strained)
+            energy, s_voigt, relaxed_struct = next(samples)
 
             stress_gpa = s_voigt[col]
             t_nn = stress_gpa * a_box * 0.01
@@ -404,6 +403,7 @@ class SOECEngine:
                 delta_u=du_ev,
             )
 
+        samples.close()
         sys.stdout.write(f"{sep}\n\n")
         sys.stdout.flush()
 
@@ -491,9 +491,9 @@ class SOECEngine:
         cached_stresses: Dict[int, np.ndarray] = {}
         eval_count = 0
 
+        patterns = ((col, np.eye(6)[col]) for col in active_cols)
+        samples = self._strain_samples(eq_struct, patterns, cached_evals, "col")
         for col in active_cols:
-            unit_pattern = np.zeros(6, dtype=np.float64)
-            unit_pattern[col] = 1.0
             col_lbl = mode_labels.get(col, f"Col {col}")
 
             stress_responses: List[np.ndarray] = []
@@ -517,9 +517,7 @@ class SOECEngine:
                     )
                     continue
 
-                eta = delta * unit_pattern
-                strained = apply_affine_strain(eq_struct, eta)
-                energy, s_voigt, _ = self._evaluate_state(strained)
+                energy, s_voigt, _ = next(samples)
                 du_ev = float(energy - e0)
                 stress_responses.append(s_voigt)
                 cached_evals[key_str] = {
@@ -554,6 +552,7 @@ class SOECEngine:
                 slope, _ = np.polyfit(self.strains, cached_stresses[col][:, row], deg=1)
                 c_matrix[row, col] = slope
 
+        samples.close()
         sys.stdout.write(f"{'=' * 80}\n\n")
         sys.stdout.flush()
 
@@ -623,7 +622,9 @@ class SOECEngine:
         curvatures: Dict[Tuple[int, ...], float] = {}
         eval_count = 0
 
-        for mode_idx, (mode_name, indices, unit_pattern) in enumerate(modes):
+        patterns = ((i, mode[2]) for i, mode in enumerate(modes))
+        samples = self._strain_samples(eq_struct, patterns, cached_evals)
+        for mode_idx, (mode_name, indices, _) in enumerate(modes):
             # Pattern types repeat; index-qualified keys preserve every curve.
             mode_label = f"{mode_name}_{''.join(str(i + 1) for i in indices)}"
             delta_energies: List[float] = []
@@ -649,9 +650,7 @@ class SOECEngine:
                     )
                     continue
 
-                eta = delta * unit_pattern
-                strained = apply_affine_strain(eq_struct, eta)
-                energy, s_voigt, _ = self._evaluate_state(strained)
+                energy, s_voigt, _ = next(samples)
                 du_val = float(energy - e0)
                 delta_energies.append(du_val)
 
@@ -701,6 +700,7 @@ class SOECEngine:
                 "unit": "eV",
             }
 
+        samples.close()
         sys.stdout.write(f"{'=' * 80}\n\n")
         sys.stdout.flush()
 
@@ -722,6 +722,14 @@ class SOECEngine:
         """Executes full automated workflow across 1D, 2D, or 3D regimes."""
         temperature = float(self.params.get("temperature_k") or 0.0)
         temperatures = self.params.get("thermal_temperatures")
+        from canvas.potentials.derivatives import select_method, strain_response
+
+        unsupported = ""
+        if temperature > 0.0 or temperatures:
+            unsupported = "Thermal SOEC requires statistical sampling"
+        self.actual_method = select_method(
+            self.potential, self.params, unsupported=unsupported
+        )
         if temperature > 0.0 or temperatures:
             from canvas.soec.thermal import ThermalSOECEngine, run_series
 
@@ -733,14 +741,30 @@ class SOECEngine:
                 self.primitive, self.potential, temperature_k=temperature, params=self.params,
             ).run()
 
+        if self.actual_method == "autodiff" and (
+            self._resources["num_workers"] > 1 or self._resources["inference_batch"] > 1
+            or self._resources["parallel_backend"] == "mpi"
+        ):
+            raise ValueError("Autodiff has no independent strain samples")
         self._identity()
         eq_struct, e0 = self._pre_relax()
 
+        if self.actual_method == "autodiff":
+            response = strain_response(
+                self.potential, eq_struct, relaxed=self.relax_atoms,
+                force_tol=self.fmax, stress=self.method == "stress",
+            )
+
         # 1D Nanowire / Nanotube
         if self.is_1d:
-            c_1d_nn, c_1d_ev, nu_1d, fit_metrics, raw_curves = self._solve_1d_axial(
-                eq_struct, e0
-            )
+            if self.actual_method == "autodiff":
+                c_1d_ev, nu_1d = self._axial_response(eq_struct, response)
+                c_1d_nn = c_1d_ev * 1.602176634
+                fit_metrics, raw_curves = {}, {}
+            else:
+                c_1d_nn, c_1d_ev, nu_1d, fit_metrics, raw_curves = self._solve_1d_axial(
+                    eq_struct, e0
+                )
 
             result = SOECResult(
                 method=self.method,
@@ -762,7 +786,15 @@ class SOECEngine:
 
         # 2D Monolayer or 3D Bulk
         else:
-            if self.method == "stress":
+            if self.actual_method == "autodiff":
+                raw_c = response["stiffness"] * (
+                    EV_PER_ANGSTROM_CUBED_TO_GPA / eq_struct.volume
+                )
+                if self.is_2d:
+                    keep = np.array([True, True, False, False, False, True])
+                    raw_c[~keep, :] = raw_c[:, ~keep] = 0.0
+                fit_metrics, raw_curves = {}, {}
+            elif self.method == "stress":
                 raw_c, fit_metrics, raw_curves = self._solve_stress_strain(eq_struct, e0)
             elif self.method == "energy":
                 raw_c, fit_metrics, raw_curves = self._solve_energy_strain(eq_struct, e0)
@@ -816,14 +848,17 @@ class SOECEngine:
                     raw_curve_data=raw_curves,
                 )
 
+        result.derivative_method = self.actual_method
+        result.input_crystal_system = getattr(self.symmetry, "crystal_system", None)
         # Standardized serialization
         prefix = self.output_prefix
         output_txt = self.params.get("output_report") or f"{prefix}_soec_report.txt"
         output_dat = f"{prefix}_soec_tensors.dat"
         output_plot = self.params.get("output_plot") or f"{prefix}_soec_fits.pdf"
 
+        analysis = result._prepare_directional(eq_struct, self.params)
         result._export(
-            eq_struct, self.params, prefix, output_txt, output_dat, output_plot
+            analysis, self.params, prefix, output_txt, output_dat, output_plot
         )
 
         sys.stdout.write(

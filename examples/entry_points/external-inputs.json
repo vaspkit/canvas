@@ -1,0 +1,18 @@
+{
+  "manybody/si_sw": {
+    "Si.sw": "c6d3a7d26db28ee8e3feaf2f8059607de9a4accb45d9719fcabe59488ecf1cad"
+  },
+  "manybody": {
+    "Si.tersoff": "5b55dc7be1569193f468b9f56128a36e67feedd8e145561f61aec4b49a33d723"
+  },
+  "manybody/meam": {
+    "MoCoNiVFeAlCr_2nn.meam": "b6c7a30ea5d85f36088efbcea74b1fd1a6edbda8ebc23a41c375ab2529839719",
+    "library_2nn.meam": "a432594909a17832d3d874693ca5c6ae344738b714cf58d03e9f1c890db86a9f"
+  },
+  "ml_potentials": {
+    "Si.chgnet": "d14ab7c0f093efe64b60a7bcd540bca10e74fb7f46c86108a079af60524659d1"
+  },
+  "mcp_c7_c8": {
+    "model.model": "a522eb7f59c7879963d41586528f4980baf33e086c94aa92e3eafdeccad3be47"
+  }
+}

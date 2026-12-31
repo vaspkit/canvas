@@ -1,0 +1,24 @@
+[system]
+task_type = "eos"
+input_structure = "initial.POSCAR"
+output_prefix = "run"
+
+[potential]
+potential_type = "vasp"
+vasp_binary = "vasp_std"
+incar_file = "INCAR"
+kpoints_file = "KPOINTS"
+potcar_file = "POTCAR"
+vasp_timeout_seconds = 1800
+
+[execution]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1
+
+[eos]
+eos_model = "bm3"
+strain_range = 0.08
+num_points = 7
+relax_atoms = false
+pressure_eval_gpa = [0.0, 2.0]

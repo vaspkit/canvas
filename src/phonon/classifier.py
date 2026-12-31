@@ -383,6 +383,8 @@ class PhononIrrepsClassifier:
         for cluster in clusters:
             for mode in cluster:
                 out[mode]["frequency_cluster_size"] = len(cluster)
+                out[mode]["cluster_modes"] = sorted(int(i) + 1 for i in cluster)
+                out[mode]["little_group_order"] = n_ops
         def decompose_basis(basis):
             # An individual eigenvector in a degenerate subspace is gauge
             # arbitrary; only this projected TRACE is gauge invariant.
@@ -408,6 +410,8 @@ class PhononIrrepsClassifier:
             if rounded is None:
                 for mode in cluster:
                     out[mode]["subspace_residual"] = leakage
+                    if leakage >= 0.05:
+                        out[mode]["irrep_reason"] = "subspace_not_invariant"
                 continue
             # Character projectors resolve nearby branches without assigning
             # sorted labels to arbitrary eigenvector indices. If eigenvectors

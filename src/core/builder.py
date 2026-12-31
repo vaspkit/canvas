@@ -157,7 +157,15 @@ class StructureBuilder:
         sc_struct._pbc = tuple(struct.pbc)
         sc_struct.selective_mask = struct.selective_mask[indices].copy()
         sc_struct.info = deepcopy(struct.info)
+        stale = {
+            "energy", "ref_energy", "force", "forces", "ref_forces", "stress",
+            "ref_stress", "virial", "virials", "ref_virial",
+        } if det_m > 1 else set()
+        sc_struct.info = {key: value for key, value in sc_struct.info.items()
+                          if key.lower() not in stale}
         for name, values in struct.site_properties.items():
+            if name.lower() in stale:
+                continue
             replicas = values[indices].copy()
             if name == "workflow_atom_id" and det_m > 1:
                 # Keep the original IDs in the home cell. Each translated

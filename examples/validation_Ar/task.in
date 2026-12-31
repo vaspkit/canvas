@@ -1,0 +1,16 @@
+[system]
+task_type = validation
+input_structure = POSCAR
+
+[potential]
+potential_type = lj
+compute_device = cpu
+
+[validation]
+check_stress = True
+check_nve = True
+temperature = 10
+time_step = 1
+md_steps = 20
+volume_scales = [0.97, 1.0, 1.03]
+output_dir = out

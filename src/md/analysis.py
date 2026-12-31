@@ -138,6 +138,69 @@ class TrajectoryAnalyzer:
             result.update(cutoff_a=cutoff, contact=distances < cutoff)
         return result
 
+    def calculate_reactive_analysis(self, thresholds, min_frames):
+        from .events import reactive_analysis
+        meta = getattr(self, "source_metadata", {})
+        if meta.get("identity") == "row_order" and meta.get("source_format") != "native":
+            raise ValueError("Imported reactive trajectories require stable atom IDs.")
+        ids = meta.get("atom_ids") or list(range(self.n_atoms))
+        return reactive_analysis(self.coords, self.cells, self.pbc, self.elements, ids,
+                                 self.dt_fs, thresholds, min_frames)
+
+    def calculate_cascade_damage(self, reference_sites_a):
+        from .events import cascade_damage
+        return cascade_damage(self.coords, self._fixed_cell(), self.pbc,
+                              reference_sites_a, self.dt_fs)
+
+    def calculate_four_point_structure(self, q_vectors, radial_edges_a, lags, overlap_cutoff,
+                                       selection="all", axes=(0,1,2), fit_windows=(),
+                                       q_coordinate="reciprocal"):
+        from .dynamics import four_point_structure
+        self._need_unwrapped()
+        ids = self._md_ids(selection)
+        return four_point_structure(self.coords[:, ids], self._fixed_cell(), self.pbc,
+                                    self._q_vectors(q_vectors, q_coordinate), radial_edges_a,
+                                    lags, overlap_cutoff, axes, fit_windows, self.dt_fs)
+
+    def calculate_slab_rdf(self, center_selection, neighbor_selection, bounds_a,
+                           r_max, n_bins=60, block_frames=1):
+        """RDF with an accessible shell correction between parallel slab boundaries."""
+        from .structural import slab_rdf
+
+        return slab_rdf(self.coords, self._fixed_cell(), self.pbc,
+                        self._md_ids(center_selection), self._md_ids(neighbor_selection),
+                        r_max, n_bins, bounds_a, block_frames)
+
+    def calculate_whole_molecules(self, bonds):
+        """Reconstruct each bonded molecule with a continuous image per frame."""
+        from .dynamics import reconstruct_molecules
+
+        return reconstruct_molecules(self.coords, self.cells, self.pbc, bonds)
+
+    def calculate_current_spectrum(self, q_vectors, selection="all", weights=None,
+                                   window="hann", q_coordinate="cartesian",
+                                   *, peak_fraction=None):
+        """Compute longitudinal and summed transverse current power versus THz."""
+        from .dynamics import current_spectrum
+
+        self._fixed_cell()
+        ids = self._md_ids(selection)
+        v = None if self.velocities is None else np.asarray(self.velocities)[:, ids]
+        return current_spectrum(self.coords[:, ids], v,
+                                self._q_vectors(q_vectors, q_coordinate),
+                                self.dt_fs, weights, window, peak_fraction=peak_fraction)
+
+    def calculate_onsager(self, charges_e, temperature_k, fit_lags, reference="mass"):
+        """Species-resolved Onsager matrix and static-charge transference numbers."""
+        from .conductivity import species_onsager
+
+        self._need_unwrapped()
+        if not all(self.pbc):
+            raise ValueError("Bulk Onsager transport needs three periodic axes.")
+        return species_onsager(self.coords, self.elements, charges_e, temperature_k,
+                               abs(np.linalg.det(self._fixed_cell())), self.dt_fs,
+                               fit_lags, reference)
+
     def calculate_rdf(
         self,
         center_selection: Union[str, Sequence[int], np.ndarray],
@@ -200,11 +263,20 @@ class TrajectoryAnalyzer:
     # -------------------------------------------------------------------------
     # Transport & Dynamic Kinetics APIs
     # -------------------------------------------------------------------------
+    def _transport_coordinates(self, reference):
+        """Use laboratory positions or pull unwrapped fractions back to cell zero."""
+        self._need_unwrapped()
+        if reference == "laboratory":
+            return self.coords
+        if reference != "initial_cell":
+            raise ValueError("reference must be laboratory or initial_cell.")
+        return (self.coords @ np.linalg.inv(self.cells)) @ self.cells[0]
+
     def calculate_msd(
         self,
         selection: Union[str, Sequence[int], np.ndarray, Any],
         return_components: bool = False,
-        method: str = "fft",
+        method: str = "fft", *, reference="laboratory",
     ) -> Union[Tuple[np.ndarray, np.ndarray], Tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """
         Calculates isotropic and optional anisotropic Mean Squared Displacement (MSD) vs. time.
@@ -216,17 +288,15 @@ class TrajectoryAnalyzer:
         return_components : bool, default=False
             If True, returns (time_ps, msd_total, msd_components) where msd_components has shape (N_frames, 3).
         """
-        if not self.coordinates_unwrapped:
-            raise ValueError("MSD requires continuous unwrapped coordinates.")
         idx = _resolve_atom_indices(selection, self.elements)
         return compute_msd(
-            self.coords,
+            self._transport_coordinates(reference),
             idx,
             self.dt_ps,
             return_components=return_components, method=method,
         )
 
-    def calculate_atomic_msd(self, selection="all", method="fft"):
+    def calculate_atomic_msd(self, selection="all", method="fft", *, reference="laboratory"):
         """Return multi-origin Cartesian MSD in Å² with shape (lags, atoms).
 
         Input coordinates must be continuous and unwrapped. Column labels are
@@ -235,9 +305,10 @@ class TrajectoryAnalyzer:
         """
         self._need_unwrapped()
         indices = self._md_ids(selection)
-        components = _msd_components(self.coords[:, indices], method, per_atom=True)
+        coords = self._transport_coordinates(reference)
+        components = _msd_components(coords[:, indices], method, per_atom=True)
         return dict(time_ps=np.arange(self.n_frames) * self.dt_ps,
-                    atom_ids=indices + 1, msd_a2=components.sum(axis=-1))
+                    atom_ids=indices + 1, msd_a2=components.sum(axis=-1), reference=reference)
 
     @staticmethod
     def _diffusion_axes(dim, axes):
@@ -257,19 +328,20 @@ class TrajectoryAnalyzer:
         selection: Union[str, Sequence[int], np.ndarray],
         fit_range: Tuple[float, float] = (0.2, 0.8),
         dim: int = 3,
-        axes: Optional[Sequence[int]] = None,
+        axes: Optional[Sequence[int]] = None, *, reference="laboratory",
     ) -> Tuple[float, float]:
         """Calculates diffusion coefficient D (cm^2/s) and R^2 score."""
         projection = self._diffusion_axes(dim, axes)
         if axes is None:
-            t_ps, msd = self.calculate_msd(selection)
+            t_ps, msd = self.calculate_msd(selection, reference=reference)
         else:
-            t_ps, _, components = self.calculate_msd(selection, return_components=True)
+            t_ps, _, components = self.calculate_msd(selection, return_components=True, reference=reference)
             msd = components[:, projection].sum(axis=1)
         return fit_diffusion_coefficient(t_ps, msd, fit_range=fit_range, dim=dim)
 
     def calculate_diffusion_diagnostics(
         self, selection="all", fit_range=None, dim=3, axes=None, *, block_frames=None,
+        reference="laboratory",
     ):
         """Report a fixed-cell Einstein fit and its statistical support.
 
@@ -281,18 +353,29 @@ class TrajectoryAnalyzer:
         axes = self._diffusion_axes(dim, axes)
         self._need_unwrapped()
         indices = self._md_ids(selection)
+        coords = self._transport_coordinates(reference)
         time, _, components = compute_msd(
-            self.coords, indices, self.dt_ps, return_components=True,
+            coords, indices, self.dt_ps, return_components=True,
         )
-        return self._diagnose_diffusion(
-            indices, axes, time, components[:, axes].sum(axis=1),
-            fit_range=fit_range, block_frames=block_frames,
+        msd = components[:, axes].sum(axis=1)
+        moving = not np.allclose(self.cells, self.cells[0], rtol=1e-10, atol=1e-10)
+        info = self._diagnose_diffusion(
+            indices, axes, time, msd, fit_range, block_frames, reference, coords,
         )
+        info.update(reference=reference, variable_cell=moving)
+        if moving:
+            other = "laboratory" if reference == "initial_cell" else "initial_cell"
+            _, _, parts = self.calculate_msd(indices, True, reference=other)
+            info[other + "_msd_a2"] = parts[:, axes].sum(axis=1)
+            info[reference + "_msd_a2"] = msd
+            info["reference_cell_a"] = self.cells[0].copy()
+        return info
 
     def _diagnose_diffusion(
         self, indices, axes, time, msd, fit_range=None, block_frames=None,
+        reference="laboratory", coords=None,
     ):
-        if not np.allclose(self.cells, self.cells[0], rtol=1e-10, atol=1e-10):
+        if reference == "laboratory" and not np.allclose(self.cells, self.cells[0], rtol=1e-10, atol=1e-10):
             return {
                 "status": "variable_cell", "reasons": ["cartesian_msd_contains_cell_motion"],
                 "D_cm2_s": None, "apparent_D_cm2_s": None, "fit": None,
@@ -300,7 +383,8 @@ class TrajectoryAnalyzer:
                 "axes": list(axes), "time_ps": time, "msd_a2": msd,
             }
         return diagnose_diffusion(
-            time, msd, self.coords[:, indices], axes, fit_range, block_frames,
+            time, msd, (self.coords if coords is None else coords)[:, indices],
+            axes, fit_range, block_frames,
         )
 
     def calculate_van_hove(
@@ -401,9 +485,20 @@ class TrajectoryAnalyzer:
             if isinstance(selected,str):
                 return np.concatenate([self._md_ids(part.strip()) for part in selected.split(",")])
             return selected if isinstance(selected,(list,tuple,np.ndarray)) else self._md_ids(selected)
-        return compute_hydrogen_bond_dynamics(self.coords,self.cells,ordered(donors),
+        data = compute_hydrogen_bond_dynamics(self.coords,self.cells,ordered(donors),
                     ordered(hydrogens),self._md_ids(acceptors),distance_cutoff,
                     angle_min_deg,max_lag,self.pbc,continuous)
+        from .dynamics import compute_residence_correlation
+
+        contacts = data["contacts"].reshape(-1, self.n_frames)
+        for mode in ("continuous", "intermittent"):
+            curve, counts = compute_residence_correlation(contacts, max_lag, mode=="continuous")
+            used = int(np.count_nonzero(counts))
+            data[mode] = dict(correlation=curve, origins=counts,
+                              integrated_time_fs=(np.trapz(curve[:used], dx=self.dt_fs)
+                                                  if used > 1 else None),
+                              truncated=bool(used and curve[used-1] > 0))
+        return data
 
     def calculate_time_resolved_rdf(self, center_selection, neighbor_selection, r_max=6.,
                                     n_bins=120, block_frames=20):
@@ -427,14 +522,18 @@ class TrajectoryAnalyzer:
         return compute_warren_cowley(self.coords,self.cells,self._md_ids(center_selection),
                                     self._md_ids(neighbor_selection),cutoff,self.pbc,return_counts)
 
-    def calculate_diffusion_decomposition(self, selection, max_lag=None):
+    def calculate_diffusion_decomposition(self, selection, max_lag=None, *, reference="laboratory"):
         """Per-atom self, distinct and collective displacement MSD (Å²)."""
         from canvas.md.transport import _displacement_statistics
         self._need_unwrapped()
-        ids=self._md_ids(selection);y=self.coords[:,ids,:];n=len(y)
+        ids = self._md_ids(selection)
+        y = self._transport_coordinates(reference)[:, ids]
+        n = len(y)
         m=n//2 if max_lag is None else int(max_lag)
         if not 0<=m<n:raise ValueError('Invalid max_lag')
-        selfpart, collective=_displacement_statistics(y,np.ones(len(ids)),m)
+        selfpart, collective = _displacement_statistics(
+            y, np.ones(len(ids)), m, parallel=True
+        )
         # Both weighted self sum and collective sum are divided by N.
         self_per_atom=selfpart/len(ids)
         coll_per_atom=collective/len(ids)
@@ -453,6 +552,26 @@ class TrajectoryAnalyzer:
         if isinstance(charges_e, dict):
             return np.asarray([charges_e.get(el, 0.) for el in self.elements], float)
         return charges_e
+
+    def calculate_shear_viscosity(self, temperature_k, max_lag=None,
+                                  integration_window_ps=None, block_frames=None):
+        """Estimate bulk fluid viscosity from complete pressure histories in GPa."""
+        from .green_kubo import shear_viscosity
+
+        cell = self._fixed_cell()
+        if not all(self.pbc) or not np.all(getattr(self, "mobile", True)):
+            raise ValueError("Shear viscosity requires an unconstrained periodic bulk fluid.")
+        return shear_viscosity(getattr(self, "pressure_gpa", None), self.dt_ps,
+                               abs(np.linalg.det(cell)), temperature_k, max_lag,
+                               integration_window_ps, block_frames)
+
+    def calculate_local_temperature(self, axis="c", bins=10):
+        """Return local temperature in K after removing projected bin COM flow."""
+        from .profiles import local_temperature
+
+        mobile = getattr(self, "mobile", np.ones((self.n_atoms, 3), bool))
+        return local_temperature(self.coords, self.velocities, self.elements,
+                                 self._fixed_cell(), mobile, axis, bins, self.pbc)
 
     def calculate_green_kubo_conductivity(
         self, charges_e, temperature_k, *, max_lag=None, integration_window_ps=None,
@@ -494,23 +613,26 @@ class TrajectoryAnalyzer:
         return self.calculate_ionic_conductivity(charges_e,temperature_k,fit_range,max_lag,dim,axes,
                                                  fit_lags,volume_a3)
 
-    def calculate_arrhenius(self, temperatures_k, diffusion_cm2_s, weights=None):
+    def calculate_arrhenius(self, temperatures_k, diffusion_cm2_s, weights=None, phases=None):
         from canvas.md.transport import compute_arrhenius_analysis
-        return compute_arrhenius_analysis(temperatures_k,diffusion_cm2_s,weights)
+        return compute_arrhenius_analysis(temperatures_k,diffusion_cm2_s,weights,phases)
 
     def calculate_ion_hopping(self, selection, site_fractional, max_site_distance=1.5,
-                              min_dwell_frames=2, dwell_mode="retrospective"):
+                              min_dwell_frames=2, dwell_mode="retrospective", return_window_frames=None):
         from canvas.md.transport import compute_ion_hopping
         return compute_ion_hopping(self.coords,self.cells,self._md_ids(selection),site_fractional,
-                                  max_site_distance,min_dwell_frames,self.dt_fs,self.pbc,dwell_mode)
+                                  max_site_distance,min_dwell_frames,self.dt_fs,self.pbc,dwell_mode,
+                                  return_window_frames)
 
     def calculate_site_occupancy(self, selection, site_fractional, max_site_distance=1.5,
-                                 min_dwell_frames=2, dwell_mode="retrospective"):
-        return self.calculate_ion_hopping(selection,site_fractional,max_site_distance,min_dwell_frames,dwell_mode)
+                                 min_dwell_frames=2, dwell_mode="retrospective", return_window_frames=None):
+        return self.calculate_ion_hopping(selection,site_fractional,max_site_distance,min_dwell_frames,dwell_mode,
+                                          return_window_frames)
 
     def calculate_migration_network(self, selection, site_fractional, max_site_distance=1.5,
-                                    min_dwell_frames=2, dwell_mode="retrospective"):
-        return self.calculate_ion_hopping(selection,site_fractional,max_site_distance,min_dwell_frames,dwell_mode)
+                                    min_dwell_frames=2, dwell_mode="retrospective", return_window_frames=None):
+        return self.calculate_ion_hopping(selection,site_fractional,max_site_distance,min_dwell_frames,dwell_mode,
+                                          return_window_frames)
 
     def calculate_steinhardt(self, frame_index=-1, cutoff=3., l_values=(4,6), w_values=(4,6)):
         from canvas.md.ordering import compute_steinhardt
@@ -567,23 +689,29 @@ class TrajectoryAnalyzer:
         return dict(time_fs=np.arange(self.n_frames)*self.dt_fs,atom_ids=ids+1,
                     displacement_a=displacement,magnitude_a=np.linalg.norm(displacement,axis=-1))
 
-    def calculate_msd_fit(self, selection="all", method="automatic", last_points=None, msd_file=None):
+    def calculate_msd_fit(self, selection="all", method="automatic", last_points=None,
+                          msd_file=None, *, reference="laboratory"):
         """Analyze retained Cartesian MSD columns or a saved VASPKIT MSD table."""
         from .transport import fit_msd_window
         if msd_file is not None:
+            if reference != "laboratory":
+                raise ValueError("Saved MSD columns cannot be remapped to a cell.")
             data = np.loadtxt(msd_file,ndmin=2)
             return fit_msd_window(data[:,0],data[:,1:4],method,last_points)
-        _,_,components = self.calculate_msd(selection,return_components=True)
+        _,_,components = self.calculate_msd(selection,return_components=True,reference=reference)
         return fit_msd_window(np.arange(self.n_frames)*self.dt_fs,components,method,last_points)
 
-    def calculate_diffusion_tensor(self, fit_lags, selection="all", dimension=3, block_frames=None):
+    def calculate_diffusion_tensor(self, fit_lags, selection="all", dimension=3,
+                                   block_frames=None, *, reference="laboratory"):
         """Displacement covariance, Cartesian diffusion tensor and block spread by species."""
         from .transport import diffusion_tensor
         self._need_unwrapped()
-        self._fixed_cell()
+        if reference == "laboratory":
+            self._fixed_cell()
+        coords = self._transport_coordinates(reference)
         ids = self._md_ids(selection)
         labels = np.asarray(self.elements)[ids]
-        return {symbol: diffusion_tensor(self.coords[:,ids[labels==symbol]],self.dt_fs,
+        return {symbol: diffusion_tensor(coords[:,ids[labels==symbol]],self.dt_fs,
                                          dimension,fit_lags,block_frames)
                 for symbol in dict.fromkeys(labels)}
 
@@ -626,12 +754,18 @@ class TrajectoryAnalyzer:
             grid["file"] = str(path)
         return grid
 
-    def calculate_layer_profile(self, selection="all", axis="c", bins=20, block_frames=None):
+    def calculate_layer_profile(self, selection="all", axis="c", bins=20, block_frames=None,
+                                follow_selection=None):
         """Number density, mass density and composition in slabs normal to a, b or c."""
         from .profiles import layer_profile
         ids = self._md_ids(selection)
         block = max(1,self.n_frames//5) if block_frames is None else block_frames
-        return layer_profile(self.coords[:,ids],self._fixed_cell(),np.asarray(self.elements)[ids].tolist(),
+        coords = self.coords[:, ids]
+        if follow_selection is not None:
+            self._need_unwrapped()
+            centers = self.coords[:, self._md_ids(follow_selection)].mean(axis=1)
+            coords = coords - (centers-centers[0])[:, None]
+        return layer_profile(coords,self._fixed_cell(),np.asarray(self.elements)[ids].tolist(),
                              axis,bins,block)
 
     def calculate_velocity_spectrum(self, selection="all", source="auto", max_lag=None, quantity="both"):
@@ -693,7 +827,7 @@ class TrajectoryAnalyzer:
                     local_w={l:np.stack([frame["local_w"][l] for frame in frames])
                              for l in frames[0]["local_w"]})
 
-    def calculate_trajectory_quality(self, filename, block_frames=None, frame_ids=None):
+    def calculate_trajectory_quality(self, filename=None, block_frames=None, frame_ids=None):
         """VASP thermodynamic log with optional matched variable-cell volumes."""
         from .profiles import trajectory_quality
         return trajectory_quality(filename,self.dt_fs,block_frames,
@@ -710,10 +844,32 @@ class TrajectoryAnalyzer:
         frames = np.arange(frame_start-1,end,frame_stride)
         ids = self._md_ids(selection)
         source_frames = getattr(self,"source_frames",np.arange(1,self.n_frames+1))
+        metadata = getattr(self, "source_metadata", {})
+        atom_ids = metadata.get("atom_ids")
+        selected = None if atom_ids is None else np.asarray(atom_ids)[ids]
+        times = metadata.get("source_time_fs")
+        times = frames * self.dt_fs if times is None else np.asarray(times)[frames]
         paths = export_trajectory(self.coords[frames][:,ids],self.cells[frames],
                                   np.asarray(self.elements)[ids].tolist(),self.pbc,
-                                  source_frames[frames],ids+1,format,output,self.coordinates_unwrapped)
-        return dict(files=paths,frame_ids=source_frames[frames],atom_ids=ids+1)
+                                  source_frames[frames],selected,format,output,
+                                  self.coordinates_unwrapped,times)
+        losses = list(metadata.get("losses", []))
+        if selected is None and "atom_ids" not in losses:
+            losses.append("atom_ids")
+        if self.velocities is not None:
+            losses.append("velocities")
+        if getattr(self, "pressure_gpa", None) is not None:
+            losses.append("pressure_tensor")
+        if not np.all(getattr(self, "mobile", True)):
+            losses.append("constraints")
+        if format != "extxyz":
+            losses.extend(["pbc", "time_axis", "source_frame_numbers", "atom_ids"])
+        if format == "poscar":
+            losses.append("per_frame_cell")
+        return dict(files=paths, frame_ids=source_frames[frames],
+                    atom_ids=ids+1 if selected is None else selected,
+                    identity="row_order" if selected is None else "id",
+                    time_fs=times, losses=sorted(set(losses)))
 
 
 def _to_json(value):

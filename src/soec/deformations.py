@@ -13,6 +13,9 @@ from canvas.constants import EV_PER_ANGSTROM_CUBED_TO_GPA
 from canvas.core.structure import Structure
 
 
+from canvas.core.symmetry import voigt_to_strain_tensor as _voigt_strain
+
+
 def voigt_to_strain_tensor(eta: np.ndarray) -> np.ndarray:
     """
     Function:
@@ -26,12 +29,7 @@ def voigt_to_strain_tensor(eta: np.ndarray) -> np.ndarray:
     Usage:
         >>> eps = voigt_to_strain_tensor(np.array([0.01, 0, 0, 0, 0, 0]))
     """
-    eta = np.asarray(eta, dtype=np.float64)
-    return np.array([
-        [eta[0],         0.5 * eta[5], 0.5 * eta[4]],
-        [0.5 * eta[5], eta[1],         0.5 * eta[3]],
-        [0.5 * eta[4], 0.5 * eta[3], eta[2]        ],
-    ], dtype=np.float64)
+    return _voigt_strain(np.asarray(eta, dtype=np.float64))
 
 
 def stress_tensor_to_voigt(stress: np.ndarray) -> np.ndarray:

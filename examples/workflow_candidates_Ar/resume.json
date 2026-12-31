@@ -1,0 +1,88 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "candidate_recovery_Ar",
+  "output_directory": "resume-output",
+  "max_workers": 2,
+  "cpu_budget": 2,
+  "defaults": {
+    "potential": {
+      "potential_type": "lj",
+      "lj_epsilon": 0.01032,
+      "lj_sigma": 3.405,
+      "lj_cutoff": 5.0
+    }
+  },
+  "nodes": [
+    {
+      "id": "seeds",
+      "node_type": "transform",
+      "operation_type": "collect_structures",
+      "inputs": {
+        "fcc": {
+          "file": "fcc.POSCAR",
+          "pbc_dimension": 3
+        },
+        "expanded": {
+          "file": "expanded.POSCAR",
+          "pbc_dimension": 3
+        },
+        "distorted": {
+          "file": "distorted.POSCAR",
+          "pbc_dimension": 3
+        }
+      }
+    },
+    {
+      "id": "relax_candidates",
+      "node_type": "map",
+      "resources": {
+        "cpu_cores": 2
+      },
+      "inputs": {
+        "items": "@seeds.structures"
+      },
+      "workflow_file": "relax_candidate.json",
+      "candidate_output": "candidate",
+      "on_item_failure": "continue",
+      "min_successful_items": 1
+    },
+    {
+      "id": "select",
+      "node_type": "transform",
+      "operation_type": "filter_candidates",
+      "inputs": {
+        "candidates": "@relax_candidates.records"
+      },
+      "parameters": {
+        "require_converged": true,
+        "max_force_ev_per_angstrom": 1e-06,
+        "energy_window_ev_per_atom": 0.003,
+        "max_candidates": 2,
+        "deduplicate": true
+      }
+    },
+    {
+      "id": "properties",
+      "node_type": "map",
+      "resources": {
+        "cpu_cores": 2
+      },
+      "inputs": {
+        "items": "@select.structures"
+      },
+      "workflow_file": "properties.json",
+      "on_item_failure": "continue",
+      "min_successful_items": 1,
+      "when": {
+        "ref": "@select.selected_count",
+        "op": "gt",
+        "value": 0
+      }
+    }
+  ],
+  "outputs": {
+    "selected_structures": "@select.structures",
+    "selection_records": "@select.records",
+    "relax_statistics": "@relax_candidates.statistics"
+  }
+}

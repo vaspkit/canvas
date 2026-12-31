@@ -1,0 +1,24 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "slab_rdf",
+  "analysis_output": "out.json",
+  "trajectories": [
+    "data.extxyz"
+  ],
+  "analysis_params": {
+    "center_selection": [
+      0,
+      1
+    ],
+    "neighbor_selection": [
+      1,
+      2
+    ],
+    "bounds_a": [
+      0,
+      5
+    ],
+    "r_max": 2.0,
+    "n_bins": 1
+  }
+}

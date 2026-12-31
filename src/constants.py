@@ -22,7 +22,8 @@ Theoretical & Algorithmic Foundations:
              a = F / m = F / (m_amu * 103.64269197) in Å/fs^2
              ACCELERATION_FACTOR = 1.0 / 103.64269197 = 0.00964853096
        - Stress and Pressure Conversion:
-             1 eV/Å^3 = 1.602176634e-19 J / 1e-30 m^3 = 160.21766208 GPa
+             1 eV/Å^3 = 160.2176634 GPa in SI.
+             The pressure API retains its historical factor 160.21766208.
        - Frequency and Dynamical Matrix Scale:
              1 eV / (amu * Å^2) => nu = sqrt(k) / (2 * pi) = 15.6333023 THz
              1 THz = 33.3564095 cm^-1

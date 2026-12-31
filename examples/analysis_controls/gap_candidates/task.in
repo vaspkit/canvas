@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "gap_candidates"
+payload = {"frequency_thz": [[2, 3], [2.5, 2.5]], "lower_band": 0, "tolerance_thz": 1e-05}

@@ -1,0 +1,240 @@
+{
+  "plot_data_version": 1,
+  "size": [
+    5.0,
+    3.5
+  ],
+  "axes": [
+    {
+      "position": [
+        0.14,
+        0.16,
+        0.7,
+        0.6599999999999999
+      ],
+      "title": "Phonon Dispersion | CANVAS Structure (ZPE = 0.0087 eV)",
+      "xlabel": "",
+      "ylabel": "Frequency $\\nu$ (THz)",
+      "xlim": [
+        0.0,
+        5.3806917686922
+      ],
+      "ylim": [
+        -0.12723376160556799,
+        2.2477962319735036
+      ],
+      "xscale": "linear",
+      "yscale": "linear",
+      "aspect": "auto",
+      "axison": true,
+      "property": "dispersion",
+      "artists": [
+        {
+          "label": "_child0",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a0",
+            "a1"
+          ],
+          "transform": "data",
+          "color": "blue",
+          "linestyle": "-",
+          "linewidth": 1.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "blue",
+          "markeredgecolor": "blue",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child1",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a2",
+            "a3"
+          ],
+          "transform": "data",
+          "color": "green",
+          "linestyle": "-",
+          "linewidth": 2.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "green",
+          "markeredgecolor": "green",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child2",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a4",
+            "a5"
+          ],
+          "transform": "data",
+          "color": "red",
+          "linestyle": "-",
+          "linewidth": 1.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "red",
+          "markeredgecolor": "red",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child3",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a6",
+            "a7"
+          ],
+          "transform": "horizontal",
+          "color": "blue",
+          "linestyle": "-",
+          "linewidth": 1.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "blue",
+          "markeredgecolor": "blue",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child4",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a8",
+            "a9"
+          ],
+          "transform": "vertical",
+          "color": "green",
+          "linestyle": "-",
+          "linewidth": 2.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "green",
+          "markeredgecolor": "green",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child5",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a10",
+            "a11"
+          ],
+          "transform": "vertical",
+          "color": "red",
+          "linestyle": "-",
+          "linewidth": 1.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "red",
+          "markeredgecolor": "red",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child6",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a12",
+            "a13"
+          ],
+          "transform": "vertical",
+          "color": "blue",
+          "linestyle": "-",
+          "linewidth": 1.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "blue",
+          "markeredgecolor": "blue",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child7",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a14",
+            "a15"
+          ],
+          "transform": "vertical",
+          "color": "green",
+          "linestyle": "-",
+          "linewidth": 2.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "green",
+          "markeredgecolor": "green",
+          "markeredgewidth": 1.0
+        },
+        {
+          "label": "_child8",
+          "alpha": 1.0,
+          "zorder": 2,
+          "visible": true,
+          "rasterized": false,
+          "kind": "line",
+          "coordinates": [
+            "a16",
+            "a17"
+          ],
+          "transform": "vertical",
+          "color": "red",
+          "linestyle": "-",
+          "linewidth": 1.5,
+          "drawstyle": "default",
+          "marker": "None",
+          "markersize": 6.0,
+          "markerfacecolor": "red",
+          "markeredgecolor": "red",
+          "markeredgewidth": 1.0
+        }
+      ],
+      "yside": "left",
+      "xvisible": true,
+      "yvisible": true
+    }
+  ],
+  "title": null,
+  "preserve_axes_positions": true,
+  "arrays": "result_phonon_dispersion.pdf.plot.247a384e806e46fdba39ebe5e40ef825.plot.npz",
+  "arrays_sha256": "1474a6205019c61827acbd644cc0ea83efb43c8e988517665b34dfdb9e2a6d94"
+}

@@ -8,6 +8,8 @@ Export operates on copies, preserving the original figure and returned APIs.
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import deepcopy
 from pathlib import Path
 
@@ -37,6 +39,92 @@ def _slug(text):
     return re.sub(r'[^a-z0-9]+', '_', text.lower()).strip('_') or 'property'
 
 
+def _fit_paper_bounds(figure, config, save_kwargs):
+    """Keep axes text inside an exact-size publication page."""
+    if (config['plot_preset'] not in {'paper_single', 'paper_double'}
+            or save_kwargs.get('bbox_inches') is not None):
+        return
+    width, height = figure.get_size_inches()
+    pad = 0.04
+    for _ in range(5):
+        figure.draw_without_rendering()
+        bounds = figure.get_tightbbox()
+        left = max(0.0, pad - bounds.x0) / width
+        right = max(0.0, bounds.x1 - width + pad) / width
+        bottom = max(0.0, pad - bounds.y0) / height
+        top = max(0.0, bounds.y1 - height + pad) / height
+        if max(left, right, bottom, top) < 0.001:
+            return
+        if left + right >= 0.8 or bottom + top >= 0.8:
+            break
+        figure.set_layout_engine(None)
+        for axis in figure.axes:
+            pos = axis.get_position(original=True)
+            sx, sy = 1 - left - right, 1 - bottom - top
+            axis.set_position((left + sx * pos.x0, bottom + sy * pos.y0,
+                               sx * pos.width, sy * pos.height))
+    raise ValueError("Figure labels do not fit the page. Increase figure size or use tight bounds.")
+
+
+_PROTECTION = ContextVar("canvas_plot_protection", default=None)
+EOS_PROPERTIES = ("energy_volume", "pressure_volume")
+
+
+@contextmanager
+def protect_plots(params):
+    """Apply task overwrite policy to dynamically named figure outputs."""
+    from canvas.io.config_paths import overwrite_enabled
+
+    token = _PROTECTION.set((
+        overwrite_enabled(params) or params.get("resume_calc") or params.get("resume"),
+        [params.get(k) for k in ("input_structure", "potential_file",
+                                 "input_fc_file", "plot_config_file")
+         if isinstance(params.get(k), (str, Path)) and params.get(k)],
+    ))
+    try:
+        yield
+    finally:
+        _PROTECTION.reset(token)
+
+
+def property_paths(path, keys, config):
+    """Resolve the entire publication set before writing its first file."""
+    path = Path(path)
+    if len(keys) < 2 or not config["separate_figures"]:
+        return [path]
+    outputs = []
+    used_names = set()
+    for index, key in enumerate(keys, start=1):
+        name = key if isinstance(key, str) else f'property_{index:02d}'
+        name = _slug(name)
+        stem = name
+        duplicate = 2
+        while name in used_names:
+            name = f'{stem}_{duplicate:02d}'
+            duplicate += 1
+        used_names.add(name)
+        output = Path(path).with_name(f'{path.stem}_{name}{path.suffix}')
+        outputs.append(output)
+    return outputs
+
+
+def _validate_targets(paths, config):
+    policy = _PROTECTION.get()
+    if policy is None:
+        return
+    from canvas.io.config_paths import check_output_path
+    from canvas.io.plot_data import archive_enabled
+
+    replace, inputs = policy
+    targets = list(paths)
+    if archive_enabled(config["export_plot_data"]):
+        targets.extend(Path(str(p) + ".plot.json") for p in paths)
+    for target in targets:
+        check_output_path(target, inputs)
+        if target.is_symlink() or (not replace and target.exists()):
+            raise FileExistsError(f"Protected plot destination: {target}")
+
+
 def export_properties(figure, path, config, save_kwargs):
     """Save one file per property and return all actual output paths.
 
@@ -47,7 +135,10 @@ def export_properties(figure, path, config, save_kwargs):
     from canvas.io.plot_data import save_plot_data
 
     groups = _groups(figure)
+    targets = property_paths(path, groups, config)
+    _validate_targets(targets, config)
     if len(groups) < 2 or not config['separate_figures']:
+        _fit_paper_bounds(figure, config, save_kwargs)
         figure.savefig(path, **save_kwargs)
         save_plot_data(figure, path, config['export_plot_data'])
         return (path,)
@@ -56,17 +147,7 @@ def export_properties(figure, path, config, save_kwargs):
     from matplotlib.transforms import Bbox
 
     paths = []
-    used_names = set()
-    for index, (key, original_axes) in enumerate(groups.items(), start=1):
-        name = key if isinstance(key, str) else f'property_{index:02d}'
-        name = _slug(name)
-        stem = name
-        duplicate = 2
-        while name in used_names:
-            name = f'{stem}_{duplicate:02d}'
-            duplicate += 1
-        used_names.add(name)
-        output = Path(path).with_name(f'{path.stem}_{name}{path.suffix}')
+    for original_axes, output in zip(groups.values(), targets):
         copied = deepcopy(figure)
         try:
             copied.set_layout_engine(None)
@@ -132,6 +213,7 @@ def export_properties(figure, path, config, save_kwargs):
                         label = next((getattr(a, getter)() for a in siblings
                                       if getattr(a, getter)()), '')
                         getattr(axis, setter)(label)
+            _fit_paper_bounds(copied, config, save_kwargs)
             copied.savefig(output, **save_kwargs)
             save_plot_data(copied, output, config['export_plot_data'])
             paths.append(output)

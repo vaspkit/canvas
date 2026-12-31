@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "gsfe",
+    "lattice_dim": "2D",
+    "input_structure": "initial.POSCAR",
+    "output_prefix": "mos2"
+  },
+  "potential": {
+    "potential_type": "mace_field",
+    "potential_file": "../../models/MACEField-MH-1.model",
+    "dataset_type": "pt_head",
+    "tensor_dtype": "float64"
+  },
+  "gsfe": {
+    "grid_mesh": [
+      3,
+      3
+    ],
+    "relax_mode": "rigid",
+    "calibrate_aa": false,
+    "calc_polarization": true,
+    "calc_shear_stress": false,
+    "plot_tile": [
+      1,
+      1
+    ]
+  }
+}

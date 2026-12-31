@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "validation": {
+    "check_symmetry": false,
+    "check_forces": false,
+    "output_dir": "out",
+    "property_file": "refs.json",
+    "properties": [
+      "eos",
+      "performance"
+    ],
+    "compare_types": [
+      "tersoff"
+    ],
+    "compare_files": [
+      "Si.tersoff"
+    ]
+  },
+  "system": {
+    "task_type": "validation",
+    "input_structure": "POSCAR"
+  },
+  "potential": {
+    "potential_type": "sw",
+    "tensor_dtype": "float64",
+    "potential_file": "Si.sw"
+  }
+}

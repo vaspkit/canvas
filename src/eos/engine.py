@@ -35,6 +35,7 @@ from scipy.optimize import curve_fit
 from canvas.core.structure import Structure
 from canvas.eos.models import (
     EOS_REGISTRY,
+    _fit_bm4_polynomial,
     fit_sjeos,
     get_eos_bounds,
     get_eos_initial_guess,
@@ -48,7 +49,8 @@ from canvas.io.checkpoint import (
     sanitize_for_json,
 )
 from canvas.potentials.base import BasePotential
-from canvas.relax.optimizer import StructureOptimizer
+from canvas.potentials._compat import checkpoint_class
+from canvas.relax.sampling import fixed_cell_samples, sample_resources
 
 
 class EOSEngine:
@@ -71,10 +73,17 @@ class EOSEngine:
         merged_params = (params or {}).copy()
         merged_params.update(kwargs)
         self.params: Dict[str, Any] = resolve_eos_params(merged_params)
+        from canvas.io.plot_runtime import automatic_plot
+
+        self._auto_plot = automatic_plot(merged_params)
 
         self.struct: Structure = Structure.coerce(struct).copy()
         self.potential: BasePotential = potential
 
+        self._resources = sample_resources(self.params, potential, "eos")
+        self.result = None
+        self.delivery = {}
+        self._output_settings = merged_params
         self.eos_model_target: str = str(self.params["eos_model"]).lower()
         self.strain_range: float = float(self.params["strain_range"])
         self.num_points: int = int(self.params["num_points"])
@@ -91,11 +100,14 @@ class EOSEngine:
     def _checkpoint_identity(self) -> str:
         """Fingerprint the energy-sampling inputs, including model file contents."""
         potential_state = {
-            "class": f"{type(self.potential).__module__}.{type(self.potential).__qualname__}",
+            "class": checkpoint_class(type(self.potential)),
             "config": sanitize_for_json(self.potential.config),
         }
         for name in ("dataset_type", "dtype", "device"):
             potential_state[name] = getattr(self.potential, name, None)
+        if hasattr(self.potential, "base_identity"):
+            potential_state.update(base=self.potential.base_identity,
+                                   inner=self.potential.inner, outer=self.potential.outer)
         model_path = getattr(self.potential, "model_path", None)
         if model_path is not None:
             potential_state["model_file"] = self.potential._checkpoint_model_file()
@@ -149,10 +161,19 @@ class EOSEngine:
         sys.stdout.flush()
 
     def run(self) -> EOSResult:
-        """
-        Executes the volumetric sampling sweep, multi-model curve fitting with BIC
-        selection, and standard automated disk serialization.
-        """
+        """Preflight output, fit the EOS and publish the completed result."""
+        from canvas.io.config_paths import check_results
+
+        check_results(dict(self._output_settings, task_type="eos",
+                           auto_plot=self._auto_plot, output_prefix=self.output_prefix))
+        self.solve(checkpoint=True)
+        self.publish()
+        return self.result
+
+    def solve(self, *, checkpoint=False) -> EOSResult:
+        """Sample and fit without publishing. Checkpoint I/O is opt-in."""
+        self.result = None
+        self.delivery = {}
         w = 80
         sep = "=" * w
 
@@ -182,7 +203,7 @@ class EOSEngine:
         cached_energies: Dict[int, float] = {}
 
         try:
-            checkpoint_identity = self._checkpoint_identity()
+            checkpoint_identity = self._checkpoint_identity() if checkpoint else None
         except (TypeError, ValueError, OSError) as error:
             checkpoint_identity = None
             warnings.warn(f"EOS input fingerprint unavailable ({error}); cached energies "
@@ -190,9 +211,9 @@ class EOSEngine:
         checkpoint_path = (
             resolve_checkpoint_read_path(
                 self.checkpoint_file, legacy_names=("CHECKPOINT.json",)
-            ) if self.resume_calc else self.checkpoint_file
+            ) if checkpoint and self.resume_calc else self.checkpoint_file
         )
-        if self.resume_calc and checkpoint_path.is_file():
+        if checkpoint and self.resume_calc and checkpoint_path.is_file():
             ckpt = load_checkpoint(checkpoint_path)
             if ckpt and ckpt.get("task_type") == "eos":
                 state = ckpt.get("engine_state", {})
@@ -224,6 +245,23 @@ class EOSEngine:
         raw_energies: List[float] = []
         completed_indices: List[int] = []
 
+        volumes = getattr(self.potential, "volume_energies", None)
+        if volumes is not None:
+            # Reconstruct the sampling table from checked external receipts.
+            # Never substitute unchecked parent energies for individual jobs.
+            cached_volumes.clear()
+            cached_energies.clear()
+        external = (volumes(self.struct, linear_scale_factors)
+                    if volumes is not None and not self.relax_atoms else None)
+
+        def missing_volumes():
+            for index, scale in enumerate(linear_scale_factors):
+                if index not in cached_volumes:
+                    cell = self.struct.copy()
+                    cell.lattice = base_lattice * scale
+                    yield f"EOS volume point {index+1}/{self.num_points}", cell, None
+
+        samples = fixed_cell_samples(self, missing_volumes(), elastic=False)
         for idx, scale in enumerate(linear_scale_factors):
             target_vol_ratio = vol_ratios[idx]
             vol_strain_pct = (target_vol_ratio - 1.0) * 100.0
@@ -246,35 +284,14 @@ class EOSEngine:
                 )
                 continue
 
-            strained_cell = self.struct.copy()
-            strained_cell.lattice = base_lattice * scale
-
-            if self.relax_atoms:
-                optimizer = StructureOptimizer(
-                    init_struct=strained_cell,
-                    potential=self.potential,
-                    params={
-                        "relax_mode": "positions",
-                        "force_tol": self.fmax,
-                        "grad_tol": self.grad_tol,
-                        "max_iters": self.maxiter,
-                        "print_interval": 0,
-                        "nprint": 0,
-                        "traj_interval": 0,
-                        "output_structure": False,
-                        "verbose": False,
-                    },
-                )
-                relaxed_cell = optimizer.run()
-                if optimizer.result is None or not optimizer.result.converged:
-                    raise RuntimeError(
-                        f"EOS volume point {idx+1}/{self.num_points} did not converge; "
-                        "its energy has not been accepted. Increase max_iters or inspect the structure.")
-                e_val, _, _ = self.potential.compute(relaxed_cell)
-                v_val = float(relaxed_cell.volume)
+            if external is None:
+                e_val, _, strained_cell, _ = next(samples)
             else:
-                e_val, _, _ = self.potential.compute(strained_cell)
-                v_val = float(strained_cell.volume)
+                # External receipt order belongs to the VASP backend.
+                strained_cell = self.struct.copy()
+                strained_cell.lattice = base_lattice * scale
+                e_val = next(external)
+            v_val = float(strained_cell.volume)
 
             if not np.isfinite(e_val) or not np.isfinite(v_val) or v_val <= 0:
                 raise ValueError(f"Non-finite energy or invalid volume at EOS point {idx+1}")
@@ -282,25 +299,26 @@ class EOSEngine:
             raw_energies.append(float(e_val))
             completed_indices.append(idx)
 
-            is_all_finished = len(raw_volumes) == self.num_points
-            ckpt_payload = {
-                "canvas_version": "0.1.0",
-                "task_type": "eos",
-                "status": "completed" if is_all_finished else "running",
-                "completed_step": len(raw_volumes),
-                "total_steps": self.num_points,
-                "structure": sanitize_for_json(self.struct),
-                "engine_state": {
-                    "input_fingerprint": checkpoint_identity,
-                    "eos_model": self.eos_model_target,
-                    "strain_range": self.strain_range,
-                    "num_points": self.num_points,
-                    "completed_indices": completed_indices,
-                    "raw_volumes": raw_volumes,
-                    "raw_energies": raw_energies,
-                },
-            }
-            atomic_dump_json(ckpt_payload, self.checkpoint_file)
+            if checkpoint:
+                is_all_finished = len(raw_volumes) == self.num_points
+                ckpt_payload = {
+                    "canvas_version": "0.1.0",
+                    "task_type": "eos",
+                    "status": "completed" if is_all_finished else "running",
+                    "completed_step": len(raw_volumes),
+                    "total_steps": self.num_points,
+                    "structure": sanitize_for_json(self.struct),
+                    "engine_state": {
+                        "input_fingerprint": checkpoint_identity,
+                        "eos_model": self.eos_model_target,
+                        "strain_range": self.strain_range,
+                        "num_points": self.num_points,
+                        "completed_indices": completed_indices,
+                        "raw_volumes": raw_volumes,
+                        "raw_energies": raw_energies,
+                    },
+                }
+                atomic_dump_json(ckpt_payload, self.checkpoint_file)
 
             delta_e = float(e_val) - e0_ref
             self._log_deformation_step(
@@ -311,6 +329,7 @@ class EOSEngine:
                 delta_e_val=delta_e,
                 is_ckpt=False,
             )
+        samples.close()
 
         sys.stdout.write(f"{sep}\n\n")
         sys.stdout.flush()
@@ -339,7 +358,9 @@ class EOSEngine:
                 warnings.warn(f"Skipping EOS {m_name}: too few samples for its parameters.", stacklevel=2)
                 continue
             try:
+                fit_method = "bounded_curve_fit"
                 if m_name == "sj":
+                    fit_method = "sj_polynomial"
                     v0, e0, b0, bp, popt = fit_sjeos(v_arr, e_arr)
                     fit_func = EOS_REGISTRY["sj"]["energy"]
                     e_pred = fit_func(v_arr, *popt)
@@ -351,19 +372,31 @@ class EOSEngine:
                     fit_func = m_cfg["energy"]
                     param_names = m_cfg["param_names"]
                     k_params = len(param_names)
-                    p0 = get_eos_initial_guess(v_arr, e_arr, m_name)
                     bounds = get_eos_bounds(v_arr, e_arr, m_name)
-
-                    popt, _ = curve_fit(
-                        fit_func,
-                        v_arr,
-                        e_arr,
-                        p0=p0,
-                        bounds=bounds,
-                        maxfev=20000,
-                        ftol=1e-13,
-                        xtol=1e-13,
-                    )
+                    popt = None
+                    if m_name == "bm4":
+                        try:
+                            popt = _fit_bm4_polynomial(v_arr, e_arr, bounds)
+                            fit_method = "bm4_polynomial"
+                        except (ValueError, np.linalg.LinAlgError) as err:
+                            sys.stderr.write(
+                                f"[!] BM4 uses the bounded nonlinear fit: {err}.\n"
+                            )
+                    if popt is None:
+                        # BM3 is analytic for positive volumes. Complex steps avoid
+                        # cancellation when differentiating energies near the minimum.
+                        options = {"jac": "cs", "gtol": 1e-13} if m_name == "bm3" else {}
+                        popt, _ = curve_fit(
+                            fit_func,
+                            v_arr,
+                            e_arr,
+                            p0=get_eos_initial_guess(v_arr, e_arr, m_name),
+                            bounds=bounds,
+                            maxfev=20000,
+                            ftol=1e-13,
+                            xtol=1e-13,
+                            **options,
+                        )
                     param_dict = {name: float(val) for name, val in zip(param_names, popt)}
                     e_pred = fit_func(v_arr, *popt)
                     v0 = param_dict["V0"]
@@ -397,6 +430,7 @@ class EOSEngine:
                     "k_params": k_params,
                     "popt": [float(x) for x in popt],
                     "param_dict": param_dict,
+                    "fit_method": fit_method,
                 }
             except Exception as err:
                 sys.stderr.write(f"[!] Fitting failed for EOS model '{m_name}': {err}\n")
@@ -439,6 +473,17 @@ class EOSEngine:
             pressure_eval_gpa=self.params.get("pressure_eval_gpa"),
         )
 
+        self.result = result
+        return result
+
+    def publish(self):
+        """Retry unfinished exports without resampling or refitting."""
+        from canvas.io.plot_runtime import plot_config_context
+        from canvas.io.plot_config import load_plot_config
+
+        result = self.result
+        if result is None:
+            raise RuntimeError("No completed EOS result")
         prefix = self.output_prefix
         out_txt = (
             self.params.get("output_report")
@@ -452,13 +497,25 @@ class EOSEngine:
             or f"{prefix}_eos_curve.pdf"
         )
 
-        result.save_report(out_txt)
-        result.save_dat(out_dat)
-        result.plot(out_plot)
+        exports = [("report", result.save_report, out_txt),
+                   ("data", result.save_dat, out_dat)]
+        if self._auto_plot:
+            exports.append(("plot", result.plot, out_plot))
+        config = load_plot_config(
+            self._output_settings,
+            launch_dir=self._output_settings.get("__config_directory__"),
+        )
+        from canvas.io.plot_export import protect_plots
 
+        with plot_config_context(config), protect_plots(self._output_settings):
+            for name, write, target in exports:
+                if self.delivery.get(name) == "completed":
+                    continue
+                self.delivery[name] = "failed"
+                write(target)
+                self.delivery[name] = "completed"
         sys.stdout.write(result.summary() + "\n")
         sys.stdout.flush()
-        return result
 
 
 __all__ = ["EOSEngine"]

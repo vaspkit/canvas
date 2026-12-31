@@ -79,7 +79,7 @@ def _graph(generator, rows):
     return neighbors
 
 
-def _components(neighbors):
+def _components(neighbors, lattice=None):
     """Determine winding rank from integer translations of graph cycles."""
     unseen = set(neighbors)
     components = []
@@ -105,6 +105,13 @@ def _components(neighbors):
                 degree=[len(neighbors[i]) for i in sorted(offsets)],
             )
         )
+        if lattice is not None:
+            # Orthogonal projector is invariant to a change of lattice basis.
+            rank = components[-1]["winding_rank"]
+            vectors = np.asarray(cycles, float).reshape(-1, 3) @ lattice
+            basis = np.linalg.svd(vectors, full_matrices=False)[2][:rank]
+            components[-1].update(cartesian_basis=basis.tolist(),
+                                  transport_projector=(basis.T @ basis).tolist())
     return components
 
 

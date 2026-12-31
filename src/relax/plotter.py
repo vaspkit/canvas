@@ -31,6 +31,7 @@ from matplotlib.lines import Line2D
 import numpy as np
 
 from canvas.constants import COVALENT_RADII_MAP
+from canvas.core.neighborlist import half_neighbors
 from canvas.io.plot_export import property_axes
 from canvas.io.plot_runtime import (
     configured_plot,
@@ -65,9 +66,8 @@ _CELL_EDGES = tuple(
 def _structure_geometry(structure, bond_factor):
     """Build display atoms and radius-based bonds without changing geometry.
 
-    Only images on the closed cell boundary are displayed. Nonperiodic
-    coordinates are never wrapped. Bonds link visible atoms within the
-    distance cutoff. Metal-metal contacts are omitted.
+    Keep closed-cell images and complete missing bonds with one shell of
+    periodic neighbors. Never repeat nonperiodic axes or link two metals.
     """
     cell = np.asarray(structure.lattice, dtype=float)
     fractional = np.array(structure.frac_coords, dtype=float, copy=True)
@@ -80,7 +80,9 @@ def _structure_geometry(structure, bond_factor):
         fractional[seam, axis] = 0.0
     positions = fractional @ cell
     elements = structure.elements
-    atom_data = list(enumerate(positions))
+    origin = (0, 0, 0)
+    images = [[origin] for _ in positions]
+    visible = {(i, origin): point for i, point in enumerate(positions)}
     for index, coordinate in enumerate(fractional):
         if np.any((coordinate < -tolerance) | (coordinate > 1 + tolerance)):
             continue
@@ -90,23 +92,35 @@ def _structure_geometry(structure, bond_factor):
                 axes[axis] = (0, 1)
         for shift in product(*axes):
             if any(shift):
-                atom_data.append((index, positions[index] + np.asarray(shift) @ cell))
+                images[index].append(shift)
+                visible[index, shift] = positions[index] + shift @ cell
 
     bond_data = []
-    if atom_data and not all(e in _METAL_ELEMENTS for e in elements):
-        points = np.asarray([point for _, point in atom_data])
-        symbols = [elements[index] for index, _ in atom_data]
-        radii = np.array([COVALENT_RADII_MAP.get(symbol, 0.0) for symbol in symbols])
-        metals = np.array([symbol in _METAL_ELEMENTS for symbol in symbols])
-        for i, start in enumerate(points):
-            distances = np.linalg.norm(points[i + 1:] - start, axis=1)
-            valid = ((distances > 0.4)
-                     & (distances <= bond_factor * (radii[i] + radii[i + 1:]))
-                     & (radii[i] > 0) & (radii[i + 1:] > 0)
-                     & ~(metals[i] & metals[i + 1:]))
-            for j in np.flatnonzero(valid) + i + 1:
-                bond_data.append((start, points[j], symbols[i], symbols[j]))
-    return atom_data, bond_data
+    if visible and not all(e in _METAL_ELEMENTS for e in elements):
+        radii = np.array([COVALENT_RADII_MAP.get(e, 0.0) for e in elements])
+        cutoff = 2 * bond_factor * radii.max()
+        # The half list uses a strict cutoff. Include equal-length contacts.
+        left, right, shifts, _, distances = half_neighbors(
+            positions, cell, periodic, np.nextafter(cutoff, np.inf)
+        )
+        for i, j, shift, distance in zip(left, right, shifts, distances):
+            first, second = elements[i], elements[j]
+            if (first in _METAL_ELEMENTS and second in _METAL_ELEMENTS
+                    or min(radii[i], radii[j]) <= 0
+                    or not 0.4 < distance <= bond_factor * (radii[i] + radii[j])):
+                continue
+            # Preserve every copy already present on the closed cell.
+            pairs = [(a, tuple(a + shift)) for a in images[i]
+                     if tuple(a + shift) in images[j]]
+            if not pairs:
+                # Complete both ends without recursively growing the lattice.
+                pairs = [(origin, tuple(shift)), (tuple(-shift), origin)]
+            for a, b in pairs:
+                for site, image in ((i, a), (j, b)):
+                    if (site, image) not in visible:
+                        visible[site, image] = positions[site] + image @ cell
+                bond_data.append((visible[i, a], visible[j, b], first, second))
+    return [(i, point) for (i, _), point in visible.items()], bond_data
 
 
 def _sphere_colors(symbol, normals, light):

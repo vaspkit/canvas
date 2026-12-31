@@ -1,0 +1,6 @@
+[request]
+name = active_learning.campaign
+
+[parameters]
+output = "campaign"
+settings = {"initial_committee": "initial/accepted_models.json", "selection": {"trajectories": ["reference/pool.extxyz"], "budget": 1, "lower_threshold": 1e-06, "upper_threshold": 10.0}, "training": {"seeds": [301, 302], "limits": {"energy_rmse": 10.0, "force_rmse": 10.0}, "training": {"reference_energies": "average", "compute_device": "cpu", "tensor_dtype": "float64", "total_epochs": 1, "batch_size": 2, "channel_width": 8, "interaction_layers": 2, "max_harmonic_l": 1, "correlation_order": 1, "cutoff_radius": 4.0, "learning_rate": 0.01, "energy_weight": 10.0, "forces_weight": 30.0, "eval_interval": 1}, "max_regression_fraction": 1000000.0}, "max_rounds": 2, "label_budget": 2, "force_error_threshold": 0.3, "archive": {"labels": "reference/pool.extxyz", "provenance": "archive.json"}}

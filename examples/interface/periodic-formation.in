@@ -1,0 +1,27 @@
+[SYSTEM]
+task_type = 'interface'
+input_structure = 'Cu.vasp'
+
+[INTERFACE]
+interface_type = 'formation'
+translation_grid = [2, 2]
+translation = [0.0, 0.0]
+twist_angle = 0.0
+gap = 1.95
+relax_atoms = false
+max_iters = 1500
+force_tol = 1e-05
+output_prefix = 'sample'
+upper_structure = 'Ni.vasp'
+
+[POTENTIAL]
+potential_type = 'eam'
+potential_file = '../mode_validation/interface_relaxed_CuNi/CuNi.eam.alloy'
+
+[PLOT]
+auto_plot = false
+
+[EXECUTION]
+cpu_threads = 1
+num_workers = 1
+inference_batch = 1

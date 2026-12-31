@@ -30,6 +30,10 @@ def run_validation(structure, potential, params=None):
     base = Path(raw.get("__config_directory__", "."))
     paths = [(base / Path(f).expanduser()).resolve() for f in p["committee_files"]]
     comparisons = [(base / Path(f).expanduser()).resolve() for f in p["compare_files"]]
+    if p["model_action"] != "none":
+        from .deployment import model_action
+
+        return model_action(cell, model, p, comparisons)
     if p["reuse_results"]:
         from .reuse import Reuse
 
@@ -77,6 +81,14 @@ def run_validation(structure, potential, params=None):
     if isinstance(primary, (str, Path)):
         protected.append(primary)
     protected.extend([p["property_file"], p["spectrum_file"], *comparisons])
+    protected.extend([p["domain_reference"], p["domain_holdout"]])
+    if p["automation"]:
+        from .automation import execute, inputs
+
+        request, files = inputs(p["automation"], base)
+        protected.extend(files)
+        for name in ("confidence.extxyz", "lifecycle.json"):
+            check_output_path(folder / name, protected)
     if advanced:
         p["_protected"] = protected
         for stem in (
@@ -115,7 +127,7 @@ def run_validation(structure, potential, params=None):
     ):
         check_output_path(folder / name, protected)
     if p["committee_files"]:
-        from canvas.potentials.zbl import ZBLPotential
+        from canvas.potentials.empirical.zbl import ZBLPotential
         from canvas.workflow.artifacts import digest_file
 
         if isinstance(model, ZBLPotential):
@@ -135,19 +147,49 @@ def run_validation(structure, potential, params=None):
             raise ValueError(
                 "Specify single-file committee_types or supply Python models"
             )
-        members = [
-            get_potential(
-                kind, model_path=path, tensor_dtype=raw.get("tensor_dtype", "auto")
+        members = []
+        for kind, path in zip(kinds, paths):
+            options = {}
+            if kind.lower() == "hyff":
+                options["device"] = raw.get("compute_device", "cpu")
+            if (p["propagation"] or p["automation"]) and kind.lower() in ("mace", "mace_mp", "mace_field"):
+                options["device"] = getattr(model, "device", "cpu")
+                options["dataset_type"] = getattr(model, "dataset_type", None)
+                if kind.lower() == "mace_field":
+                    options["electric_field"] = getattr(model, "electric_field", (0, 0, 0))
+            members.append(
+                get_potential(
+                    kind,
+                    model_path=path,
+                    tensor_dtype=raw.get("tensor_dtype", "auto"),
+                    **options,
+                )
             )
-            for kind, path in zip(kinds, paths)
-        ]
         model = EnsemblePotential([model, *members])
-    check_potential(
+    if p["automation"]:
+        report["automation"] = execute(cell, model, request, folder)
+        return _write_report(folder, report, False)
+    if p["propagation"]:
+        from .propagation import propagate_properties
+
+        report["propagation"] = propagate_properties(cell, model, p, base, folder)
+        if p["reuse_results"]:
+            report["reuse"] = p["_cache"].events
+        return _write_report(folder, report, False)
+    info = check_potential(
         model,
         cell,
         forces=p["check_forces"] or p["check_symmetry"] or p["check_nve"],
         stress=p["check_stress"],
     )
+    if p["reliability_target"] != "none":
+        from .reliability import preflight
+
+        preflight(p["reliability_target"], info, model)
+    if p["domain_reference"]:
+        from .domain import assess_domain
+
+        report["domain"] = assess_domain(cell, p)
     if p["compare_precision"]:
         from canvas.potentials.precision import precision_pair
 
@@ -190,7 +232,15 @@ def run_validation(structure, potential, params=None):
         lambda: consistency(cell, model, p),
     )
     if p["check_accuracy"] and p["reference_file"]:
-        report["accuracy"] = evaluate(model, p, folder)
+        if p["reliability_target"] != "none" and isinstance(model, EnsemblePotential):
+            from .disagreement import summarize as summarize_checks
+
+            checks = []
+            probe_params = dict(p, _committee_checks=checks)
+            report["accuracy"] = evaluate(model, probe_params, folder)
+            report["committee_calibration"] = summarize_checks(checks)
+        else:
+            report["accuracy"] = evaluate(model, p, folder)
         for prefix in ("element", "config"):
             rows = ["# group quantity count RMSE MAE max_abs"]
             for group, values in report["accuracy"].items():
@@ -270,12 +320,68 @@ def run_validation(structure, potential, params=None):
                 report.pop(key, None)
         result["sources"] = sources
         report["material"] = result
+        if p["reliability_target"] != "none" and comparisons:
+            from .disagreement import property_checks, summarize as summarize_checks
+
+            report["property_disagreement"] = summarize_checks(property_checks(result))
     if p["reuse_results"]:
         report["reuse"] = p["_cache"].events
+    if p["reliability_target"] != "none":
+        from .reliability import assess
+
+        report["reliability_screen"] = assess(report, p, info, cell)
+    return _write_report(folder, report, p["auto_plot"])
+
+
+def _write_report(folder, report, auto_plot):
     text = json.dumps(report, indent=2, allow_nan=False)
     (folder / "validation_summary.json").write_text(text + "\n")
     lines = []
     for group, values in report.items():
+        if group == "automation" and "verdict" in values:
+            lines.append(f"Model Reliability Assessment {values['preset']}  {values['verdict']}")
+            lines.append(values["scope"])
+            lines.extend(f"Missing  {name}" for name in values["missing"])
+            lines.extend(f"Exceeded  {name}" for name in values["exceeded"])
+            for item in values.get("task_checks", {}).get("rows", []):
+                lines.append(
+                    f"{item['task']} {item['property']}  {item['status']}  "
+                    f"max error {item.get('max_abs', 'N/A')} {item['unit']}"
+                )
+        if group == "automation" and "panel" in values:
+            lines.append(f"Benchmark {values['panel']}  {values['scope']}")
+        if group == "automation":
+            live = values.get("benchmark", values)
+            if (isinstance(live, dict) and live.get("mode") == "live"
+                    and "recommendations" in live):
+                for row in live["cases"]:
+                    lines.append(
+                        f"{row['material']} {row['task']} {row['model_id']} "
+                        f"{row['status']} eligible={row['eligible']} "
+                        f"{row.get('reason', '')}"
+                    )
+                for task, decision in live["recommendations"].items():
+                    selected = decision["selected"] or "no eligible model"
+                    lines.append(f"Recommendation {task}  {selected}")
+            audit = (values.get("calibration") or {}).get("audit") if isinstance(
+                values.get("calibration"), dict
+            ) else None
+            if audit is not None:
+                lines.append(f"Source-held-out acceptance  {audit['accepted']}")
+        if group == "propagation":
+            lines.append("Committee population spread on common inputs")
+            for key in ("phonon", "elastic", "barrier", "thermal", "eos", "defect"):
+                if key not in values:
+                    continue
+                item = values[key]
+                peak = np.max(item["model_std"])
+                lines.append(f"{key} max model_std = {peak:.9g} {item['unit']}")
+                if key == "thermal":
+                    lines.append(f"Fixed cutoff = {item['cutoff_ps']} ps")
+                    for i, row in enumerate(item["diagnostics"]):
+                        lines.append(f"Member {i} plateau = {row['plateau_status']}")
+            lines.append("See validation_summary.json for component and member data.")
+            continue
         if group == "nve":
             values = [
                 {k: v for k, v in row.items() if not isinstance(v, list)}
@@ -313,7 +419,7 @@ def run_validation(structure, potential, params=None):
             }
         lines.append(group + "\n" + json.dumps(values, indent=2))
     (folder / "validation_report.txt").write_text("\n".join(lines) + "\n")
-    if p["auto_plot"]:
+    if auto_plot:
         from .plotter import plot
 
         plot(folder, report)

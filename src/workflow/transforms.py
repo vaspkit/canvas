@@ -8,8 +8,11 @@ from canvas.constants import ATOMIC_NUMBER_MAP
 from canvas.core.builder import StructureBuilder
 from canvas.core.selector import AtomSelector
 from canvas.workflow.artifacts import clone_structure
+from canvas.workflow.edits import record_edit
 
 OPERATIONS = {
+    "analyze",
+    "materials_profile",
     "make_supercell",
     "remove_atoms",
     "replace_species",
@@ -21,6 +24,8 @@ OPERATIONS = {
     "collect_structures",
 }
 PARAMETERS = {
+    "analyze": {"tool", "payload"},
+    "materials_profile": set(),
     "make_supercell": {"supercell_matrix"},
     "remove_atoms": {
         "select_atoms",
@@ -65,6 +70,14 @@ def validate_transform(operation, parameters):
         raise ValueError(
             f"Unknown {operation} parameters: {set(parameters) - PARAMETERS[operation]}"
         )
+    if operation == "analyze":
+        from canvas.analysis_tools import tools
+
+        if (not isinstance(parameters.get("tool"), str)
+                or parameters["tool"] not in tools()
+                or not isinstance(parameters.get("payload", {}), dict)):
+            raise ValueError("Specify a registered analysis tool and a payload")
+        return
     required = {
         "make_supercell": "supercell_matrix",
         "replace_species": "element",
@@ -125,6 +138,17 @@ def validate_transform(operation, parameters):
 def transform(operation, inputs, parameters):
     """Return new structures and mappings without modifying an upstream value."""
     validate_transform(operation, parameters)
+    if operation == "analyze":
+        from canvas.analysis_tools import analyze
+
+        payload = parameters.get("payload", {})
+        if inputs.keys() & payload.keys():
+            raise ValueError("Analysis inputs must not shadow inline fields")
+        return {"result": analyze(parameters["tool"], {**payload, **inputs})["result"]}
+    if operation == "materials_profile":
+        from canvas.workflow.properties import materials_profile
+
+        return {"profile": materials_profile(**inputs)}
     if operation == "filter_candidates":
         from canvas.workflow.candidates import filter_candidates
 
@@ -282,5 +306,6 @@ def transform(operation, inputs, parameters):
     }
     if parent_values:
         structure.info["workflow_parent_observables"] = parent_values
+    record_edit(inputs["structure"], structure, operation, parameters, mapping)
     structure.info["workflow_edit"] = operation
     return {"structure": structure, "atom_mapping": mapping}

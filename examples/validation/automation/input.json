@@ -1,0 +1,140 @@
+{
+  "models": {
+    "MH1": {
+      "identity": "MACE-MH-1",
+      "head": "omat_pbe"
+    }
+  },
+  "cases": [
+    {
+      "id": "Al-sampled energies",
+      "material": "Al",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Al"
+      ],
+      "property": "sampled energies",
+      "unit": "eV",
+      "source": "ASE 3.29 EOS",
+      "evidence": "solver",
+      "conditions": "Independent numerical method with shared MACE checkpoint",
+      "reference": [
+        -3.7506448977919478,
+        -3.75415784097467,
+        -3.7562135618262134,
+        -3.7569077761762326,
+        -3.756332365420688,
+        -3.75457537605264,
+        -3.7517209950248778,
+        -3.7478495125022904,
+        -3.7430372816113344
+      ],
+      "atol": 2e-06,
+      "predictions": {
+        "MH1": {
+          "unit": "eV",
+          "values": [
+            -3.750644897791949,
+            -3.75415784097467,
+            -3.756213561826214,
+            -3.7569077761762326,
+            -3.756332365420688,
+            -3.754575376052638,
+            -3.7517209950248778,
+            -3.7478495125022904,
+            -3.7430372816113344
+          ]
+        }
+      }
+    },
+    {
+      "id": "Al-equilibrium volume",
+      "material": "Al",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Al"
+      ],
+      "property": "equilibrium volume",
+      "unit": "Å³",
+      "source": "ASE 3.29 EOS",
+      "evidence": "solver",
+      "conditions": "Independent numerical method with shared MACE checkpoint",
+      "reference": 16.426890628466065,
+      "atol": 0.015,
+      "predictions": {
+        "MH1": {
+          "unit": "Å³",
+          "values": 16.426890629152233
+        }
+      }
+    },
+    {
+      "id": "Al-bulk modulus",
+      "material": "Al",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "Al"
+      ],
+      "property": "bulk modulus",
+      "unit": "GPa",
+      "source": "ASE 3.29 EOS",
+      "evidence": "solver",
+      "conditions": "Independent numerical method with shared MACE checkpoint",
+      "reference": 95.29004646665274,
+      "atol": 0.5,
+      "predictions": {
+        "MH1": {
+          "unit": "GPa",
+          "values": 95.29004610371322
+        }
+      }
+    },
+    {
+      "id": "diamond-Gamma",
+      "material": "diamond",
+      "crystal": "cubic",
+      "dimension": "3D",
+      "elements": [
+        "C"
+      ],
+      "property": "Gamma",
+      "unit": "cm^-1",
+      "source": "https://doi.org/10.1103/PhysRevB.1.1687",
+      "evidence": "experiment",
+      "conditions": "Fixed-cell FD optical Gamma mean vs Raman at different conditions",
+      "reference": 1332.0,
+      "atol": 66.6,
+      "predictions": {
+        "MH1": {
+          "unit": "cm^-1",
+          "values": 1229.7517593177354
+        }
+      }
+    },
+    {
+      "id": "graphene-Young",
+      "material": "graphene",
+      "crystal": "hexagonal",
+      "dimension": "2D",
+      "elements": [
+        "C"
+      ],
+      "property": "Young",
+      "unit": "N/m",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/18635798/",
+      "evidence": "experiment",
+      "conditions": "Static in-plane relaxed-ion membrane modulus vs suspended monolayer AFM.",
+      "reference": 340.0,
+      "atol": 34.0,
+      "predictions": {
+        "MH1": {
+          "unit": "N/m",
+          "values": 343.91565918864853
+        }
+      }
+    }
+  ]
+}

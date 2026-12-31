@@ -27,31 +27,16 @@ import time
 from contextlib import nullcontext
 from typing import Any, Dict, List, Optional, Union
 
+from canvas.core import mpi
 from canvas.core.structure import Structure
 from canvas.core.execution import execution_context, validate_execution_support
 from canvas.potentials.base import BasePotential
 
 
-_UNFOLDING_TASKS = ("unfold", "unfolding", "phonon_unfold", "phonon_unfolding", "ebs")
-
-
-def _requires_no_potential(task, params):
-    """Identify data-only calculations before any calculator is initialized."""
-    return task in ("phase", "database", "battery", "free_energy", "local_structure") or _uses_imported_force_constants(
-        task, params
-    )
-
-
-def _uses_imported_force_constants(task, params):
-    """Return whether the task can run with externally supplied tensors alone."""
-    if task in ("phonon", "phonons", "vibrational", *_UNFOLDING_TASKS):
-        return bool(params.get("input_fc_file"))
-    if not params.get("input_fc3_file"):
-        return False
-
-    from canvas.anharmonic.schema import TASK_ALIASES, _has_all_force_constants
-
-    return task in ("anharmonic", *TASK_ALIASES) and _has_all_force_constants(params)
+from canvas.core.task_policy import (
+    _UNFOLDING_TASKS, _requires_no_potential, _uses_imported_force_constants,
+    OFFLINE_TASKS, STRUCTURE_PORTS, run_offline, structural_outputs,
+)
 
 
 class CalculateController:
@@ -69,10 +54,12 @@ class CalculateController:
         potential: Optional[BasePotential] = None,
         params: Optional[Dict[str, Any]] = None,
     ) -> None:
+        self._source = struct
         self.struct: Structure = Structure.coerce(struct)
         self.potential: Optional[BasePotential] = potential
         self.params: Dict[str, Any] = params or {}
         self.last_result: Optional[Any] = None
+        self.last_quality = None
 
     def setup(
         self,
@@ -87,6 +74,7 @@ class CalculateController:
         self.params.update(params)
         return self
 
+    @mpi.collective
     def run(
         self,
         task_type: Optional[Union[str, List[str]]] = None,
@@ -96,7 +84,7 @@ class CalculateController:
         from canvas.io.plot_data import result_receipt
 
         receipt = runtime_kwargs.get('result_json_file', self.params.get('result_json_file'))
-        with result_receipt(receipt):
+        with mpi.output_lock({**self.params, **runtime_kwargs}), result_receipt(receipt):
             return self._run(task_type, **runtime_kwargs)
 
     def _run(self, task_type, **runtime_kwargs):
@@ -149,12 +137,35 @@ class CalculateController:
                 "Call struct.calculate.setup(potential=...) prior to run()."
             )
 
+        # Preflight *all* steps before evaluating a reference structure.
+        # A later unsupported step must not leave a partially executed deck.
+        resource_plan = []
+        for name in task_list:
+            controls = {**combined_params, **scopes.get(name, {})}
+            limits = validate_execution_support(controls, name)
+            if limits["inference_batch"] > 1:
+                validator = getattr(self.potential, "validate_batch_forces", None)
+                if not callable(validator):
+                    raise ValueError(
+                        "The selected potential does not support inference_batch"
+                    )
+                validator()
+            if ((limits["num_workers"] > 1 or mpi.current())
+                    and str(getattr(self.potential, "device", "cpu")) != "cpu"):
+                raise ValueError("GPU calculators require num_workers=1")
+            resource_plan.append(limits)
+
+        self.struct = Structure.coerce(self._source)
+        mpi.verify_deck(combined_params, self.struct)
         current_struct = self.struct
         last_result = None
         total_tasks = len(task_list)
         pipeline_start_time = time.time()
 
+        from canvas.core.progress import report_progress
+
         for idx, task in enumerate(task_list, start=1):
+            report_progress("calculation_task", task=task, index=idx, total_tasks=total_tasks)
             sys.stdout.write(
                 f"\n>>> [CalculateController] Task [{idx}/{total_tasks}]: "
                 f"Launching '{task.upper()}' ...\n"
@@ -181,34 +192,71 @@ class CalculateController:
                     launch_dir=task_params["__config_directory__"],
                 )
                 plot_context = plot_config_context(config)
-            resources = validate_execution_support(task_params, task)
-            if resources["inference_batch"] > 1:
-                validator = getattr(self.potential, "validate_batch_forces", None)
-                if not callable(validator):
-                    raise ValueError(
-                        "The selected potential does not support inference_batch"
-                    )
-                validator()
+            from canvas.io.config_paths import check_results
+
+            check_results({**task_params, "task_type": task})
+            resources = resource_plan[idx - 1]
             if (
                 resources["cpu_threads"] is not None
                 or resources["num_workers"] > 1
                 or resources["inference_batch"] > 1
             ):
                 print(
-                    f">>> [Execution] cpu_threads={resources['cpu_threads']}, "
+                    f">>> [Execution] parallel_backend={resources['parallel_backend']}, "
+                    f"cpu_threads={resources['cpu_threads']}, "
                     f"num_workers={resources['num_workers']}, "
                     f"inference_batch={resources['inference_batch']}"
                 )
-            from canvas.io.plot_data import _record_potential, record_task, task_files
+            from canvas.io.plot_data import _record_assessed, _record_potential, task_files
+            from canvas.io.quality import format_report
+            from canvas.io.quality_inputs import prepare_inputs
+            from canvas.io.result_diagnostics import _assessed
 
             self._potential_info = None
 
+            from canvas.io.json_config import canonical_task
+
+            kind = canonical_task(task)
+            if idx < total_tasks and kind == "relax":
+                task_params["return_structure"] = False
+            self.last_quality = None
+            self._relax_fields = None
+            prepared = prepare_inputs(kind, current_struct, task_params)
+            for name, check in prepared[0].items():
+                if check["status"] in ("WARNING", "FAIL"):
+                    print(f">>> Input review: {name} {check}")
             before = task_files(task_params)
-            with execution_context(task_params), plot_context:
-                last_result = self._dispatch_task(task, current_struct, task_params)
+            from canvas.io.plot_export import protect_plots
+
+            with execution_context(task_params), plot_context, protect_plots(task_params):
+                from canvas.io.risk import SCREENED_SCANS
+
+                if kind in SCREENED_SCANS and any(
+                    key.startswith("risk_") for key in task_params
+                ):
+                    from canvas.validation.screening import run_screened
+
+                    last_result = run_screened(
+                        self, task, kind, current_struct, task_params, resources
+                    )
+                else:
+                    last_result = self._dispatch_task(task, current_struct, task_params)
             after = task_files(task_params)
-            record_task(task, last_result,
-                        (path for path, state in after.items() if before.get(path) != state))
+            fields = last_result if isinstance(last_result, dict) else getattr(
+                last_result, "__dict__", {}
+            )
+            science = _assessed(
+                kind, self._relax_fields or fields, prepared=prepared,
+                potential=self._potential_info, params=task_params,
+            )
+            self._relax_fields = None
+            self.last_quality = science["quality"]
+            print(format_report(self.last_quality))
+            _record_assessed(
+                task, last_result,
+                (path for path, state in after.items() if before.get(path) != state),
+                science=science,
+            )
             _record_potential(self._potential_info)
             task_elapsed = time.time() - task_start_time
 
@@ -217,47 +265,27 @@ class CalculateController:
             )
             sys.stdout.flush()
 
-            # State propagation: Extract updated geometry if produced by the task
-            if hasattr(last_result, "structure") and isinstance(
-                last_result.structure, Structure
+            if (idx < total_tasks and kind == "relax"
+                    and not getattr(last_result, "converged", True)):
+                raise RuntimeError("Relaxation did not converge; dependent tasks are blocked")
+            ports = structural_outputs(kind, last_result)
+            successor = last_result if isinstance(last_result, Structure) else None
+            if ports:
+                successor = next(iter(ports.values()))
+                if isinstance(successor, (list, tuple)):
+                    successor = successor[0] if successor else None
+            elif kind == "ferroelectricity" and task_params.get("fe_mode", "scan") in (
+                "scan", "landau"
             ):
-                current_struct = last_result.structure
-            elif hasattr(last_result, "lowest_energy_structure") and isinstance(
-                last_result.lowest_energy_structure, Structure
-            ):
-                current_struct = last_result.lowest_energy_structure
-            elif hasattr(last_result, "transition_state") and isinstance(
-                last_result.transition_state, Structure
-            ):
-                current_struct = last_result.transition_state
-            elif hasattr(last_result, "final_structure") and isinstance(
-                last_result.final_structure, Structure
-            ):
-                current_struct = last_result.final_structure
-            elif hasattr(last_result, "structures") and last_result.structures:
-                # Crystor result propagation: forward the ground-state/first configuration downstream
-                current_struct = last_result.structures[0]
-            elif isinstance(last_result, Structure):
-                current_struct = last_result
-
-            # Synchronize controller's parent structure in-place
-            self.struct.lattice = current_struct.lattice.copy()
-            self.struct.cartesian_coords = current_struct.cartesian_coords.copy()
-            self.struct.elements = list(current_struct.elements)
-            if (
-                hasattr(current_struct, "selective_mask")
-                and current_struct.selective_mask is not None
-            ):
-                self.struct.selective_mask = current_struct.selective_mask.copy()
-            self.struct.pbc_dimension = current_struct.pbc_dimension
-            self.struct._pbc = tuple(current_struct.pbc)
-            self.struct._site_properties = {
-                key: value.copy()
-                for key, value in current_struct._site_properties.items()
-            }
-            self.struct.info = deepcopy(current_struct.info)
-            self.struct.atom_counts = deepcopy(current_struct.atom_counts)
-            self.struct.comment = current_struct.comment
+                # Frozen scans have no relaxed output. Keep their input for
+                # the next serial task, as before endpoint ports were added.
+                successor = current_struct
+            if idx < total_tasks and kind in STRUCTURE_PORTS and successor is None:
+                raise RuntimeError(f"{task} produced no structure for dependent tasks")
+            if isinstance(successor, Structure):
+                current_struct = successor
+                if self.struct is not successor:
+                    self.struct._adopt_structure(successor)
 
         pipeline_elapsed = time.time() - pipeline_start_time
         if total_tasks > 1:
@@ -280,22 +308,20 @@ class CalculateController:
         Routes execution to specialized task engines.
         """
         # ----------------------------------------------------------------------
-        if task == "free_energy":
-            from canvas.free_energy import run_free_energy
+        if task == "diffraction":
+            from canvas.diffraction import run_diffraction
 
-            return run_free_energy(params)
-        if task == "battery":
-            from canvas.battery import run_battery
+            return run_diffraction(current_struct, params)
+        if task == "mode_coupling":
+            from canvas.mode_coupling import run_mode_coupling
 
-            return run_battery(params)
-        if task == "database":
-            from canvas.database import run_database
+            return run_mode_coupling(current_struct, self.potential, params)
+        if task in OFFLINE_TASKS:
+            return run_offline(task, params)
+        if task == "diffusion":
+            from canvas.diffusion import run_diffusion
 
-            return run_database(params)
-        if task == "phase":
-            from canvas.phase import run_phase
-
-            return run_phase(params)
+            return run_diffusion(current_struct, params)
         if task == "local_structure":
             from canvas.local_structure import analyze_structure
 
@@ -312,6 +338,15 @@ class CalculateController:
             from canvas.convergence import run_convergence
 
             return run_convergence(current_struct, self.potential, params)
+        if task in ("single_point", "sp", "energy", "forces") and params.get("all_frames"):
+            from canvas.single_point.engine import evaluate_frames
+
+            return evaluate_frames(
+                params["input_structure"], self.potential,
+                output_prefix=params.get("output_prefix", "canvas"),
+                resume=params.get("resume_calc", False),
+                dataset_type=params.get("dataset_type"),
+            )
         # MD performs the same check after resolving its ensemble and selectors.
         # MC removes vacancy placeholders before evaluating physical atoms.
         if (
@@ -332,6 +367,14 @@ class CalculateController:
 
             kind = canonical_task(task)
 
+            from canvas.potentials.dft.vasp import VASP_TASKS, VASPPotential
+
+            if isinstance(self.potential, VASPPotential):
+                if kind not in VASP_TASKS:
+                    raise ValueError(f"Unsupported VASP task: {kind}")
+                self.potential.validate_structure(current_struct)
+                self.potential.resume |= bool(params.get("resume_calc"))
+                self.potential.start(current_struct, kind, params)
             needs_stress = kind in ("soec", "toec", "tensile")
             if kind == "relax" and any(current_struct.pbc):
                 from canvas.relax.schema import resolve_relax_params
@@ -340,7 +383,7 @@ class CalculateController:
             self._potential_info = check_potential(
                 self.potential, current_struct,
                 forces=task in ("forces", "single_point", "sp") or kind in (
-                    "relax", "phonon", "neb", "qha", "sscha", "anharmonic",
+                    "relax", "phonon", "dimer", "akmc", "neb", "qha", "sscha", "anharmonic",
                     "unfolding", "coexistence",
                 ),
                 stress=needs_stress,
@@ -359,6 +402,7 @@ class CalculateController:
             result = relax_engine.run()
 
             if params.get("return_structure", False):
+                self._relax_fields = vars(result)
                 return result.structure
             return result
 
@@ -366,15 +410,22 @@ class CalculateController:
         # 2. Single Point Energy, Force & Stress Evaluation
         # ----------------------------------------------------------------------
         elif task in ("single_point", "sp", "energy", "forces"):
-            energy, forces, stress = self.potential.compute(current_struct)
-            return {
-                "energy": float(energy),
-                "forces": forces.copy(),
-                "stress": None if stress is None else stress.copy(),
-                "virial": None if stress is None or not any(current_struct.pbc)
-                else -current_struct.volume * stress,
-            }
+            from canvas.single_point.engine import single_point
 
+            return single_point(current_struct, self.potential)
+
+        elif task == "polarization":
+            from canvas.polarization import run_polarization
+
+            return run_polarization(current_struct, self.potential, params)
+        elif task == "piezoelectricity":
+            from canvas.piezoelectricity import run_piezoelectricity
+
+            return run_piezoelectricity(current_struct, self.potential, params)
+        elif task == "ferroelectricity":
+            from canvas.ferroelectricity import run_ferroelectricity
+
+            return run_ferroelectricity(current_struct, self.potential, params)
         elif task == "fracture":
             from canvas.fracture.engine import FractureEngine
 
@@ -514,7 +565,15 @@ class CalculateController:
                 potential=self.potential,
                 params=params,
             )
-            return eos_engine.run()
+            try:
+                return eos_engine.run()
+            except Exception:
+                if eos_engine.result is not None:
+                    from canvas.io.plot_data import record_task
+
+                    self.last_result = eos_engine.result
+                    record_task(task, self.last_result, delivery=eos_engine.delivery)
+                raise
 
         # ----------------------------------------------------------------------
         # 9. Uniaxial / Biaxial Tensile & In-Plane Shear Deformation
@@ -553,6 +612,16 @@ class CalculateController:
         # ----------------------------------------------------------------------
         # 12. Nudged Elastic Band (NEB / CI-NEB Transition State Search)
         # ----------------------------------------------------------------------
+        elif task == "akmc":
+            from canvas.akmc import AKMCEngine
+
+            return AKMCEngine(current_struct, self.potential, params).run()
+
+        elif task == "dimer":
+            from canvas.dimer import DimerEngine
+
+            return DimerEngine(current_struct, self.potential, params).run()
+
         elif task in ("neb", "ci_neb", "climbing_image", "transition_state"):
             from canvas.neb.engine import NEBEngine
 

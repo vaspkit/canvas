@@ -1,0 +1,566 @@
+{
+  "analysis_version": 1,
+  "tool": "compare_switching",
+  "payload": {
+    "protocols": [
+      {
+        "system_id": "harmonic",
+        "forward": [
+          {
+            "seed": 143,
+            "direction": "forward",
+            "protocol": "schedule1",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              0.0,
+              1.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              0.199
+            ]
+          },
+          {
+            "seed": 146,
+            "direction": "forward",
+            "protocol": "schedule1",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              0.0,
+              1.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              0.201
+            ]
+          },
+          {
+            "seed": 149,
+            "direction": "forward",
+            "protocol": "schedule1",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              0.0,
+              1.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              0.203
+            ]
+          }
+        ],
+        "reverse": [
+          {
+            "seed": 141,
+            "direction": "reverse",
+            "protocol": "schedule1",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              1.0,
+              0.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              -0.201
+            ]
+          },
+          {
+            "seed": 144,
+            "direction": "reverse",
+            "protocol": "schedule1",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              1.0,
+              0.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              -0.199
+            ]
+          },
+          {
+            "seed": 147,
+            "direction": "reverse",
+            "protocol": "schedule1",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              1.0,
+              0.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              -0.197
+            ]
+          }
+        ]
+      },
+      {
+        "system_id": "harmonic",
+        "forward": [
+          {
+            "seed": 243,
+            "direction": "forward",
+            "protocol": "schedule2",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              0.0,
+              0.5,
+              1.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              0.09925,
+              0.1985
+            ]
+          },
+          {
+            "seed": 246,
+            "direction": "forward",
+            "protocol": "schedule2",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              0.0,
+              0.5,
+              1.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              0.10025,
+              0.2005
+            ]
+          },
+          {
+            "seed": 249,
+            "direction": "forward",
+            "protocol": "schedule2",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              0.0,
+              0.5,
+              1.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              0.10125,
+              0.2025
+            ]
+          }
+        ],
+        "reverse": [
+          {
+            "seed": 241,
+            "direction": "reverse",
+            "protocol": "schedule2",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              1.0,
+              0.5,
+              0.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              -0.10075,
+              -0.2015
+            ]
+          },
+          {
+            "seed": 244,
+            "direction": "reverse",
+            "protocol": "schedule2",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              1.0,
+              0.5,
+              0.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              -0.09975,
+              -0.1995
+            ]
+          },
+          {
+            "seed": 247,
+            "direction": "reverse",
+            "protocol": "schedule2",
+            "temperature_k": 300.0,
+            "equilibrated": true,
+            "dt_fs": 1.0,
+            "stiffness": 1.0,
+            "cv": "x",
+            "pbc": [
+              true,
+              true,
+              true
+            ],
+            "lattice_a": [
+              [
+                10.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                10.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                10.0
+              ]
+            ],
+            "elements": [
+              "Li"
+            ],
+            "friction_per_fs": 0.1,
+            "centers": [
+              1.0,
+              0.5,
+              0.0
+            ],
+            "cumulative_work_ev": [
+              0.0,
+              -0.09875,
+              -0.1975
+            ]
+          }
+        ]
+      }
+    ],
+    "minimum_effective": 2,
+    "bootstrap": 12,
+    "seed": 11,
+    "max_duration_fs": 3
+  }
+}

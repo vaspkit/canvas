@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "displacement_bounds"
+payload = {"direction": [1, 0, 0], "energies_ev": [15.0, 20.0, 25.0], "residual_pairs": [0, 0, 1], "observation_fs": 500.0}

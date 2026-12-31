@@ -1,0 +1,22 @@
+{
+  "analysis_version": 1,
+  "tool": "adsorption_states",
+  "payload": {
+    "clean_ev": -6,
+    "gas_ev": -2,
+    "states": [
+      {
+        "name": "top",
+        "count": 2,
+        "status": "intact",
+        "energy_ev": -12
+      }
+    ],
+    "area_a2": 7,
+    "site_count": 2,
+    "mu_range_ev": [
+      -2,
+      0
+    ]
+  }
+}

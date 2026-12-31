@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from canvas.io.logger import resolve_output_logfile
-from canvas.io.schema import EXECUTION_SPECS, POTENTIAL_SPECS, SYSTEM_SPECS, ParamSpec
+from canvas.io.schema import EXECUTION_SPECS, POTENTIAL_SPECS, SYSTEM_SPECS, ParamSpec, periodic_dimension
 
 
 __all__ = [
@@ -56,7 +56,13 @@ def task_specs(task):
     name = canonical_task(task)
     module = importlib.import_module(f'canvas.{name}.schema')
     specs = getattr(module, 'JSON_SPECS', None)
-    return list(specs if specs is not None else TemplateEmitter._discover_specs(name))
+    from .risk import SCREENED_SCANS, risk_specs
+
+    fields = list(specs if specs is not None else TemplateEmitter._discover_specs(name))
+    if name in SCREENED_SCANS:
+        existing = {spec.name for spec in fields}
+        fields.extend(s for s in risk_specs(name.upper()) if s.name not in existing)
+    return fields
 
 
 def calculation_sections(tasks):
@@ -65,11 +71,14 @@ def calculation_sections(tasks):
 
     system = list(SYSTEM_SPECS)
     potential = list(POTENTIAL_SPECS)
-    if tasks == ['train']:
+    if tasks in (['train'], ['crystor'], ['akmc']):
+        # These tasks join the prefix to a separately resolved output
+        # directory. An absolute prefix would discard that directory.
         system = [
             replace(spec, is_path=False) if spec.name == 'output_prefix' else spec
             for spec in system
         ]
+    if tasks == ['train']:
         potential = [spec for spec in potential if spec.name != 'potential_file']
         potential.append(ParamSpec(
             'potential_path', 'none', str, section='POTENTIAL',
@@ -123,6 +132,8 @@ def validate_legacy_scalars(task, values):
             _typed_value(number, spec, location)
     for name in ('system', 'potential'):
         for spec in sections[name]:
+            if name == 'system' and spec.name == 'lattice_dim':
+                continue  # Already normalized to pbc_dimension by read_input.
             value = values.get(spec.name)
             if spec.choices and value is not None and value not in spec.choices:
                 raise ValueError(f'{name}.{spec.name}: choose from {spec.choices!r}')
@@ -145,7 +156,14 @@ def validate_task_parameters(task, values):
     resolver = getattr(schema, 'validate_json_params',
                        getattr(schema, f'resolve_{task}_params'))
     try:
-        resolved = resolver(dict(values))
+        from .risk import SCREENED_SCANS
+
+        clean = dict(values)
+        if task in SCREENED_SCANS and any(k.startswith("risk_") for k in clean):
+            from canvas.validation.screening import split_controls
+
+            clean, _ = split_controls(clean)
+        resolved = resolver(clean)
         for spec in task_specs(task):
             if not spec.choices:
                 continue
@@ -233,6 +251,13 @@ def _section(values, specs, name, base, sources):
         spec = registry[key]
         if spec.name in result:
             raise ValueError(f'{location}: repeats canonical key {spec.name!r}')
+        if name == 'system' and spec.name == 'lattice_dim':
+            count = periodic_dimension(value)
+            if 'pbc_dimension' in result and result['pbc_dimension'] != count:
+                raise ValueError(f'{location}: conflicting dimensions')
+            result['pbc_dimension'] = count
+            sources['system.pbc_dimension'] = location
+            continue
         if spec.name == 'task_type':
             if not isinstance(value, (str, list)):
                 raise ValueError(f'{location}: expected a task name or list')
@@ -251,8 +276,15 @@ def _section(values, specs, name, base, sources):
         if spec.is_path and value not in (None, '', 'none', 'None', 'null'):
             path = Path(value).expanduser()
             value = str((path if path.is_absolute() else base / path).resolve())
+        if spec.name == "additional_heads":
+            from canvas.train.schema import resolve_head_files
+
+            value = resolve_head_files(value, base)
         result[spec.name] = value
         sources[f'{name}.{spec.name}'] = location
+    # A null interval requests the same per-task default as an omitted key.
+    if result.get("traj_interval") is None:
+        result.pop("traj_interval", None)
     return result
 
 
@@ -305,7 +337,7 @@ def parse_json_config(payload, *, base_dir=None, expected_task=None,
     if unknown:
         raise ValueError(f'Unknown manifest sections: {sorted(unknown)}')
     sections = calculation_sections(tasks)
-    if tasks == ['train'] and 'output_prefix' in system:
+    if tasks in (['train'], ['crystor'], ['akmc']) and 'output_prefix' in system:
         system = _section(payload['system'], sections['system'],
                           'system', base, sources)
     potential = _section(payload.get('potential', {}), sections['potential'],
@@ -328,6 +360,11 @@ def parse_json_config(payload, *, base_dir=None, expected_task=None,
     for task in tasks:
         specs = sections[task]
         values = _section(payload.get(task, {}), specs, task, base, sources)
+        if (sources.get('system.pbc_dimension', '').lower() == 'system.lattice_dim'
+                and any(spec.name == 'lattice_dim' for spec in specs)
+                and 'lattice_dim' not in values):
+            values['lattice_dim'] = f"{common['pbc_dimension']}D"
+            sources[f'{task}.lattice_dim'] = sources['system.pbc_dimension']
         log_file = resolve_output_logfile(_merge(common, values, task))
         # Bind default path locations to the manifest, without materializing
         # unrelated algorithm/plot defaults as explicitly supplied parameters.
@@ -346,18 +383,21 @@ def parse_json_config(payload, *, base_dir=None, expected_task=None,
 
             validate_execution_support(merged, task)
         if not common.get("output_logfile"):
-            values["output_logfile"] = log_file
+            values["output_logfile"] = str((base / log_file).resolve())
         scoped[task] = values
     if len(tasks) == 1:
         result = {**common, **scoped[tasks[0]]}
     else:
         result = {**common, '__task_parameters__': scoped}
+    if tasks == ['ferroelectricity'] and result.get('polar_trajectory'):
+        result['input_structure'] = result['polar_trajectory']
+        sources['system.input_structure'] = 'ferroelectricity.polar_trajectory'
     result['__config_directory__'] = str(base)
     return ConfigParameters(result, sources=sources, source_path=source_path)
 
 
-def read_json_config(filename, *, expected_task=None, validate=True, overrides=None):
-    """Read strict UTF-8 JSON and resolve paths relative to its directory."""
+def _effective_request(filename, expected_task=None, overrides=None):
+    """Apply explicit replacements before canonical validation and inspection."""
     path = Path(filename).expanduser().resolve()
 
     def pairs(items):
@@ -393,6 +433,13 @@ def read_json_config(filename, *, expected_task=None, validate=True, overrides=N
                 if spec is not None and spec.name == key:
                     del original[existing]
             original[key] = value
+    return payload
+
+
+def read_json_config(filename, *, expected_task=None, validate=True, overrides=None):
+    """Read strict UTF-8 JSON and resolve paths relative to its directory."""
+    path = Path(filename).expanduser().resolve()
+    payload = _effective_request(path, expected_task, overrides)
     return parse_json_config(
         payload, base_dir=path.parent, expected_task=expected_task,
         validate=validate, source_path=path,

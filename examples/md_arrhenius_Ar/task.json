@@ -1,0 +1,8 @@
+{
+  "md_analysis_version": 1,
+  "analysis": "arrhenius",
+  "trajectories": [],
+  "analysis_params": {"filename": "diffusion.dat"},
+  "analysis_output": "result.json",
+  "plot": false
+}

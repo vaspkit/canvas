@@ -4,7 +4,31 @@ import json
 import math
 from pathlib import Path
 
+from canvas.core.execution import resolve_execution_params
+from canvas.core.parameters import EXECUTION_SPECS
 from canvas.io.schema import ParamSpec
+
+
+PARALLEL_ANALYSES = frozenset({
+    "msd", "atomic_msd", "diffusion_coefficient", "diffusion_diagnostics",
+    "rdf", "coordination_number", "vacf", "diffusion_decomposition",
+    "ionic_conductivity", "haven_ratio", "green_kubo_conductivity",
+    "green_kubo_species", "transport_pool", "transport_convergence",
+})
+
+
+def analysis_resources(analysis, settings):
+    """Apply the shared execution contract before opening any trajectory."""
+    if not isinstance(settings, dict) or settings.keys() - {
+        spec.name for spec in EXECUTION_SPECS
+    }:
+        raise ValueError("Expected an execution object with known resource names")
+    resources = resolve_execution_params(settings)
+    if resources["inference_batch"] != 1:
+        raise ValueError("Offline MD has no inference, use inference_batch=1")
+    if resources["num_workers"] > 1 and analysis not in PARALLEL_ANALYSES:
+        raise ValueError(f"MD analysis {analysis!r} requires num_workers=1")
+    return resources
 
 
 TRAJECTORY_SPECS = [
@@ -32,7 +56,7 @@ def template(analysis="atomic_msd"):
     return dict(
         md_analysis_version=1, analysis=analysis,
         trajectories=["trajectory.extxyz"], analysis_params={},
-        trajectory_options={}, analysis_output=f"{analysis}.json",
+        trajectory_options={}, execution={}, analysis_output=f"{analysis}.json",
         plot=False, plot_config_file=None,
     )
 
@@ -78,6 +102,11 @@ def arguments(payload, base, *, protected=()):
         check_output_path(receipt, inputs)
     result = ['--analysis', analysis, '--analysis-params',
               json.dumps(kwargs, allow_nan=False), '--analysis-out', target]
+    resources = payload.get("execution", {})
+    analysis_resources(analysis, resources)
+    for key, value in resources.items():
+        if value is not None:
+            result.extend(("--" + key.replace("_", "-"), str(value)))
     if files:
         result.extend(['--traj', *files])
     options = payload.get('trajectory_options', {})

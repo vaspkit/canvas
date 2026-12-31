@@ -1,0 +1,14 @@
+[SYSTEM]
+task_type = 'atomistic'
+input_structure = 'POSCAR'
+pbc_dimension = 3
+
+[POTENTIAL]
+potential_type = 'sw'
+potential_file = 'Si.sw'
+
+[ATOMISTIC]
+method = 'pressure'
+pressure_grid_gpa = [10.0, 20.0, 30.0]
+second_phase = [{'lattice': [[4.96, 0.0, 0.0], [0.0, 4.96, 0.0], [0.0, 0.0, 2.73]], 'elements': ['Si', 'Si', 'Si', 'Si'], 'frac_coords': [[0, 0, 0], [0.5, 0.5, 0.5], [0, 0.5, 0.25], [0.5, 0, 0.75]]}]
+output_prefix = 'sample'

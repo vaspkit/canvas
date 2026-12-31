@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "polarization",
+    "input_structure": "polar.vasp",
+    "output_prefix": "linear"
+  },
+  "potential": {
+    "potential_type": "mace",
+    "potential_file": "../../models/mace-mh-1.model",
+    "dataset_type": "omat_pbe",
+    "tensor_dtype": "float64"
+  },
+  "polarization": {
+    "polar_reference": "reference.vasp",
+    "born_file": "BORN"
+  }
+}

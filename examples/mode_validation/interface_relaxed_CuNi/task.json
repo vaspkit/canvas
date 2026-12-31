@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "system": {
+    "task_type": "interface",
+    "input_structure": "Cu.vasp",
+    "pbc_dimension": 3
+  },
+  "potential": {
+    "potential_type": "eam",
+    "potential_file": "CuNi.eam.alloy"
+  },
+  "plot": {
+    "auto_plot": false
+  },
+  "interface": {
+    "interface_type": "adhesion",
+    "upper_structure": "Ni.vasp",
+    "translation_grid": [
+      2,
+      2
+    ],
+    "gap": 1.95,
+    "relax_atoms": true,
+    "force_tol": 1e-05,
+    "max_iters": 1500,
+    "output_prefix": "sample"
+  }
+}

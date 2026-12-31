@@ -1,0 +1,4 @@
+[request]
+name = analyze
+tool = "series_capacitance"
+payload = {"p_c_m2": [-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0], "density_j_m3": [-100000000.0, -56250000.0, -25000000.0, -6250000.0, -0.0, -6250000.0, -25000000.0, -56250000.0, -100000000.0], "thickness_m": 1e-08, "background_relative": 3.0, "electrode_capacitance_f_m2": 0.01}

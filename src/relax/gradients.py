@@ -175,8 +175,25 @@ def pack_frechet_strain(lattice: np.ndarray, ref_lattice: np.ndarray) -> np.ndar
     Computes the 6-DOF logarithmic strain vector (scaled by V_0^(1/3)) relating
     the current lattice L to the reference lattice L_0 via L = L_0 @ exp(epsilon).
     """
+    return _pack_frechet_strain(lattice, ref_lattice, legacy_origin=False)
+
+
+def _pack_frechet_strain(
+    lattice: np.ndarray, ref_lattice: np.ndarray, *, legacy_origin: bool
+) -> np.ndarray:
+    """Retain solve-based roundoff only for replaying previous trial sequences."""
     v0_cbrt = float(np.cbrt(abs(np.linalg.det(ref_lattice))))
     deform_grad = np.linalg.solve(ref_lattice, lattice)
+    # log(U) is exactly zero at L = L0. Roundoff in solve(L0, L0) can
+    # otherwise move the first trial by one ulp and miss the geometry cache.
+    # Keep the solve above to reject singular cells. Never round a real strain.
+    if (
+        not legacy_origin
+        and deform_grad.shape == (3, 3)
+        and np.isfinite(v0_cbrt)
+        and np.array_equal(lattice, ref_lattice)
+    ):
+        return np.zeros(6, dtype=np.float64)
     # Polar decomposition to extract the pure symmetric right stretch tensor U
     u_sq = deform_grad.T @ deform_grad
     eigvals, eigvecs = np.linalg.eigh(u_sq)

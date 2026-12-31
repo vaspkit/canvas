@@ -1,0 +1,58 @@
+{
+  "workflow_version": "1.0",
+  "workflow_name": "bilayer_check",
+  "output_directory": "sliding_workflow",
+  "max_workers": 1,
+  "cpu_budget": 1,
+  "inputs": {
+    "aa": {
+      "file": "reference.vasp",
+      "lattice_dim": "2D"
+    },
+    "ab": {
+      "file": "polar.vasp",
+      "lattice_dim": "2D"
+    }
+  },
+  "defaults": {
+    "potential": {
+      "potential_type": "mace_field",
+      "potential_file": "../../models/MACEField-MH-1.model",
+      "tensor_dtype": "float64",
+      "dataset_type": "pt_head"
+    }
+  },
+  "nodes": [
+    {
+      "id": "pair",
+      "task_type": "polarization",
+      "inputs": {
+        "structure": "@inputs.ab"
+      },
+      "parameters": {
+        "polar_reference": "reference.vasp"
+      }
+    },
+    {
+      "id": "slide",
+      "task_type": "gsfe",
+      "inputs": {
+        "structure": "@inputs.aa"
+      },
+      "parameters": {
+        "grid_mesh": [
+          3,
+          3
+        ],
+        "relax_mode": "rigid",
+        "calc_polarization": true,
+        "calibrate_aa": false,
+        "calc_shear_stress": false,
+        "plot_tile": [
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}

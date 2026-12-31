@@ -89,8 +89,12 @@ class RelaxResult:
             d_sep,
             f"  Final Potential Energy : {self.final_energy:16.8f} eV",
             f"  Final Enthalpy (H)     : {self.final_enthalpy:16.8f} eV",
-            f"  Residual Force (Fmax)  : {self.final_fmax:16.6e} eV/Å",
-            f"  Stress Residual       : {self.final_stress_residual:16.6e} GPa",
+            (f"  Residual Force (Fmax)  : {self.final_fmax:16.6e} eV/Å"
+             if self.params.get("relax_atoms", True)
+             else "  Residual Force (Fmax)  : N/A (fixed fractional coordinates)"),
+            (f"  Stress Residual       : {self.final_stress_residual:16.6e} GPa"
+             if self.params.get("relax_cell", True)
+             else "  Stress Residual        : N/A (fixed cell)"),
             f"  Hydrostatic Pressure   : {self.final_pressure:16.4f} GPa",
             d_sep,
             f"{'CRYSTALLOGRAPHIC GEOMETRY PROGRESSION':^{w}}",
